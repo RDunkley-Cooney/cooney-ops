@@ -1,5 +1,9 @@
 # Deploy notes 2026-12-21: LocationIQ key out of the code
 
+**Done 2026-12-21.** As found on lamp: the Python service is disabled and `/etc/customer-summary.env` does not
+exist; the live key is in `/etc/intranet/config.php` (PHP pages). The new key went there, the old one is deleted.
+The steps below are for the day the Python service is used again.
+
 The old LocationIQ key was written into `server.py` as a default, and it is still in the Git history.
 It must be **rotated** (a new key made, the old one deleted); taking it out of the code alone is not enough.
 
