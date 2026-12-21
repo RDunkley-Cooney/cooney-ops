@@ -18,3 +18,5 @@ Thumbs.db
 *.csv
 *.pdf
 !**/samples/*
+__pycache__/
+*.pyc
