@@ -1,0 +1,138 @@
+/* ===================================================================================================================
+   THE INTRANET UI STANDARD: the one place that sets how filter boxes, their controls, stat bars and map switches look and
+   size on every page. includes/theme.php adds this file after each page's own styles (and before the colour theme), with
+   !important, so a page cannot drift from it. To change the look everywhere, change it here and nowhere else.
+   Sizes and layout only; colours belong to the theme (includes/theme.php) except where a rule below says otherwise.
+   =================================================================================================================== */
+/* ===================================================================================================================
+   One size for every filter control, whatever the page styles itself (24-Nov-2026). Sizes only, never colours (themes own those).
+   A box with one row of controls is one row high (all of them the same height); a box with several rows (Date Selections) is as tall as it needs; every field, dropdown, button and date box inside is 24px high with 11px text,
+   and the small caps label above them is 9px. Pages keep their own widths.
+   =================================================================================================================== */
+.controls { align-items: flex-start !important; gap: 10px !important; }
+.controls .control-group { align-self: flex-start !important; height: auto !important; }
+.controls .control-group { padding: 4px 8px !important; gap: 3px !important; border-radius: 7px !important; justify-content: space-between !important; }
+.controls .control-group-label { font-size: 8.5px !important; line-height: 10px !important; letter-spacing: .07em !important; }
+.controls .control-group-label:not(.mrow .control-group-label) { font-weight: 700 !important; }
+.controls .control-group > .control-group-label, .controls .control-group > div:first-child > .control-group-label { height: 12px !important; line-height: 12px !important; margin: 0 !important; padding: 0 !important; }
+#assetSelectionsGroup > div:first-child { height: 12px !important; line-height: 12px !important; align-items: center !important; }
+#assetSelectionsGroup > div:first-child button { height: 12px !important; line-height: 12px !important; padding: 0 !important; margin: 0 !important; font-size: 9px !important; }
+.controls .mrow { height: 24px !important; min-height: 24px !important; align-items: center !important; }
+.controls .mrow .control-group-label { height: auto !important; line-height: 24px !important; }
+.controls .msel-host { height: 24px !important; }
+.controls .control-group-row { margin: 0 !important; min-height: 0 !important; align-content: start !important; }
+.controls .control-group > .control-group-row > .seg, .controls .control-group > .mrow > .seg { margin: 0 !important; }
+.controls .control-group-row { gap: 6px !important; }
+.controls select, .controls .month-select, .controls .unit-select,
+.controls input[type=text], .controls input[type=search], .controls input[type=number], .controls .text-input, .controls .asset-search-input {
+  height: 24px !important; box-sizing: border-box !important; padding: 0 8px !important; font-size: 11px !important; line-height: 22px !important; border-radius: 5px !important;
+}
+.controls select, .controls .month-select, .controls .unit-select { padding-right: 20px !important; }
+#assetSelectionsGroup .control-group-row.sel-grid:has(> :nth-child(3):last-child) { display: grid !important; grid-template-columns: 1fr !important; gap: 3px !important; width: 100% !important; }
+#assetSelectionsGroup .control-group-row.sel-grid:has(> :nth-child(3):last-child) > * { width: 100% !important; max-width: none !important; min-width: 0 !important; box-sizing: border-box !important; }
+#assetSelectionsGroup .control-group-row.sel-grid:has(> :nth-child(4):last-child) { display: grid !important; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) !important; gap: 3px 6px !important; width: 100% !important; }
+#assetSelectionsGroup .control-group-row.sel-grid:has(> :nth-child(4):last-child) > * { width: 100% !important; max-width: none !important; min-width: 0 !important; box-sizing: border-box !important; }
+.controls details.mdd summary { height: 24px !important; box-sizing: border-box !important; padding: 0 20px 0 8px !important; font-size: 11px !important; line-height: 22px !important; border-radius: 5px !important; }
+.controls details.mdd summary:after { top: 3px !important; right: 7px !important; }
+.controls .msel-host { min-width: 0 !important; }
+.controls .control-group.mbox { gap: 3px !important; }
+.controls .mbox .mrow { gap: 8px !important; }
+#assetSelectionsGroup .control-group-row.stacked, #assetSelectionsGroup .control-group-row.asset-grid { gap: 3px 6px !important; }
+.controls .asset-search { height: 24px !important; align-self: stretch; } .controls .asset-search .asset-search-input { width: 100% !important; }
+.controls .control-group-row.asset-grid { gap: 3px 6px !important; grid-template-columns: repeat(2, minmax(150px, 170px)) !important; }
+.controls .control-group-row.asset-grid > * { height: 24px !important; box-sizing: border-box !important; }
+.controls .control-group-row.asset-grid > .msel-host { height: auto !important; }
+#basemapGroup, .mrow:has(> #basemapSeg), #pingsBasemapSeg { display: none !important; }
+.controls .seg { border-radius: 5px !important; height: 24px !important; }
+.controls .seg button, .controls .seg.small button { height: 22px !important; padding: 0 11px !important; font-size: 11px !important; line-height: 22px !important; }
+.controls .date-range-box { height: 24px !important; box-sizing: border-box !important; padding: 0 5px !important; gap: 5px !important; border-radius: 5px !important; }
+.controls .date-input { height: 18px !important; box-sizing: border-box !important; padding: 0 4px !important; font-size: 11px !important; line-height: 16px !important; }
+.controls .date-range-sep { font-size: 10px !important; }
+.controls .pick-btn, .controls .small-btn, .controls button:not(.seg button):not(.filters-toggle):not([style*="background:none"]):not([style*="background: none"]) { height: 24px !important; box-sizing: border-box !important; padding: 0 11px !important; font-size: 11px !important; line-height: 22px !important; border-radius: 5px !important; }
+.controls label { font-size: 11px !important; }
+
+.stat-bar, #statBar { display: flex !important; flex-wrap: nowrap !important; gap: 0 !important; margin: 0 !important; padding: 0 !important; background: #efece2 !important; border-bottom: 1px solid #d7d2c3 !important; overflow-x: auto; overflow-y: hidden; flex: 0 0 auto; height: 48px !important; box-sizing: border-box !important; align-items: stretch; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important; }
+.stat-bar .stat, #statBar .stat { padding: 6.75px 18px !important; min-width: 110px !important; border-right: 1px solid #d7d2c3 !important; border-radius: 0 !important; display: block !important; min-height: 0 !important; gap: 0 !important; margin: 0 !important; text-decoration: none !important; color: inherit; border-top: 0 !important; border-bottom: 0 !important; border-left: 0 !important; background: transparent; flex: 0 0 auto !important; height: 47px !important; box-sizing: border-box !important; overflow: hidden; box-shadow: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important; }
+.stat-bar .stat:has(> .s) { display: grid !important; grid-template-columns: auto auto; column-gap: 10px !important; align-items: baseline; align-content: center; }
+.stat-bar .stat:has(> .s) .k { grid-column: 1 / -1; }
+.stat-bar .stat .s { margin-left: 10px !important; font-size: 10px !important; line-height: 1.3 !important; font-weight: 400 !important; color: #6b7686 !important; white-space: nowrap !important; }
+.stat-bar .stat:hover, #statBar .stat:hover { background: #e6e2d4; }
+.stat-bar .stat.on, #statBar .stat.on { background: #dfe8f5 !important; box-shadow: inset 0 -3px 0 #12233d !important; }
+.stat-bar .k, #statBar .k, .stat-bar .stat .k, #statBar .stat .k { display: block !important; font-size: 9.5px !important; line-height: 1.3 !important; text-transform: uppercase !important; letter-spacing: .07em !important; color: #6b7686 !important; white-space: nowrap !important; font-family: inherit !important; font-weight: 400 !important; }
+.stat-bar .v, #statBar .v, .stat-bar .stat .v, #statBar .stat .v { display: block !important; font-size: 16px !important; line-height: 1.3 !important; font-weight: 700 !important; color: #12233d !important; white-space: nowrap !important; font-family: inherit !important; }
+.stat-bar .v.flag, #statBar .v.flag, .stat-bar .stat .v.flag { color: #c0392b !important; }
+.stat-bar .v.amber, #statBar .v.amber { color: #b07a00 !important; }
+
+/* Customer Selections (Origin, Bill To, Commodity, Region, Destination picklists on the Customer Summary reports): the same 24px fields as the
+   other filters, two to a row, instead of stacked navy buttons. */
+#filterSelectionsGroup, #customerSelectionsGroup { display: grid !important; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr); gap: 3px 6px !important; align-items: center; justify-items: stretch; }
+#filterSelectionsGroup > div:first-child, #customerSelectionsGroup > .control-group-label { grid-column: 1 / -1; }
+#filterSelectionsGroup > .control-group-row, #customerSelectionsGroup > .control-group-row { display: contents !important; }
+.controls .columns-filter, .controls .billto-filter { width: 100% !important; min-width: 0 !important; }
+.controls .columns-btn, .controls .billto-btn { width: 100% !important; height: 24px !important; box-sizing: border-box !important; padding: 0 8px !important; font-size: 11px !important; line-height: 22px !important; border-radius: 5px !important; text-align: left !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The old Date Selections buttons on those reports are replaced by the standard Date Selections (assets/cs-date-selections.js); they stay in the page so its code keeps working. */
+body.cs-ds #yearSeg, body.cs-ds #dateRangeBox { display: none !important; }
+body.cs-ds #dateSelectionsGroup > .control-group-row:has(#yearSeg) { display: none !important; }
+
+/* Search and text boxes: one look everywhere (1px border in the theme's border colour, same font, same focus ring). */
+.controls input[type=text], .controls input[type=search], .controls .text-input, .controls .asset-search-input {
+  border-width: 1px !important; border-style: solid !important; box-shadow: none !important; outline: none !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+}
+.controls input[type=text]:focus, .controls input[type=search]:focus, .controls .text-input:focus, .controls .asset-search-input:focus {
+  outline: 2px solid var(--amber, #e8964a) !important; outline-offset: 0 !important;
+}
+.controls .asset-search { width: 100%; }
+
+/* One focus ring on every filter control, not the browser's blue one. */
+.controls select:focus, .controls select:focus-visible, .controls .date-input:focus { outline: 2px solid var(--amber, #e8964a) !important; outline-offset: 0 !important; }
+
+/* Customer Selections: one column, three high, to match the Date Selections box. */
+#customerSelectionsGroup { grid-template-columns: minmax(170px, 1fr) !important; }
+
+/* Table toolbar (Lane Analysis and the other Customer Summary tables): controls keep their own height instead of stretching to the tallest item. */
+.table-search { align-items: center !important; flex-wrap: wrap !important; row-gap: 4px !important; padding: 6px 12px !important; }
+.table-search .seg { height: 24px !important; border-radius: 5px !important; align-self: center !important; }
+.table-search .seg button { height: 22px !important; padding: 0 11px !important; font-size: 11px !important; line-height: 22px !important; }
+.table-search .columns-btn { height: 24px !important; font-size: 11px !important; }
+
+/* Include toggles (Fuel, Tax and the like): same size as the other filter buttons. */
+.controls .toggle-chip { height: 24px !important; box-sizing: border-box !important; padding: 0 11px !important; font-size: 11px !important; border-radius: 5px !important; }
+
+/* Map box (Map > View dropdown), the same on every report that has a map. */
+.controls .control-group.mbox { align-items: stretch !important; }
+.controls .mbox > .control-group-label { text-align: left !important; }
+.controls .mbox .mrow { display: flex !important; align-items: center !important; justify-content: space-between !important; }
+.controls .mbox .mrow .control-group-label { min-width: 34px; text-align: left !important; }
+
+/* Tick-list dropdowns (assets/multi-select.js): a "Make: All" button that opens the list as a white panel */
+.cbd { position: relative; display: block; min-width: 0; }
+.cbd .cb-group-label { display: none !important; }
+.cbd .cbd-btn { position: relative; width: 100% !important; max-width: none !important; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 20px !important; }
+.cbd .cbd-btn::after { content: '\25BE'; position: absolute; right: 7px; top: 0; line-height: 22px; }
+.cbd > select { width: 100% !important; max-width: none !important; }
+.cbd-panel { display: none; position: absolute; z-index: 2000; top: 100%; left: 0; margin-top: 2px; min-width: 100%; width: max-content; max-width: 340px; max-height: 300px; overflow: auto; background: #fff; border: 1px solid #cdd3dc; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); padding: 2px 0; }
+.cbd-panel.open { display: block; }
+.cbd-panel .cb-list { background: transparent !important; border: 0 !important; max-height: none !important; overflow: visible !important; padding: 0 !important; }
+.cbd-panel .cb-option { font-size: 12px !important; color: #1b2430 !important; padding: 4px 12px !important; gap: 7px !important; border-radius: 0 !important; white-space: nowrap; }
+.cbd-panel .cb-option:hover { background: #eef2f8 !important; }
+.cbd-panel .cb-option input { width: 13px !important; height: 13px !important; }
+.cbd-panel .cb-option-all { font-weight: 700; border-bottom: 1px solid #e3e7ee !important; margin-bottom: 2px !important; }
+.cbd-panel .cbd-q { width: calc(100% - 16px) !important; margin: 4px 8px !important; height: 24px; box-sizing: border-box; border: 1px solid #cdd3dc; border-radius: 5px; padding: 0 8px; font-size: 12px; background: #fff; color: #1b2430; }
+#assetDetailsGroup .control-group-row.slot-grid-3 { display: grid !important; grid-template-columns: repeat(2, minmax(150px, 170px)) !important; gap: 3px 6px !important; width: auto !important; }
+#assetDetailsGroup .control-group-row.slot-grid-3 > * { width: 100% !important; min-width: 0 !important; }
+#purchaseLocationGroup .cbd { width: 172px; }
+
+
+/* A multi-select list with something picked looks like every other drop-down here (its text says "9 selected"), not a bright button. */
+.controls .billto-btn.filtered, .controls .columns-btn.filtered { background: var(--navy2, #1c3457); color: #d8dee8; border-color: #33507a; font-weight: 400; }
+
+/* Pages that fill the screen like Payroll > Pay Period Imports: put <div class="pp-full"></div> first in the page and the standard pieces
+   (filter band in a <form>, stat bar, table-fill table) run edge to edge while everything else keeps a 16px side margin. */
+main.page:has(> .pp-full) { max-width: none !important; width: 100%; box-sizing: border-box; padding: 0 !important; }
+main.page:has(> .pp-full) > .pp-full { display: none; }
+main.page:has(> .pp-full) > :not(form):not(.stat-bar):not(.pp-full):not(header):not(style):not(script):not(noscript) { margin-left: 16px !important; margin-right: 16px !important; }
+main.page:has(> .pp-full) > .table-scroll, main.page:has(> .pp-full) > .table-fill { margin-left: 16px; margin-right: 16px; }
+main.page:has(> .pp-full) > form > header.ui-filters, main.page:has(> .pp-full) > form > header#reportHeader { margin-left: 0 !important; margin-right: 0 !important; }
+main.page:has(> .pp-full) > .stat-bar { margin: 0 0 8px !important; }
+main.page:has(> .pp-full) > .sd-tabs, main.page:has(> .pp-full) > .rp-tabs { margin-top: 8px; }

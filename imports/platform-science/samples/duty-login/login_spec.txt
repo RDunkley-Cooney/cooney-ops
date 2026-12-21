@@ -1,0 +1,165 @@
+Login
+Login events available for consumption.
+
+Suggest Edits
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.7.{clientId}
+Trust Partners: int.7
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum of 7 days.
+Capacity: If the maximum queue size is reached, the oldest unconsumed messages will be dropped to make room for new data.
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Login Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	string	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier.
+
+This field is only populated for trust partner clients.
+type	string	Yes	The following are possible types:
+
+- "com.mobility.transporation.apiservices.logininitiated.add.v1"
+- "com.mobility.transporation.apiservices.login.add.v1"
+- "com.mobility.transporation.apiservices.logout.add.v1"
+Event Fields
+Field Name	Data Type	Description
+id	guid	The unique identifier of event.
+type	string	The type of event, same as the one in the header
+source	string	"/apiservices/login"
+subject	string	The driver's ELD username.
+datacontenttype	string	"application/json"
+specversion	string	"1.0"
+time	datetime	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+data	object	The login event data, see definition below.
+Data Object Definition for com.mobility.transportation.apiservices.logininitiated.add.v1
+Filed Name	Data Type	Description
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+driverId	guid	The internal identifier for the driver.
+logDate	datetime	The log date for the status change in UTC.
+
+Format: YYYY-MM-DD
+initiatedAt	datetime	The time that the driver initiated the login.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+processedAt	datetime	The time the event was processed by the ELD backend.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+createdAt	datetime	The last time the event was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+vehicle.cmvPowerUnitNumber	string	The CMV power unit number of the vehicle. This is also known as vehicle id or truck number.
+vehicle.vin	string	The vehicle's vin.
+vehicle.odometer	string	The odometer, in miles, of the vehicle at the time that the event was recorded.
+Event Example
+
+{
+    "id": "881a53ad-09e5-4225-a030-2db18493ecee",
+    "type": "com.mobility.transportation.apiservices.logininitiated.add.v1",
+    "source": "/apiservices/login",
+    "subject": "vvtest1",
+    "datacontenttype": "application/json",
+    "specversion": "1.0",
+    "time": "2024-08-20T15:32:13.595Z",
+    "data": {
+        "driverUsername": "vvtest1",
+        "driverFirstName": null,
+        "driverLastName": null,
+        "driverId": "309efdf2-137b-45a9-bcc0-6b96e8999099",
+        "vehicle": {
+            "cmvPowerUnitNumber": "070523",
+            "vin": null,
+            "odometer": null
+        }
+        "initiatedAt": "2024-07-22T08:01:29.266Z",
+        "processedAt": "2024-07-22T08:01:29.714Z",
+        "createdAt": "2024-07-22T08:01:34.553Z",
+        "logDate": null
+    }
+}
+Data Object Definition for com.mobility.transportation.apiservices.login.add.v1, com.mobility.transportation.apiservices.logout.add.v1
+Filed Name	Data Type	Description
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+driverId	guid	The internal identifier for the driver.
+logDate	datetime	The log date for the status change in UTC.
+
+Format: YYYY-MM-DD
+location.coordinate.latitude	string	The latitude of the status change.
+location.coordinate.longitude	string	The longitude of the status change.
+location.direction	string	The cardinal direction to the nearest city with a population of 5,000 or greater; options include "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW".
+location.type	string	Options include "LocationUnknown", "Manual", "Gps".
+location.city	string	The nearest city with a population of 5,000 or greater.
+location.state	string	The state for the nearest city with a population of 5,000 or greater.
+
+Format: ISO 3166-2 subdivision codes
+location.milesFromCity	string	The distance in miles to the nearest city with a population of 5,000 or greater.
+effectiveAt	datetime	The time that the event should take effect on the driver's log in UTC. Synonymous with "Start time"
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+createdAt	datetime	The time the event was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+updatedAt	datetime	The last time the event was updated in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+vehicle.cmvPowerUnitNumber	string	The CMV power unit number of the vehicle. This is also known as vehicle id or truck number.
+vehicle.vin	string	The vehicle's vin.
+vehicle.odometer	string	The odometer, in miles, of the vehicle at the time that the event was recorded.
+eventRecordStatus	string	Options include "Active", "Inactive"
+Event Example
+
+{
+    "id": "881a53ad-09e5-4225-a030-2db18493ecee",
+    "type": "com.mobility.transportation.apiservices.login.add.v1",
+    "source": "/apiservices/login",
+    "subject": "vvtest1",
+    "datacontenttype": "application/json",
+    "specversion": "1.0",
+    "time": "2024-08-20T15:32:13.595Z",
+    "data": {
+        "driverUsername": "vvtest1",
+        "driverFirstName": null,
+        "driverLastName": null,
+        "driverId": "309efdf2-137b-45a9-bcc0-6b96e8999099",
+        "location": {
+            "coordinate": {
+              "latitude": null,
+              "longitude": null
+            },
+            "direction": null,
+            "type": "Manual",
+            "city": "Clear Lake",
+            "state": "US-IA",
+            "milesFromCity": null
+        },
+        "vehicle": {
+            "cmvPowerUnitNumber": "070523",
+            "vin": null,
+            "odometer": null
+        },
+        "effectiveAt": "2024-07-22T08:01:29.266Z",
+        "createdAt": "2024-07-22T08:01:29.714Z",
+        "updatedAt": "2024-07-22T08:01:34.553Z",
+        "eventRecordStatus": "Active",
+        "logDate": "2023-01-01"
+    }
+}

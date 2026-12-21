@@ -1,0 +1,144 @@
+Fuel Import Task – Summary for Reuse
+
+Use this to build another Excel-to-SQL import in the same format. Attach Import-FuelTaxData.ps1 alongside this file as the working template.
+
+Environment
+Script: C:\PS1\Import-FuelTaxData.ps1, Windows PowerShell 5.1 (no ??, no PS7 syntax). Runs from SQL Agent (CmdExec) or a Windows Scheduled Task: powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\PS1\<Script>.ps1
+Excel reading: ImportExcel module (Open-ExcelPackage / EPPlus), installed with Install-Module ImportExcel -Scope AllUsers so the job account can load it.
+Data load: SQL Server 2012 on CnySQL1 (scripts are written 2008-compatible, which also runs on 2012). Instance CnySQL1, database DBA, login import_svc (DPAPI credential C:\Imports\sqlcred.xml), System.Data.SqlClient + SqlBulkCopy.
+Task logging: SQL1, database DBA, login TaskUser, over a second SqlClient connection. sqlcmd.exe is NOT used (it isn't installed on the import machine).
+No local text log. Log lines go to TaskExecutionLog and the console only.
+Folders: input C:\Imports\Fuel (root only, no subfolders), Processed\ and Failed\ under it. Files are moved there with a yyyyMMdd_HHmmss_ prefix (existing prefixes are stripped on retry).
+
+Task number
+Task	Script
+1	CleanupImaging (CnyIMG)
+2	CleanupEDI (CnyEDI)
+3	ImportFuelData (Import-FuelTaxData.ps1)
+4	BackupDegama (CNYAR)
+5	BackupClarity (CNYAPP1)
+6	CleanupPDFLogs
+7	ImportGateData (Import-GateData.ps1)
+8	AnnualSafety refresh (usp_RefreshAnnualSafety, SQL Agent on CnySQL1)
+9	AnnualSafetyHistory refresh (usp_RefreshAnnualSafetyHistory, SQL Agent on CnySQL1)
+10	PMDue refresh (usp_RefreshPMDue, SQL Agent on CnySQL1)
+11	PMHistory refresh (usp_RefreshPMHistory, SQL Agent on CnySQL1)
+12	OpenWorkOrders refresh (usp_RefreshOpenWorkOrders, SQL Agent on CnySQL1)
+13	TrailerAssetInfo refresh (usp_RefreshTrailerAssetInfo, SQL Agent on CnySQL1)
+14	ImportDriverData (Import-DriverData.ps1)
+15	ImportTruckData (Import-TruckData.ps1)
+16	ImportGPSData (Import-GPSData.ps1)
+17	OrdersReporting refresh (usp_RefreshOrdersReporting, SQL Agent on CnySQL1)
+18	BackupSQL (SQL Server backup files under B:\SQL, tasks/scripts/BackupSQL.ps1)
+19	Platform Science consumer (ps_consumer.py, systemd service on the Debian server 192.168.64.20 -> CnySQL1 DBA.dbo.PSRawMessage)
+20	Maintenance Snapshot (usp_MaintenanceSnapshot_Run -> usp_MaintenanceSnapshot_Capture, last step of Nightly Annual Safety Refresh on CnySQL1)
+21	ImportServiceDriverInvoice (Import-ServiceDriverInvoice.ps1, driver service invoice PDFs -> ServiceDriverInvoice / ServiceDriverShift)
+22	OrderLegs refresh (usp_RefreshOrderLegs, step 2 of Nightly OrdersReporting Refresh on CnySQL1)
+
+Every task needs a TaskHeader row for its TaskNumber before its first run (UpdateTaskHeaderStatus raises an error without it).
+
+SQL objects
+Task framework (already exist – TaskUser has EXECUTE):
+InsertTaskDetailRecord (TaskNumber, ServerName, IP, Step, Duration, Description)	'Start Task' (Duration 0) and 'End Task' (hh:mm:ss.cc)
+InsertTaskExecutionLog (TaskNumber, ServerName, IP, Level, Message)	every log line; Level INFO / WARNING / ERROR
+UpdateTaskHeaderStatus (@TaskNumber, @Status, @Message, @FileName, @FileDate, @FileCount, @RunStamp)	run result
+UpsertTaskExecutionFile / MarkTaskExecutionFilesMissing	NOT used by the import (file recording was removed by request)
+
+Import tables (this task):
+FuelTaxData	one row per unit × fuel type × month (TAX_ grid)	import_svc SELECT, INSERT
+FuelDetail	one row per fuel purchase (Fuel_Details report)	import_svc SELECT, INSERT
+FuelPrice	existing table; the import maintains only the Location = 'FCA' rows	import_svc SELECT (FuelPriceID, StartDate, Location, Price), INSERT, UPDATE (Price)
+report_ro has SELECT on FuelTaxData and FuelDetail. Grants are in Grant-FuelTaxPermissions.sql.
+dbo.ImportLog / ImportLogDuplicates are no longer used by this task. They're still used by the Truck and GPS imports, so leave them and their grants alone.
+
+Script structure (follow this for a new import)
+Header comment block: what each file type maps to, the dedup keys, and the special rules.
+param block: InputPath, VehicleCompany, ArchivePath, ErrorPath, ConfigPath, SqlServer, Database. All have defaults, none Mandatory (Mandatory prompts and hangs unattended runs).
+Task configuration block: $TaskNumber, $Description, $ServerName ($env:COMPUTERNAME), the TaskUser SQL settings, $MaxDuplicateDetail.
+Destination column specs: one [ordered] spec per table (Type varchar/decimal/date/datetime, Length or Precision/Scale), kept in sync with the CREATE TABLE. The spec drives the DataTable types, the bulk-copy mappings, rounding to scale, decimal-overflow clamping and varchar truncation.
+Header maps: normalized header text -> destination column, an "ignored headers" list (skipped without a warning), required columns, and text vs numeric columns.
+$FileTypes: per-type settings: ImportName/Label, Table, ColumnSpec, ScopeColumn (date column the existing-key lookup is scoped to), KeyColumns (dedup key).
+Helper functions:
+Task logging: Get-TaskConnection, Execute-Sql / Execute-SqlBatch (SqlClient; PRINT output captured via InfoMessage), SqlStr (N'...' or NULL), SqlDate (yyyy-MM-ddTHH:mm:ss), Write-Log, Write-TaskDetail, Set-TaskHeaderStatus, Format-Duration.
+Write-Warning is overridden to call Write-Log -Level WARNING, so every data warning anywhere in the script lands in TaskExecutionLog and counts toward the run status.
+Cell conversion: Test-BlankCell, ConvertTo-DecimalValue (blank/unparseable -> 0), ConvertTo-TextValue (blank -> NULL; whole-number doubles -> "160"), ConvertTo-DateValue / ConvertTo-PeriodStart (OADate double, DateTime or text), Get-NormalizedHeader.
+Workbook: Get-FileNameInfo and Get-TitleFileType (routing), Find-HeaderRow, Get-ReportPeriod / Get-DetailReportRange (period from the title rows, cross-checked with the filename), Assert-CellsCalculated, Test-TotalsRow, Test-VehicleNumber.
+One reader per file type: Read-FuelTaxGrid, Read-FuelDetailReport, Read-FcaHistory. Each returns rows as hashtables keyed by destination column (+ _SourceRow), RowsInFile and RowsExcluded. No database access.
+Read-FuelWorkbook: opens the workbook, routes it to the right reader, and always closes the package (finally).
+Load: Get-RowKey (normalized dedup key), ConvertTo-ImportDataTable (typed DataTable; normalizes values first, then splits out DB/file duplicates), Import-FuelFile (key lookup -> DataTable -> SqlBulkCopy), and Update-FuelPriceFca (insert/update path for FCA).
+Main: skipped when the script is dot-sourced, so the parsers can be tested against sample files without a database.
+
+Run flow (Main)
+1. Start Task through InsertTaskDetailRecord; log the start line and settings.
+2. Prerequisites: input path exists, Processed\/Failed\ created, ImportExcel loaded (version logged), credential loaded, connection opened (login logged).
+3. Files found: root *.xlsx only, ~$ lock files ignored, logged as "Files found: N (Detail n, FCA n, Tax n)".
+4. Per file: "File i of N: name (size, modified)", the reader's summary line, existing-row count, rows bulk-loaded, then a Result line: Success (counts) or FAILED -- <reason> (rows read; nothing was saved). Then "Moved to ...".
+5. Run totals line.
+6. TaskHeader through UpdateTaskHeaderStatus. LastFileName/LastFileDate = the last workbook imported (not failed) this run, LastFileCount = files picked up this run, plus a one-line message.
+7. End Task with the duration (written even when the status isn't OK).
+8. Exit code: 0 when OK, otherwise 1.
+Status: FAILED if any file failed or any ERROR was logged; WARNING if any warning was logged; otherwise OK (including "No files to import.").
+catch block: an unexpected error (SQL1 or the import DB down, missing credential or module, input path missing) logs TASK FAILED, sets TaskHeader to FAILED (best effort, skipped if a status was already recorded) and exits 1. No End Task row in that case. Unprocessed files stay in the input folder.
+SQL logging failures never stop the import. After 3 failed InsertTaskExecutionLog calls in a row, SQL logging is turned off for the rest of the run (console only).
+
+What each file type does
+TAX grid (TAX_CDN_8069_2026Jun.xlsx, title "Unit Tax Grid") -> FuelTaxData
+Month from A3, cross-checked with the TAX_<CUR>_<ACCOUNT>_<yyyyMMM> filename; a mismatch fails the file.
+Imports km / miles / litres / gallons / KPL / MPG / Imp. MPG, plus a derived L/100km (litres ÷ km × 100).
+Skips quietly: every "$" column, Exchange, Tax Type, Division.
+The unlabelled totals row is a reconciliation check (Kms, Litres), not imported.
+Dedup key (PeriodStartDate, VehicleNumber, FuelType).
+
+Fuel Detail (Fuel_Details_August2026.xlsx, title "Fuel Detail Report") -> FuelDetail
+One row per purchase. A3 range ("August 2026 to August 2026") must include the filename month.
+Imports Unit, Purchase Date, Quantity, Measure, Cost (as TotalCost), Location, St/Prov, Invoice, Fuel Type. Derived: Litres (US gallons × 3.785411784) and CostPerLitre (TotalCost ÷ Litres, 0 when either is 0).
+Skips quietly: Card #, Driver Name, Supplier, Entry Type, Tax Type.
+No transaction ID in the export, so the dedup key is (VehicleNumber, PurchaseDate, Quantity, StateProvince, Location, Invoice). Invoice alone isn't unique.
+Rows with no unit or no purchase date are skipped; dates outside the range are imported with a warning.
+
+FCA history (FCA_Historical_Data_....xlsx, sheet "FCA ...", header "Canada Price") -> FuelPrice, Location = 'FCA'
+Reads only Effective Date + Canada Price (weekly, Mondays, cents per litre).
+Monthly row: StartDate = 1st of month, Price = average of that month's weeks ÷ 100, rounded to numeric(5,4).
+Only complete months are written: last week + 7 days > month end, and first week − 7 days < month start.
+Missing month -> INSERT. Different Price -> UPDATE (logged old -> new). Same -> left alone. More than one FCA row in a month -> WARNING, untouched. Fewer than 4 weeks -> written with a WARNING.
+Every query and update is filtered on Location = 'FCA'; yard rows are never read or changed. All changes for a file run in one transaction.
+Verified: all 21 existing FCA rows (Jan 2025–Sep 2026) match this calculation exactly.
+
+Common rules (apply to any new import)
+Routing: by filename prefix first, then the title row / sheet name. A name and title that disagree fail the file; unrecognized workbooks fail and move to Failed\.
+Header row is found by searching for its label (Unit # / Unit / Effective Date), never a fixed row number. Headers are matched after normalizing (lower-case, whitespace collapsed, "(...)" suffixes removed).
+Formula cells are imported from their saved values. A formula with no saved value fails the file (open in Excel, save, re-drop).
+Only the first worksheet is read (warns if there are more).
+Numeric blanks are zero-filled; text blanks stay NULL. Exception: when a 0 would be wrong (e.g. an FCA price), skip the row with a warning instead.
+Identity fields (unit number) are skipped, never truncated, when too long. Other varchars are truncated with a warning; decimal overflow is clamped to 0 with a warning.
+Dedup: one parameterized lookup per file, scoped to the file's date range (no IN-lists), reader closed in finally. Keys are built from the normalized values (220.1 = 220.10, NULL = blank, case-insensitive, dates yyyy-MM-dd HH:mm:ss) so workbook rows and SQL rows match.
+Duplicates: one WARNING summary per file, plus the first $MaxDuplicateDetail (10) listed, then "... and N more".
+A failed file is reported as FAILED -- <reason>. Unprocessed rows are not counted as "excluded".
+A re-dropped file gives WARNING (all duplicates) and exit 1. That's expected.
+
+Adding another import type – checklist
+1. Profile the sample workbook first: title rows, header row, totals row, data types, blank/zero patterns, a dedup key that's actually unique (test it on the sample).
+2. Write the CREATE TABLE (+ index on the scope date and key columns, not UNIQUE) and the grants for import_svc (SELECT, INSERT) and report_ro.
+3. Add a column spec, header map, ignored/required lists and a $FileTypes entry.
+4. Add routing in Get-FileNameInfo (filename prefix) and Get-TitleFileType (title text / sheet name).
+5. Write a Read-<Type> function returning Rows / RowsInFile / RowsExcluded (and a Summary line in Read-FuelWorkbook).
+6. If the import updates existing rows instead of inserting, write a separate Update-<Type> function (one transaction, filtered so it can't touch other rows) and branch to it in Import-FuelFile, like FCA.
+7. Test by dot-sourcing the script against the sample and edge-case copies (blank key fields, duplicate rows, totals mismatch, wrong period, uncalculated formulas, wrong filename), and check totals against an independent calculation.
+8. Package: zipped folder with DEPLOY_NOTES.md (assumptions, GRANTs, breaking changes, test-run expectations).
+
+Lessons learned
+Ask for the real table structure before changing an existing table. FuelPrice turned out to be effective-dated rows with a Location column (FCA stored as Location = 'FCA'), not the StartDate/EndDate layout first assumed. The first FCA run failed on that.
+Sample files can be mislabelled: confirm which export is which (two wrong "detail" files were sent before the right one).
+sqlcmd.exe may not exist on the import machine. Use System.Data.SqlClient for the Task procedures; capture PRINT output with the connection's InfoMessage event.
+EPPlus returns date cells as OADate doubles (e.g. 46174), not DateTime. Always convert through a helper.
+A formula saved without being calculated comes back as NaN or null. Check for both.
+DataTable columns added without a type are strings. Use typed columns so rounding and overflow checks work.
+Dates built with New-Object in a function can come back PSObject-wrapped. Unwrap with .PSObject.BaseObject before putting them in a DataTable.
+An [ordered] dictionary indexed with an int is a positional index, not a key. Use a list of @{Col; Code} instead.
+SqlBulkCopy needs full-table SELECT on the destination, not just INSERT.
+With $ErrorActionPreference = "Stop", redirecting a native exe's stderr (2>&1) throws unless you switch to Continue around the call.
+Use yyyy-MM-ddTHH:mm:ss for DATETIME literals and 24-hour HH.
+Compare a dedup key read back from SQL with the workbook value only after normalizing (decimal(10,2) returns 220.10).
+ImportExcel modules' own warnings are also caught by the Write-Warning override. On Linux test runs, ImportExcel's "Cannot Autosize" notice appears as a warning; it doesn't occur on Windows.
+
+Confirmed 2026-10-13: SQL1 and CnySQL1 are the same server, so the Task tables and the data tables are on one SQL Server.

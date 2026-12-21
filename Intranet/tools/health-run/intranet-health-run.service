@@ -1,0 +1,8 @@
+[Unit]
+Description=Intranet health scan (asked for from the Server health page)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/php /usr/local/sbin/intranet-health.php
+# remove the request whether the scan worked or not, so one click is one run
+ExecStopPost=/bin/rm -f /var/lib/intranet-health/request/run

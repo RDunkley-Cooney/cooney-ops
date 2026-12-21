@@ -1,0 +1,217 @@
+Inspection Create Event
+Inspection create events available for consumption
+
+Suggest Edits
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.18.{clientId}
+Trust Partners: int.18
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum of 7 days.
+Capacity: If the maximum queue size is reached, the oldest unconsumed messages will be dropped to make room for new data.
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Inspection Create Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	guid	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier.
+
+This field is only populated for trust partner clients.
+type	string	Yes	"com.mobility.transportation.apiservices.instinctinspections.create.v1"
+Event Fields
+Field Name	Data Type	Required	Description
+id	guid	Yes	The unique identifier of the event.
+type	string	Yes	The type of event, same as the one in the header.
+source	string	Yes	"/apiservices/instinctInspections"
+subject	string	Yes	The equipment's identifier.
+datacontenttype	string	Yes	"application/json"
+specversion	string	Yes	"1.0"
+time	datetime	Yes	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+data	object	Yes	The inspection create event data, see definition below.
+Data Object Definition
+Field Name	Data Type	Required	Description
+package	string	No	The package name of the inspection.
+id	string	Yes	Unique identifier of the event from the original event.
+
+Format: UUID
+orgId	string	Yes	The DCA organization identifier.
+inspectionChecklist	object	No	The inspection checklist object.
+inspectionChecklist.id	string	Yes	The checklist's unique identifier.
+
+Format: UUID
+inspectionChecklist.name	string	Yes	The checklist's name.
+inspectionChecklist.components	array	Yes	An array of components.
+components[].id	string	Yes	The component's unique identifier.
+
+Format: UUID
+components[].name	string	Yes	The component's name.
+components[].description	string	No	The component's description.
+inspectionChecklist.components.possibleDefects	array	Yes	An array of possible defects.
+possibleDefects[].description	string	Yes	The defect's description.
+possibleDefects[].isMajor	boolean	No	Indicates whether the defect is major.
+inspectionChecklist.applicableForEquipment	array	Yes	An array of equipment types
+
+- tractor
+- trailer
+- truck
+checklistName	string	Yes	The name of the checklist used in the inspection.
+inspector	object	Yes	The inspector object
+inspector.username	string	No	The inspector's username.
+inspector.id	string	No	The inspector's unique identifier.
+inspector.firstName	string	No	The inspector's first name.
+inspector.lastName	string	No	The inspector's last name.
+inspector.type	string	No	The inspector's type.
+driver	object	No	The driver object.
+driver.username	string	No	The driver's username.
+driver.id	string	No	The driver's unique identifier.
+driver.firstName	string	No	The driver's first name.
+driver.lastName	string	No	The driver's last name.
+forEquipment	object	Yes	The equipment object.
+forEquipment.equipmentId	string	Yes	The equipment's identifier.
+forEquipment.equipmentType	string	Yes	The equipment's type.
+forEquipment.jurisdiction	string	No	The equipment's license plate.
+forEquipment.vin	string	No	The equipment's VIN.
+forEquipment.licensePlate	string	No	The equipment's license plate.
+forEquipment.metrics	array	No	An array of metrics.
+forEquipment.metrics[].type	string	Yes	The metric's type.
+forEquipment.metrics[].reading	string	No	The metric's reading.
+forEquipment.metrics[].uom	string	No	The metric's unit of measurement.
+location	object	Yes	The location object information.
+location.coordinates	object	No	The location coordinates information object.
+location.coordinates.lat	number	No	The latitude of the location.
+location.coordinates.lon	number	No	The longitude of the location.
+location.stateOrProvince	string	No	The name of state or province.
+location.city	string	No	The name of the city.
+repairStatus	string	Yes	The repair status of the inspection.
+isSafe	boolean	Yes	Indicates whether the vehicle is safe to drive.
+annotations	array	No	An array of annotations.
+annotations[].id	string	Yes	The Id of the annotation.
+annotations[].inspectionId	string	No	The inspection's Id
+annotations[].annotationText	string	Yes	The annotation text.
+annotations[].userCreatorId	string	No	The user who created the annotation.
+annotations[].createdAt	datetime	No	Timestamp when the annotation was created.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+timestamp	datetime	Yes	Timestamp when the inspector finished the inspection.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+initialTimestamp	datetime	Yes	Timestamp when the inspector started the inspection.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+reportedComponents	array	Yes	An array of reported components.
+reportedComponents[].id	string	Yes	The component's unique identifier.
+
+Format: UUID
+reportedComponents[].name	string	Yes	The name of the reported component.
+reportedComponents[].description	string	No	The component's description.
+reportedComponents[].foundDefects	array	Yes	An array of found defects
+reportedComponents[].foundDefects[].id	string	Yes	The found defect's unique identifier.
+
+Format: UUID
+reportedComponents[].foundDefects[].description	string	No	The defect's description.
+reportedComponents[].foundDefects[].comment	string	No	Additional comments about the defect by the inspector.
+reportedComponents[].foundDefects[].status	string	Yes	The defect's current status.
+
+- repaired
+- notRepaired
+reportedComponents[].foundDefects[].active	boolean	Yes	Indicates whether the defect is currently active.
+reportedComponents[].foundDefects[].foundAt	datetime	Yes	The timestamp when the defect was found.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+reportedComponents[].foundDefects[].inspectionId	string	No	The inspection's unique identifier.
+
+Format: UUID
+reportedComponents[].foundDefects[].componentId	string	No	The component's unique identifier.
+
+Format: UUID
+reportedComponents[].foundDefects[].componentName	string	No	The name of the component.
+reportedComponents[].foundDefects[].isMajor	boolean	No	Indicates whether the defect is major
+reportedComponents[].foundDefects[].medias	array	No	An array of media links.
+reportedComponents[].foundDefects[].medias[].full	string	Yes	The URL to the full image of the defect media asset.
+reportedComponents[].foundDefects[].medias[].thumbnail	string	No	The URL to the thumbnail image of the defect media asset.
+reportedComponents[].foundDefects[].repairHistory	array	No	An array of repair history
+reportedComponents[].foundDefects[].repairHistory[]
+.comment	string	No	The repair comment.
+reportedComponents[].foundDefects[].repairHistory[]
+.status	string	Yes	The repair status.
+
+- repaired
+- notRepaired
+reportedComponents[].foundDefects[].repairHistory[]
+.updatedAt	datetime	Yes	Timestamp when the repair history was updated.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+reportedComponents[].foundDefects[].repairHistory[]
+.updatedBy	string	Yes	The user who updated the repair history.
+reportedComponents[].foundDefects[].repairHistory|[]
+.isThirdPartyUpdate	boolean	Yes	Indicates whether the repair history was updated by a third party.
+reportedComponents[].foundDefects[].repairHistory[]
+.repairOrder	string	Yes	The repair order number.
+reportedComponents[].foundDefects[].repairHistory[]
+.userName	string	No	The username of the user who updated the repair history.
+reportedComponents[].foundDefects[].repairHistory[]
+.userRole	string	No	The role of the user who updated the repair history.
+
+- fleetManager
+- driver
+- maintenanceService
+reportedComponents[].foundDefects[].repairHistory[]
+.repairType	string	Yes	The type of repair.
+
+- repaired
+- annotationAdded
+- assetChanged
+- statusChanged
+reportedComponents[].foundDefects[]
+.acknowledgement	object	No	Defines the acknowledgement object of the found defect.
+reportedComponents[].foundDefects[]
+.acknowledgement.userId	string	No	The UserId of the user responsible for acknowledgement.
+reportedComponents[].foundDefects[]
+.acknowledgement.userName	string	No	The username of the user responsible for acknowledgement.
+reportedComponents[].foundDefects[]
+.acknowledgement.firstName	string	No	The first name of the user responsible for acknowledgement.
+reportedComponents[].foundDefects[]
+.acknowledgement.lastName	string	No	The last name of the user responsible for acknowledgement.
+reportedComponents[].foundDefects[]
+.acknowledgement.isRepaired	boolean	Yes	Indicates whether the defect was acknowledged as repaired.
+reportedComponents[].foundDefects[]
+.acknowledgement.timestamp	datetime	Yes	Timestamp when the defect was acknowledged.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+inspectionMoment	string	Yes	The inspection's type.
+
+- preTrip
+- postTrip
+isInOrganization	boolean	No	Indicates whether the equipment/asset is found in the organization.
+numberOfDefects	number	No	The total number of defects found in the inspection.
+numberOfMajorDefects	number	No	The number of major defects found in the inspection.
+numberOfMinorDefects	number	No	The number of minor defects found in the inspection.
+numberOfUnspecifiedDefects	number	No	The number of unspecified defects found in the inspection.
+previousAsset	string	No	The previous asset before the inspection.
+organizationalUnits	array	No	An array of organizational units.
+organizationalUnits[].id	string	Yes	The organization's Id.
+organizationalUnits[].name	name	Yes	The organization's name.
+assetHistory	array	No	An array of asset history information.
+assetHistory[].timestamp	datetime	Yes	Timestamp when the asset history was recorded.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+assetHistory[].previousAssetId	string	Yes	The previous asset ID before the inspection.
+assetHistory[].newAssetID	string	Yes	The new asset ID after the inspection.
+assetHistory[].user	string	No	The user who is responsible for updating the asset/equipment.
+dvirProvider	string	No	The provider of the DVIR (Driver Vehicle Inspection Report).
+providerInstance	string	No	The instance of the provider.

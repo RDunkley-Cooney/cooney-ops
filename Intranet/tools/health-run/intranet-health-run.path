@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the Intranet health scan when the Server health page asks for it
+
+[Path]
+PathExists=/var/lib/intranet-health/request/run
+Unit=intranet-health-run.service
+
+[Install]
+WantedBy=multi-user.target

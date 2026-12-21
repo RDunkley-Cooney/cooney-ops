@@ -1,0 +1,21 @@
+# /etc/systemd/system/pnet-oi-loader.service
+# PeopleNet Open Interface loader (Task 30): one run, started every 15 minutes by pnet-oi-loader.timer.
+[Unit]
+Description=PeopleNet OI loader (Task 30) -> CnySQL1 DBA.dbo.PNetOIRawPacket
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pnetoi
+Group=pnetoi
+WorkingDirectory=/opt/pnet-oi
+EnvironmentFile=/etc/pnet-oi/env
+ExecStart=/opt/pnet-oi/venv/bin/python -u /opt/pnet-oi/pnet_oi_loader.py
+# a 15-minute run can overrun while a backlog of 5,000-row packets is being saved; the timer skips
+# a start while a run is still going, so a long run never overlaps the next
+TimeoutStartSec=1800
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true

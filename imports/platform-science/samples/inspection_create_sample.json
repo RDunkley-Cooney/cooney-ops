@@ -1,0 +1,197 @@
+{
+  "id": "b1f2b8f4-b416-43e2-b60a-c546b3237741",
+  "type": "com.mobility.transportation.apiservices.instinctinspections.create.v1",
+  "source": "/apiservices/instinctInspections",
+  "subject": "2602T",
+  "datacontenttype": "application/json",
+  "specversion": "1.0",
+  "time": "2025-05-28T14:38:10.883Z",
+  "data": {
+    "id": "70ceefe0-95b5-3195-8c97-c27bfc12caa2",
+    "orgId": "b7799746-3cbd-40da-bb18-6733afbf97c3",
+    "inspectionChecklist": {
+      "id": "17a7eece-1aaf-4d6d-8285-89464bd08956",
+      "name": "1/4/25",
+      "components": [
+        {
+          "id": "fcfdf13f-739a-4bd4-ba43-aa3671fc110d",
+          "name": "abc",
+          "description": "",
+          "possibleDefects": [
+            {
+              "description": "a"
+            }
+          ]
+        }
+      ],
+      "applicableForEquipment": [
+        "tractor",
+        "trailer"
+      ]
+    },
+    "checklistName": "1/4/25",
+    "inspector": {
+      "username": "DJENI",
+      "id": "bcdce273-54c6-4fd6-9650-a18eb36742c5",
+      "firstName": "Djenifer",
+      "lastName": "Drehmer",
+      "type": "driver"
+    },
+    "driver": {
+      "username": "DJENI",
+      "id": "bcdce273-54c6-4fd6-9650-a18eb36742c5",
+      "firstName": "Djenifer",
+      "lastName": "Drehmer"
+    },
+    "forEquipment": {
+      "equipmentId": "2602T",
+      "equipmentType": "trailer",
+      "jurisdiction": "Northwest Territories",
+      "licensePlate": "73633y",
+      "vin": "55445454545454545",
+      "metrics": [
+        {
+          "type": "ecmOdometer",
+          "reading": "",
+          "uom": "mi"
+        }
+      ]
+    },
+    "location": {
+      "coordinates": {
+        "lat": -28.27602196,
+        "lon": -52.38204407
+      },
+      "stateOrProvince": "Rio Grande do Sul",
+      "city": "Passo Fundo"
+    },
+    "repairStatus": "repaired",
+    "isSafe": true,
+    "annotations": [],
+    "timestamp": "2025-05-12T19:38:21.401Z",
+    "initialTimestamp": "2025-05-12T19:38:11.154Z",
+    "reportedComponents": [
+      {
+        "id": "78d7bf1f-cce5-41e9-b4cf-d7ee2fda4e47",
+        "name": "Air Brake System",
+        "description": "",
+        "foundDefects": [
+          {
+            "id": "9bc78a31-ab9c-3659-975e-e0e8995908b3",
+            "description": "Pushrod stroke of any brake exceeds the adjustment limit",
+            "comment": "test prod",
+            "status": "repaired",
+            "active": true,
+            "foundAt": "2025-05-12T19:33:36.799Z",
+            "isMajor": true,
+            "medias": [],
+            "repairHistory": [
+              {
+                "comment": "test",
+                "status": "repaired",
+                "updatedAt": "2025-05-19T14:56:51.503Z",
+                "updatedBy": "65a6deed-a832-4192-8013-00186ba2aaed",
+                "isThirdPartyUpdate": false,
+                "repairOrder": "",
+                "userName": "Djênifer Drehmer",
+                "userRole": "fleetManager",
+                "repairType": "statusChanged"
+              },
+              {
+                "comment": "test",
+                "status": "repaired",
+                "updatedAt": "2025-05-19T14:56:51.503Z",
+                "updatedBy": "65a6deed-a832-4192-8013-00186ba2aaed",
+                "isThirdPartyUpdate": false,
+                "repairOrder": "",
+                "userName": "Djênifer Drehmer",
+                "userRole": "fleetManager",
+                "repairType": "annotationAdded"
+              },
+              {
+                "comment": "Asset changed from '876' to 'Trailer1'",
+                "status": "repaired",
+                "updatedAt": "2025-05-19T15:07:47.785Z",
+                "updatedBy": "Djenifer Drehmer",
+                "isThirdPartyUpdate": false,
+                "repairOrder": "",
+                "userName": "Djenifer Drehmer",
+                "userRole": "fleetManager",
+                "repairType": "assetChanged"
+              }
+            ]
+          },
+          {
+            "id": "a79bf34c-b398-372d-b353-d90616b6842c",
+            "description": "Audible air leak",
+            "comment": "test email prod",
+            "status": "repaired",
+            "active": true,
+            "foundAt": "2025-05-12T19:33:36.799Z",
+            "isMajor": false,
+            "medias": [],
+            "repairHistory": [
+              {
+                "comment": "Asset changed from '876' to 'Trailer1'",
+                "status": "notRepaired",
+                "updatedAt": "2025-05-19T15:07:47.785Z",
+                "updatedBy": "Djenifer Drehmer",
+                "isThirdPartyUpdate": false,
+                "repairOrder": "",
+                "userName": "Djenifer Drehmer",
+                "userRole": "fleetManager",
+                "repairType": "assetChanged"
+              },
+              {
+                "comment": "test",
+                "status": "repaired",
+                "updatedAt": "2025-05-19T16:09:00.632Z",
+                "updatedBy": "65a6deed-a832-4192-8013-00186ba2aaed",
+                "isThirdPartyUpdate": false,
+                "repairOrder": "",
+                "userName": "Djênifer Drehmer",
+                "userRole": "fleetManager",
+                "repairType": "statusChanged"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "inspectionMoment": "postTrip",
+    "isInOrganization": false,
+    "numberOfDefects": 2,
+    "numberOfMajorDefects": 1,
+    "numberOfMinorDefects": 1,
+    "numberOfUnspecifiedDefects": 0,
+    "previousAsset": "1234",
+    "organizationalUnits": [
+      {
+        "id": 60985,
+        "name": "Test PFM Sync"
+      }
+    ],
+    "assetHistory": [
+      {
+        "timestamp": "2025-05-19T15:07:47.785Z",
+        "previousAssetId": "876",
+        "newAssetID": "Trailer1",
+        "user": "Djenifer Drehmer"
+      },
+      {
+        "timestamp": "2025-05-28T14:35:43.658Z",
+        "previousAssetId": "Trailer1",
+        "newAssetID": "1234",
+        "user": "Djênifer Drehmer"
+      },
+      {
+        "timestamp": "2025-05-28T14:38:10.3385067Z",
+        "previousAssetId": "1234",
+        "newAssetID": "2602T",
+        "user": "Djênifer Drehmer"
+      }
+    ],
+    "dvirProvider": "com.trimble.ttm.trimbledvir",
+    "providerInstance": ""
+  }
+}

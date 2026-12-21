@@ -1,0 +1,365 @@
+Duty Status
+Duty status events available for consumption.
+
+Suggest Edits
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.1.{clientId}
+Trust Partners: int.1
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum of 7 days.
+Capacity: If the maximum queue size is reached, the oldest unconsumed messages will be dropped to make room for new data.
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Duty Status Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	string	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier.
+
+This field is only populated for trust partner clients.
+type	string	Yes	The following are possible types:
+
+- "com.mobility.transportation.apiservices.dutystatus.add.v1"
+- "com.mobility.transportation.apiservices.dutystatus.delete.v1"
+- "com.mobility.transportation.apiservices.annotation.add.v1"
+- "com.mobility.transportation.apiservices.intermediatelog.add.v1"
+- "com.mobility.transportation.apiservices.pcymchange.add.v1"
+- "com.mobility.transportation.apiservices.pcymchange.delete.v1"
+Event Fields
+Field Name	Data Type	Description
+id	guid	The unique identifier of event.
+type	string	The type of event, same as the one in the header
+source	string	"/apiservices/dutyStatus"
+subject	string	The driver's ELD username.
+datacontenttype	string	"application/json"
+specversion	string	"1.0"
+time	datetime	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+data	object	The duty status event data, see definition below.
+Data Object Definition for com.mobility.transportation.apiservices.dutystatus.add.v1, com.mobility.transportation.apiservices.dutystatus.delete.v1
+Filed Name	Data Type	Description
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+driverId	guid	The internal identifier for the driver.
+logDate	datetime	The log date for the status change in UTC.
+
+Format: YYYY-MM-DD
+status	string	The type of status change; options include "On", "Off", "SleeperBerth", "Driving".
+location.coordinate.latitude	string	The latitude of the status change.
+location.coordinate.longitude	string	The longitude of the status change.
+location.direction	string	The cardinal direction to the nearest city with a population of 5,000 or greater; options include "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW".
+location.type	string	Options include "LocationUnknown", "Manual", "Gps".
+location.city	string	The nearest city with a population of 5,000 or greater.
+location.state	string	The state for the nearest city with a population of 5,000 or greater.
+
+Format: ISO 3166-2 subdivision codes
+location.milesFromCity	string	The distance in miles to the nearest city with a population of 5,000 or greater.
+annotations[].id	string	The id of annotation attached to duty status change event.
+annotations[].createdAt	datetime	The date/time the annotation was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+annotations[].text	string	The text content of the annotation.
+annotations[].originatorUsername	string	The username of the user that created the annotation.
+annotations[].originatorFirstName	string	The first name of the user that created the annotation.
+annotations[].originatorLastName	string	The last name of the user that created the annotation.
+annotations[].originatorUserType	string	Options include "Driver" or "Backoffice".
+originalStatusChangeEventId	guid	The Id of the original status change event if this event was created from an edit.
+statusChangeId	guid	The unique identifier for the event.
+effectiveAt	datetime	The time that the event should take effect on the driver's log in UTC. Synonymous with "Start time"
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+createdAt	datetime	The time the event was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+updatedAt	datetime	The last time the event was updated in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+vehicle.cmvPowerUnitNumber	string	The CMV power unit number of the vehicle. This is also known as vehicle id or truck number.
+vehicle.vin	string	The vehicle's vin.
+vehicle.odometer	string	The odometer, in miles, of the vehicle at the time that the event was recorded.
+eventRecordStatus	string	Options include "Active", "Inactive"
+Event Example
+
+{
+    "id": "63c8aeef-3ad7-4888-bffc-43dfdf17abfe",
+    "type": "com.mobility.transportation.apiservices.dutystatus.add.v1",
+    "source": "/apiservices/dutyStatus",
+    "subject": "vvtest1",
+    "datacontenttype": "application/json",
+    "specversion": "1.0",
+    "time": "2024-08-20T15:21:21.210Z",
+    "data": {
+        "driverUsername": "vvtest1",
+        "driverFirstName": "NA",
+        "driverLastName": "vvtest",
+        "logDate": "2024-08-20",
+        "driverId": "309efdf2-137b-45a9-bcc0-6b96e8999099",
+        "status": "On",
+        "location": {
+            "coordinate": {
+                "latitude": null,
+                "longitude": null
+            },
+            "direction": null,
+            "type": "Manual",
+            "city": "carver",
+            "state": "US-IL",
+            "milesFromCity": null
+        },
+        "annotations": [],
+        "originalStatusChangeEventId": null,
+        "statusChangeId": "00000001-0000-0000-0000-005d3df59cfa",
+        "effectiveAt": "2024-08-20T15:21:20.000Z",
+        "createdAt": "2024-08-20T15:21:20.495Z",
+        "updatedAt": "2024-08-20T15:21:21.151Z",
+        "vehicle": {
+            "cmvPowerUnitNumber": null,
+            "vin": null,
+            "odometer": -1
+        },
+        "eventRecordStatus": "Active"
+    }
+}
+Data Object Definition for com.mobility.transportation.apiservices.annotation.add.v1
+Filed Name	Data Type	Description
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+driverId	guid	The internal identifier for the driver.
+logDate	datetime	The log date for the status change in UTC.
+
+Format: YYYY-MM-DD
+annotation.id	guid	The id of the annotation attached to the duty status change event.
+annotations.createdAt	datetime	The date/time the annotation was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+annotations.text	string	The text content of the annotation.
+annotations.originatorUsername	string	The username of the user that created the annotation.
+annotations.originatorFirstName	string	The first name of the user that created the annotation.
+annotations.originatorLastName	string	The last name of the user that created the annotation.
+annotations.originatorUserType	string	Options include "Driver" or "Backoffice".
+parentEventId	guid	The Id of the event that is annotated, matching to statusChangeId if duty status is annotated. See the parentEventType to know which event type the annotation is for.
+parentEventType	string	The event type that annotation is attached to, if relevant. Options include "PcYmChange", "StatusChange".
+Event Example
+
+{
+    "id": "881a53ad-09e5-4225-a030-2db18493ecee",
+    "type": "com.mobility.transportation.apiservices.annotation.add.v1",
+    "source": "/apiservices/dutyStatus",
+    "subject": "vvtest1",
+    "datacontenttype": "application/json",
+    "specversion": "1.0",
+    "time": "2024-08-20T15:32:13.595Z",
+    "data": {
+        "driverUsername": "vvtest1",
+        "driverFirstName": null,
+        "driverLastName": null,
+        "logDate": "2024-08-20",
+        "driverId": "309efdf2-137b-45a9-bcc0-6b96e8999099",
+        "annotation": {
+            "id": "961b43cf-b6af-43c4-a44c-57a96d57996f",
+            "createdAt": "2024-08-20T15:32:13.164Z",
+            "text": "what is this?",
+            "originatorUsername": "vvtest1",
+            "originatorFirstName": "NA",
+            "originatorLastName": "vvtest",
+            "originatorUserType": "Driver"
+        },
+        "parentEventId": "00000001-0000-0000-0000-005d3df59cfa",
+
+        "parentEventType": "StatusChange" 
+    }
+}
+Data Object Definition for com.mobility.transportation.apiservices.intermediatelog.add.v1
+Filed Name	Data Type	Description
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+driverId	guid	The internal identifier for the driver.
+logDate	datetime	The log date for the status change in UTC.
+
+Format: YYYY-MM-DD
+location.coordinate.latitude	string	The latitude of the status change.
+location.coordinate.longitude	string	The longitude of the status change.
+location.direction	string	The cardinal direction to the nearest city with a population of 5,000 or greater; options include "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW".
+location.type	string	Options include "LocationUnknown", "Manual", "Gps".
+location.city	string	The nearest city with a population of 5,000 or greater.
+location.state	string	The state for the nearest city with a population of 5,000 or greater.
+
+Format: ISO 3166-2 subdivision codes
+location.milesFromCity	string	The distance in miles to the nearest city with a population of 5,000 or greater.
+annotations[].id	string	The id of annotation attached to duty status change event.
+annotations[].createdAt	datetime	The date/time the annotation was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+annotations[].text	string	The text content of the annotation.
+annotations[].originatorUsername	string	The username of the user that created the annotation.
+annotations[].originatorFirstName	string	The first name of the user that created the annotation.
+annotations[].originatorLastName	string	The last name of the user that created the annotation.
+annotations[].originatorUserType	string	Options include "Driver" or "Backoffice".
+intermediateLogId	guid	The unique identifier for the event.
+effectiveAt	datetime	The time that the event should take effect on the driver's log in UTC. Synonymous with "Start time"
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+createdAt	datetime	The time the event was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+updatedAt	datetime	The last time the event was updated in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+vehicle.cmvPowerUnitNumber	string	The CMV power unit number of the vehicle. This is also known as vehicle id or truck number.
+vehicle.vin	string	The vehicle's vin.
+vehicle.odometer	string	The odometer, in miles, of the vehicle at the time that the event was recorded.
+eventRecordStatus	string	Only option is "Active".
+Event Example
+Text
+
+{
+   "id":"25cc2fb4-2fe8-4ad3-a7e7-99d4e8bd3324",
+   "type":"com.mobility.transportation.apiservices.intermediatelog.add.v1",
+   "source":"/apiservices/dutyStatus",
+   "subject":"Autuser9",
+   "datacontenttype":"application/json",
+   "specversion":"1.0",
+   "time":"2024-10-17T13:37:32.416Z",
+   "data":{
+      "driverUsername":"Autuser9",
+      "driverFirstName":"Automation",
+      "driverLastName":"User Nine",
+      "driverId":"3a5570fc-2ddb-40c8-8dc7-ffa8b6bfb3fa",
+      "logDate":"2024-10-17",
+      "location":{
+         "coordinate":{
+            "latitude":34.01711,
+            "longitude":-81.0108
+         },
+         "direction":"WSW",
+         "type":"Gps",
+         "city":"Forest Acres",
+         "state":"US-SC",
+         "milesFromCity":2
+      },
+      "annotations":[
+         
+      ],
+      "intermediateLogId":"47c83ced-a5c5-4cb2-8dde-71b80849f511",
+      "effectiveAt":"2024-10-17T13:27:15.297Z",
+      "createdAt":"2024-10-17T13:27:15.297Z",
+      "updatedAt":"2024-10-17T13:27:16.133Z",
+      "vehicle":{
+         "cmvPowerUnitNumber":"AUTVEH",
+         "vin":null,
+         "odometer":68.35100103147875
+      },
+      "eventRecordStatus":"Active"
+   }
+}
+Data Object Definition for com.mobility.transportation.apiservices.pcymchange.add.v1, com.mobility.transportation.apiservices.pcymchange.delete.v1
+Filed Name	Data Type	Description
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+driverId	guid	The internal identifier for the driver.
+logDate	datetime	The log date for the status change in UTC.
+
+Format: YYYY-MM-DD
+pcYmType	string	The type of PC/YM change. Options include "StartPersonalConveyance", "StartYardMove", "Clear".
+status	string	The type of status change; options include "On", "Off", "SleeperBerth", "Driving".
+location.coordinate.latitude	string	The latitude of the status change.
+location.coordinate.longitude	string	The longitude of the status change.
+location.direction	string	The cardinal direction to the nearest city with a population of 5,000 or greater; options include "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW".
+location.type	string	Options include "LocationUnknown", "Manual", "Gps".
+location.city	string	The nearest city with a population of 5,000 or greater.
+location.state	string	The state for the nearest city with a population of 5,000 or greater.
+
+Format: ISO 3166-2 subdivision codes
+location.milesFromCity	string	The distance in miles to the nearest city with a population of 5,000 or greater.
+annotations[].id	string	The id of annotation attached to duty status change event.
+annotations[].createdAt	datetime	The date/time the annotation was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+annotations[].text	string	The text content of the annotation.
+annotations[].originatorUsername	string	The username of the user that created the annotation.
+annotations[].originatorFirstName	string	The first name of the user that created the annotation.
+annotations[].originatorLastName	string	The last name of the user that created the annotation.
+annotations[].originatorUserType	string	Options include "Driver" or "Backoffice".
+pcYmChangeId	guid	The unique identifier for the event.
+effectiveAt	datetime	The time that the event should take effect on the driver's log in UTC. Synonymous with "Start time"
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+createdAt	datetime	The time the event was created in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+updatedAt	datetime	The last time the event was updated in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.sss[Z]
+vehicle.cmvPowerUnitNumber	string	The CMV power unit number of the vehicle. This is also known as vehicle id or truck number.
+vehicle.vin	string	The vehicle's vin.
+vehicle.odometer	string	The odometer, in miles, of the vehicle at the time that the event was recorded.
+eventRecordStatus	string	Options include "Active", "Inactive"
+Event Example
+
+{
+  "id": "1d92d9e3-2644-4001-b3eb-d6ec57b97c72",
+  "type": "com.mobility.transportation.apiservices.pcymchange.add.v1",
+  "source": "/apiservices/dutyStatus",
+  "subject": "RodsTestDriver",
+  "datacontenttype": "application/json",
+  "specversion": "1.0",
+  "time": "2024-07-30T15:56:45.561Z",
+  "driverUsername": "RodsTestDriver",
+  "driverFirstName": "Rods",
+  "driverLastName": "Driver",
+  "driverId": "00a01edf-29c0-4a0d-ac9b-496da13c22aa",
+  "logDate": "2024-07-22",
+  "pcYmType": "StartPersonalConveyance",
+  "location": {
+    "coordinate": {
+    	"latitude": null,
+      "longitude": null
+    },
+    "direction": null,
+    "type": "Manual",
+    "city": "Clear Lake",
+    "state": "US-IA",
+    "milesFromCity": null
+  },
+  "annotations": [
+    {
+      "id": "29a01edf-29c0-4a0d-ac9b-496da13c22aa",
+      "createdAt": "2024-07-22T08:01:29.717Z",
+      "text": "Postman Testing",
+      "originatorUsername": "RodsTestDriver",
+      "originatorFirstName": "Rods",
+      "originatorLastName": "Driver",
+      "originatorUserType": "Driver"
+    }
+  ],
+  "pcYmChangeId": "f66533e8-c2d2-4c94-bc80-4538eb604b6c",
+  "effectiveAt": "2024-07-22T08:01:29.266Z",
+  "createdAt": "2024-07-22T08:01:29.714Z",
+  "updatedAt": "2024-07-22T08:01:34.553Z",
+  "vehicle": {
+    "cmvPowerUnitNumber": null,
+    "vin": null,
+    "odometer": null
+  },
+  "eventRecordStatus": "Active"
+}
+
+Updated 21 days ago

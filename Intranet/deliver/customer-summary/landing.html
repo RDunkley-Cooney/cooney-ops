@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Operational Metrics</title>
+<style>
+  :root{
+    --navy:#12233d; --navy2:#1c3457; --paper:#f6f4ee; --ink:#1b2430; --muted:#6b7686;
+    --amber:#e8964a; --amber2:#c9762c; --line:#dedad0;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100vh;
+    background:var(--paper); color:var(--ink); font-family:'Helvetica Neue',Arial,sans-serif;
+  }
+  /* Same topbar used across Import/Gate/Telematics Reports (includes/header.php). */
+  .topbar{
+    background:#17212B; color:#fff; padding:10.5px 24px;
+    display:flex; align-items:baseline; gap:16px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  .topbar-home{ color:#fff; text-decoration:none; font-weight:600; letter-spacing:.01em; }
+  .topbar .breadcrumb{ color:#C7D2DB; font-size:13px; }
+  .center{ display:flex; align-items:center; justify-content:center; min-height:calc(100vh - 49px); }
+  .wrap{max-width:560px; width:100%; padding:32px;}
+  h1{
+    font-family:'Iowan Old Style','Georgia',serif; font-size:28px; font-weight:600;
+    color:var(--navy); margin:0 0 6px; letter-spacing:.01em;
+  }
+  .sub{color:var(--muted); font-size:14px; margin:0 0 32px;}
+  .cards{display:flex; flex-direction:column; gap:14px;}
+  .card{
+    display:flex; align-items:center; gap:16px; text-decoration:none; color:inherit;
+    background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px 22px;
+    transition:border-color .15s, transform .15s, box-shadow .15s;
+  }
+  .card:hover{border-color:var(--amber); transform:translateY(-1px); box-shadow:0 4px 14px rgba(18,35,61,.08);}
+  .card-icon{
+    width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    font-size:20px; flex-shrink:0;
+  }
+  .card-icon.map{background:var(--navy); color:#f2ede1;}
+  .card-icon.failures{background:var(--amber); color:#241300;}
+  .card-title{font-size:16px; font-weight:600; color:var(--navy); margin:0 0 3px;}
+  .card-desc{font-size:12.5px; color:var(--muted); margin:0; line-height:1.4;}
+  .card-arrow{margin-left:auto; color:var(--muted); font-size:18px; flex-shrink:0;}
+  footer{margin-top:28px; font-size:11px; color:var(--muted); text-align:center;}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="topbar-home" href="../">Intranet</a>
+    <nav class="breadcrumb">Customer Summary</nav>
+  </header>
+  <div class="center"><div class="wrap">
+    <h1>Operational Metrics</h1>
+    <p class="sub">Bulk Tank Operations visualization</p>
+    <div class="cards">
+      <a class="card" href="map">
+        <div class="card-icon map">&#128506;</div>
+        <div>
+          <p class="card-title">Customer Hotspot Summary</p>
+          <p class="card-desc">Interactive origin/destination map with filters, YoY breakdowns, and charts.</p>
+        </div>
+        <div class="card-arrow">&rarr;</div>
+      </a>
+      <a class="card" href="lanes">
+        <div class="card-icon map" style="background:var(--amber2);">&#8644;</div>
+        <div>
+          <p class="card-title">Lane Analysis</p>
+          <p class="card-desc">Pick an origin and see every destination it ships to, with volume/revenue per lane.</p>
+        </div>
+        <div class="card-arrow">&rarr;</div>
+      </a>
+      <a class="card" href="daily">
+        <div class="card-icon map" style="background:#3f8f5f;">&#128197;</div>
+        <div>
+          <p class="card-title">Day / Week / Month Summary</p>
+          <p class="card-desc">Same hotspot view for Yesterday, This Week, or This Month, with drill-down to individual orders and automatic flagging of unusual miles or revenue per MT.</p>
+        </div>
+        <div class="card-arrow">&rarr;</div>
+      </a>
+      <a class="card" href="failures">
+        <div class="card-icon failures">&#9888;</div>
+        <div>
+          <p class="card-title">Geocode Status</p>
+          <p class="card-desc">See every address's geocoding status — failed, succeeded, or still pending — and fix failures at the source.</p>
+        </div>
+        <div class="card-arrow">&rarr;</div>
+      </a>
+      <a class="card" href="errors">
+        <div class="card-icon failures" style="background:#c1443f;">&#9888;</div>
+        <div>
+          <p class="card-title">Error Reports</p>
+          <p class="card-desc">Orders with $0 revenue, 0 billed miles, or weight under 5 MT, for Yesterday, This Week, This Month, or This Year.</p>
+        </div>
+        <div class="card-arrow">&rarr;</div>
+      </a>
+      <a class="card" href="regions">
+        <div class="card-icon map" style="background:#5f7fb8;">&#128506;</div>
+        <div>
+          <p class="card-title">Regions</p>
+          <p class="card-desc">See which cities and destinations fall into each Ontario region, with a map, per-region tables, and the customers shipping to each city.</p>
+        </div>
+        <div class="card-arrow">&rarr;</div>
+      </a>
+    </div>
+    <footer id="footerNote">Data refreshes automatically from Orders.xlsx</footer>
+  </div></div>
+  <script>
+    fetch('api/meta').then(r => r.json()).then(meta => {
+      if (!meta || !meta.file_modified) return;
+      const d = new Date(meta.file_modified);
+      if (isNaN(d.getTime())) return;
+      const formatted = d.toLocaleString('en-US', {
+        year: 'numeric', month: 'short', day: 'numeric',
+        hour: 'numeric', minute: '2-digit',
+      });
+      document.getElementById('footerNote').textContent = 'Orders.xlsx last updated ' + formatted;
+    }).catch(() => { /* leave the default footer text if this fails */ });
+  </script>
+</body>
+</html>

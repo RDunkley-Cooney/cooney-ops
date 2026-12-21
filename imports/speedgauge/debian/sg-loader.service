@@ -1,0 +1,19 @@
+# /etc/systemd/system/sg-loader.service
+# SpeedGauge loader (Task 29): one run, started every hour by sg-loader.timer.
+[Unit]
+Description=SpeedGauge loader (Task 29) -> CnySQL1 DBA.dbo.SpeedGauge*
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=speedgauge
+Group=speedgauge
+WorkingDirectory=/opt/speedgauge
+EnvironmentFile=/etc/speedgauge/env
+ExecStart=/opt/speedgauge/venv/bin/python -u /opt/speedgauge/sg_loader.py
+TimeoutStartSec=1800
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true

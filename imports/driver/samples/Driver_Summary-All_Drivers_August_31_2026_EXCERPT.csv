@@ -1,0 +1,5 @@
+driverName,driverId,terminalName,distance,fuelEconomy,fuelEconomyScore,movingFuelEconomy,movingFuelEconomyScore,overRPM,overRPMScore,longIdle,longIdleScore,overSpeed,overSpeedScore,excessSpeed,excessSpeedScore,suddenStartAlarms,suddenStartAlarmsScore,suddenStopAlarms,suddenStopAlarmsScore,overSpeedAlarms,overSpeedAlarmsScore,hosViolations,hosViolationsScore,totalScore
+Timothy Lewis,LEWTIM,Cooney Transport Ltd. Kingston,661,5.74,8.83,6.37,9.5,0.04%,10,15.53%,10,9.83%,10,0.00%,10,0,10,0,10,0,10,0,10,98.33
+Jeffery S Klimchuk,KLIJEF,Cooney Transport Ltd. Brantford,629.7,6.42,9.87,7.11,10,0.00%,10,6.73%,10,12.26%,8.16,0.00%,10,0,10,0,10,0,10,0,10,98.03
+Gurpreet Sandhu,SANGUR,Cooney Transport Ltd. Brantford,759.9,5.45,8.39,6.07,9.06,1.11%,10,0.00%,10,4.16%,10,0.00%,10,0,10,0,10,0,10,0,10,97.45
+David Goulah,GOUDAV,Cooney Transport Ltd. Kingston,461.9,5.06,7.79,5.93,8.85,0.14%,10,15.67%,10,4.70%,10,0.00%,10,0,10,0,10,0,10,0,10,96.64

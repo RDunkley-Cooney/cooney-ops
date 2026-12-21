@@ -1,0 +1,12 @@
+# /etc/systemd/system/on511-loader.timer
+[Unit]
+Description=Run the Ontario 511 loader every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

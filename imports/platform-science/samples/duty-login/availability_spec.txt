@@ -1,0 +1,197 @@
+Availability
+These events contain the available on-duty and driving time for each driver for planning purposes.
+
+Suggest Edits
+Driver availability data is refreshed every 15 minutes or whenever a duty status change occurs, whichever happens first.
+
+To ensure accuracy, the system performs a check every 5 minutes to verify if a driver's status has been updated. These updates continue automatically until a driver has been off-duty for more than 72 hours, at which point updates will pause until the driver returns to duty.
+
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.8.{clientId}
+Trust Partners: int.8
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum of 7 days.
+Capacity: If the maximum queue size is reached, the oldest unconsumed messages will be dropped to make room for new data.
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Availability Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	guid	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier.
+
+This field is only populated for trust partner clients.
+type	string	Yes	"com.mobility.transportation.apiservices.availability.v1"
+Event Fields
+Field Name	Data Type	Description
+id	guid	The unique identifier of the event.
+type	string	The type of event, same as the one in the header.
+source	string	"/apiservices/availability"
+subject	string	The driver's ELD username.
+datacontenttype	string	"application/json"
+specversion	string	"1.0"
+time	datetime	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+data	object	The availability event data, see definition below.
+Data Object Definition
+All DateTime values are in format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+
+All TimeSpan values are in format: [d.]hh:mm:ss.
+
+TimeSpan or DateTime NULL value means "Non Applicable".
+
+Field Name	Data Type	Description
+driverId	guid	The unique internal identifier for the driver.
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+lastCalculatedAt	datetime	Time when this availability calculation was applied.
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+lastStatus	string	Driver's last known status and time.
+Values: On, Off, Driving, SleeperBerth
+lastStatusEffectiveAt	datetime	Effective time of last duty status.
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+vehicleId	string	The vehicle ID associated with the driver in last status.
+dailyAccumulatedTime[].	array	Accumulated times per duty status, for each log date
+dailyAccumulatedTime[].driving	string	Total driving time for the log day.
+Format [d.]hh:mm:ss
+dailyAccumulatedTime[].onDuty	string	Total on-duty time for the log day - not including driving. Format [d.]hh:mm:ss
+dailyAccumulatedTime[].offDuty	string	Total off-duty time for the log day.
+Format [d.]hh:mm:ss
+dailyAccumulatedTime[].sleeperBerth	string	Total sleeper berth time for the log day.
+Format [d.]hh:mm:ss
+dailyAccumulatedTime[].logDate	date	The log date for which the status accumulation time is recorded.
+dailyAccumulatedTime[].startOfDay	string	Start time of the day.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[]	array	Remaining times per ruleset. Remaining times are broken to daily rules, cycle and workshift rules and will be populated depending on which apply to a given ruleset.
+availabilitiesByRuleSet[].ruleSetId	int32	The active ruleset for which the availability was computed.
+availabilitiesByRuleSet[].projectedDrivingTime	string	The projected driving time for the driver.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].overallDrivingTime	string	The total time remaining that a driver may continue to operate a CMV without violating one or more hours of service limits.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].wellServiceOffDuty	string	The remaining time that a driver may be on duty based on the well service off duty periods HOS rule after which the driver must not operate a CMV.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].ruleSetName	string	Driver active ruleset name.
+availabilitiesByRuleSet[].dailyRemainingTime.driving	string	The remaining time that a driver may operate a CMV during the current 24 hour log period.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].dailyRemainingTime.onDuty	string	The remaining time that a driver may be on duty during the current 24 hour log period.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].dailyRemainingTime.offDuty	string	The remaining time that a driver may be on duty during the current 24 hour log period.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].workShiftRemainingTime.driving	string	The remaining time that a driver may operate a CMV during the current work shift.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].workShiftRemainingTime.onDuty	string	The remaining time in the driver's current work shift after which the driver may no longer operate a CMV, even if they have Work Shift Driving time remaining.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].workShiftRemainingTime.elapsed	string	The remaining time, including off duty time, in the driver's current work shift after which the driver may no longer operate a CMV, even if they have Work Shift Driving time remaining.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].workShiftRemainingTime.onDutyBeforeRestBreak	string	The remaining time that a driver may be on duty before a rest break of at least 30 minutes is required to continue to operate a CMV during the current work shift.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].workShiftRemainingTime.nextStopAt	datetime	Time when the driver should stop driving to avoid being on violation.
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+availabilitiesByRuleSet[].workShiftRemainingTime.workShiftResetAt	datetime	Time when the work shift will reset.
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+availabilitiesByRuleSet[].cycleRemainingTime.lastResetAt	datetime	Time when the last cycle reset occurred.
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+availabilitiesByRuleSet[].cycleRemainingTime.offDutyResetMinimumTime	string	The minimum off-duty time required for a cycle reset. Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].cycleRemainingTime.onDuty	string	The overall remaining time that a driver may be on duty during the driver's cycle, after which the driver must not operate a CMV.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].cycleRemainingTime.dutyOffDutyPeriods	string	The remaining time that a driver may be on duty based on the cycle off duty periods HOS rule after which the driver must not operate a CMV.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].cycleRemainingTime.onDutyBetweenOffDuty	string	The remaining time that a driver may be on duty during the driver's cycle, after which the driver must not operate a CMV before a 24H off duty is availed.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].cycleRemainingTime.timeGained	string	The time gained back after a cycle reset.
+Format [d.]hh:mm:ss
+availabilitiesByRuleSet[].cycleRemainingTime.nextResetAt	datetime	DateTime when the cycle will reset.
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+availabilitiesByRuleSet[].isRuleSetActive	boolean	Indicates if the rule set is currently active.
+Event Example
+
+{   
+    "id": "149d7bd2-00a5-44bd-a4d7-9f53710985d7",
+    "type": "com.mobility.transportation.apiservices.availability.v1",
+    "source": "/apiservices/availability",
+    "subject": "Newdriver4",
+    "datacontenttype": "application/json",
+    "specversion": "1.0",
+    "time": "2024-10-16T12:27:53.850Z",
+    "data": {
+      "driverId": "0f3f96c1-55ac-48a6-8b4f-82c02a87f966",
+      "driverUsername": "Newdriver4",
+      "driverFirstName": "New",
+      "driverLastName": "Driver Four",
+      "lastCalculatedAt": "2024-10-16T12:27:53.407Z",
+      "lastStatus": "Driving",
+      "lastStatusEffectiveAt": "2024-10-16T12:27:49.000Z",
+      "vehicleId": "SHRVEH",
+      "dailyAccumulatedTime": [
+        {
+          "driving": "00:09:49",
+          "onDuty": "00:47:43",
+          "offDuty": "07:27:52",
+          "sleeperBerth": "00:02:29",
+          "logDate": "2024-10-16",
+          "startOfDay": "00:00:00"
+        },
+        {
+          "driving": "00:04:05",
+          "onDuty": "00:04:15",
+          "offDuty": "23:51:40",
+          "sleeperBerth": "00:00:00",
+          "logDate": "2024-10-15",
+          "startOfDay": "00:00:00"
+        }
+      ],
+      "availabilitiesByRuleSet": [
+        {
+          "ruleSetId": 23,
+          "projectedDrivingTime": null,
+          "overallDrivingTime": "14:50:11",
+          "wellServiceOffDuty": null,
+          "ruleSetName": "Canada north of 60N cycle 1",
+          "dailyRemainingTime": {
+            "driving": null,
+            "onDuty": null,
+            "offDuty": null
+          },
+          "workShiftRemainingTime": {
+            "driving": "14:50:11",
+            "onDuty": "17:02:28",
+            "elapsed": "15:24:17",
+            "onDutyBeforeRestBreak": null,
+            "nextStopAt": "2024-10-17T03:18:04.000Z",
+            "workShiftResetAt": null
+          },
+          "cycleRemainingTime": {
+            "lastResetAt": "2024-10-12T04:29:25.000Z",
+            "offDutyResetMinimumTime": "1.12:00:00",
+            "onDuty": "3.05:08:41",
+            "dutyOffDutyPeriods": "12.15:32:07",
+            "onDutyBetweenOffDuty": null,
+            "timeGained": "00:00:00",
+            "nextResetAt": null
+          },
+          "isRuleSetActive": true
+        }
+      ]
+    }
+  }
+    
+Updated about 1 month ago
+
+User Update Event
+Violations
+Did this page help you?

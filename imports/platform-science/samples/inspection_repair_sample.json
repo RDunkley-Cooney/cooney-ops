@@ -1,0 +1,38 @@
+{
+  "id": "359506ed-65de-426a-bef8-0caf7dc1be54",
+  "type": "com.mobility.transportation.apiservices.instinctinspections.repair.update.v1",
+  "source": "/apiservices/instinctInspections",
+  "subject": "pgomezz674",
+  "datacontenttype": "application/json",
+  "specversion": "1.0",
+  "time": "2025-11-03T19:42:50.892Z",
+  "data": {
+    "dvirProvider": "com.trimble.ttm.trimbledvir",
+    "providerInstance": "",
+    "orgId": "b7799746-3cbd-40da-bb18-6733afbf97c3",
+    "inspectionId": "eb6dcedd-0174-3231-9bee-d987c88bf99a",
+    "equipmentId": "pgomezz674",
+    "foundDefectRepairs": [
+      {
+        "componentId": "78d7bf1f-cce5-41e9-b4cf-d7ee2fda4e47",
+        "componentName": "Air Brake System",
+        "componentDescription": "",
+        "foundDefectId": "31bbae9d-4f29-301c-90c8-52a7e05a7034",
+        "foundDefectName": "Audible air leak",
+        "foundDefectStatus": "notRepaired",
+        "foundDefectIsMajor": false,
+        "foundDefectDriverComment": "",
+        "repairComment": "Test annotation",
+        "repairStatus": "notRepaired",
+        "repairOrder": "",
+        "repairUpdatedAt": "2025-11-03T19:42:50.575+00:00",
+        "repairUpdatedBy": "7e4dd343-cd21-4897-80ca-6cdb24bba374",
+        "isThirdPartyUpdate": false,
+        "dvirProvider": "com.trimble.ttm.trimbledvir",
+        "providerInstance": "",
+        "username": "Kiranya Punukollu",
+        "userRole": "maintenanceService"
+      }
+    ]
+  }
+}

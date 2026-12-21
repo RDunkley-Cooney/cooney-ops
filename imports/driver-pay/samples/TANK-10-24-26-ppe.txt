@@ -1,0 +1,1362 @@
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                              Page 1
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                 Payment date: 04 Nov 2026
+
+50103        ELLIS, CODY H                         Pay group: 001              Dept.: 001     EI group: Standard
+
+Hours (72.0000 Hours @ $20.5000)                          $1,476.00    Fd.inc.tax                                             $112.06
+Stat (8.0000 Hours @ $20.5000)                              $164.00    CPP                                                     $89.57
+Pension-CO                                                   $32.80    EI                                                      $26.73
+VacAccrued                                                   $65.60    ON inc.tax                                              $67.37
+Vac Paid                                                      $0.00    Pension                                                 $32.80
+Vac Owed                                                    $314.06    PTax1                                                   $31.98
+Insurable                                                 $1,640.00    PTax2                                                   $59.86
+EI hours                                                      80.00    EI (ER)                                                 $37.42
+                                                                       CPP (ER)                                                $89.57
+
+Total payments                                             $1,640.00   Total deductions                                       $328.53
+                                                                       Net pay                                              $1,311.47
+
+50090        GREEN, NOAH                           Pay group: 001              Dept.: 001     EI group: Standard
+
+Hours (53.0000 Hours @ $28.7500)                          $1,523.75    Fd.inc.tax                                             $137.89
+Stat (8.0000 Hours @ $28.7500)                              $230.00    CPP                                                    $100.51
+Pension-CO                                                   $18.24    EI                                                      $29.73
+VacAccrued                                                   $70.15    ON inc.tax                                              $76.69
+Vac Paid                                                     $70.15    Pension                                                 $18.24
+Vac Owed                                                      $0.00    PTax1                                                   $35.57
+Insurable                                                 $1,823.90    PTax2                                                   $66.57
+EI hours                                                      61.00    EI (ER)                                                 $41.62
+                                                                       CPP (ER)                                               $100.51
+
+Total payments                                             $1,823.90   Total deductions                                       $363.06
+                                                                       Net pay                                              $1,460.84
+
+50109        LAFONTAINE, ELLIOT                    Pay group: 001              Dept.: 001     EI group: Standard
+
+Hours (70.0000 Hours @ $29.7500)                          $2,082.50    Fd.inc.tax                                             $191.70
+Stat (8.0000 Hours @ $29.7500)                              $238.00    CPP                                                    $130.06
+Pension-CO                                                   $23.21    EI                                                      $37.82
+VacAccrued                                                   $92.82    ON inc.tax                                             $107.31
+Vac Paid                                                      $0.00    Pension                                                 $92.82
+Vac Owed                                                    $932.96    CASHRECAN                                             -$146.89
+Insurable                                                 $2,320.50    PTax1                                                   $45.25
+EI hours                                                      78.00    PTax2                                                   $84.70
+                                                                       EI (ER)                                                 $52.95
+                                                                       CPP (ER)                                               $130.06
+
+Total payments                                             $2,320.50   Total deductions                                       $412.82
+                                                                       Net pay                                              $1,907.68
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:02 AM                                      (C)opyright Paymate Software Corporation
+                                                          Payroll journal
+    COONEY TRANSPORT LTD.                                                                                                  Page 2
+
+   Pay group:           BI-WEEKLY
+   Pay period:          22 (11 Oct 2026 to 24 Oct 2026)                                                  Payment date: 04 Nov 2026
+
+50100        OLIVER, GOLDIE                        Pay group: 001              Dept.: 001         EI group: Standard
+
+Hours (30.0000 Hours @ $32.2500)                            $967.50    Fd.inc.tax                                                  $71.36
+Stat (10.0000 Hours @ $32.2500)                             $322.50    CPP                                                         $68.75
+Vac Paid                                                      $0.00    EI                                                          $21.03
+VacAccrued                                                   $77.40    ON inc.tax                                                  $46.92
+Vac Owed                                                  $1,466.73    PTax1                                                       $25.16
+Insurable                                                 $1,290.00    PTax2                                                       $47.09
+EI hours                                                      40.00    EI (ER)                                                     $29.44
+                                                                       CPP (ER)                                                    $68.75
+
+Total payments                                             $1,290.00   Total deductions                                           $208.06
+                                                                       Net pay                                                  $1,081.94
+
+40028        QUINLAN, PAUL                         Pay group: 001              Dept.: 001         EI group: Standard
+
+Hours (41.0000 Hours @ $29.1000)                          $1,193.10    Fd.inc.tax                                                  $99.70
+Stat (8.0000 Hours @ $29.1000)                              $232.80    EI                                                          $23.24
+Vac Paid                                                      $0.00    ON inc.tax                                                  $59.62
+VacAccrued                                                  $114.07    PTax1                                                       $27.81
+Vac Owed                                                  $1,072.04    PTax2                                                       $52.05
+Insurable                                                 $1,425.90    EI (ER)                                                     $32.54
+EI hours                                                      49.00
+
+Total payments                                             $1,425.90   Total deductions                                           $182.56
+                                                                       Net pay                                                  $1,243.34
+
+ Subtotals for:        001 (Main)                                      Number of employees: 5           Number of paycards: 5
+
+Hours (266.0000 Hours)                                    $7,242.85    Fd.inc.tax                                                 $612.71
+Stat (42.0000 Hours)                                      $1,187.30    CPP                                                        $388.89
+Pension-CO                                                   $74.25    EI                                                         $138.55
+VacAccrued                                                  $420.04
+                                                                       ON inc.tax                                                 $357.91
+Vac Paid                                                     $70.15
+                                                                       Pension                                                    $143.86
+Vac Owed                                                  $3,785.79
+Insurable                                                              CASHRECAN                                                 -$146.89
+                                                          $8,500.30
+EI hours                                                     308.00    PTax1                                                      $165.77
+                                                                       PTax2                                                      $310.27
+                                                                       EI (ER)                                                    $193.97
+                                                                       CPP (ER)                                                   $388.89
+Total payments                                             $8,500.30   Total deductions                                         $1,495.03
+                                                                       Net pay                                                  $7,005.27
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:03 AM                                          (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+   COONEY TRANSPORT LTD.                                                                                                   Page 3
+
+  Pay group:         BI-WEEKLY
+  Pay period:        22 (11 Oct 2026 to 24 Oct 2026)                                                     Payment date: 04 Nov 2026
+
+1546        14350677 CANADA INC, SHIVPREETPay
+                                           SHARMA
+                                              group: 001                       Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $5,918.93    UNION-BR                                                    $83.00
+                                                                       FUEL-RD-BR                                               $1,149.71
+                                                                       INS-REG-BR                                                 $207.16
+                                                                       O/O-INS-BR                                                 $113.10
+                                                                       GST-BR                                                     $176.39
+                                                                       Holdback                                                   $350.00
+
+Total payments                                             $5,918.93   Total deductions                                         $2,079.36
+                                                                       Net pay                                                  $3,839.57
+
+1470        15865905 CANADA INC, GURPREETPay
+                                          BAWA
+                                             group: 001                        Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $7,957.55    DEF                                                         $54.72
+                                                                       Wash-BR                                                     $50.00
+                                                                       UNION-BR                                                    $83.00
+                                                                       FUEL-RD-BR                                               $1,981.10
+                                                                       INS-REG-BR                                                 $278.51
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $307.36
+
+Total payments                                             $7,957.55   Total deductions                                         $2,841.81
+                                                                       Net pay                                                  $5,115.74
+
+1327        ATWAL, GAGANDEEP                       Pay group: 001              Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $7,159.71    Tolls                                                       $30.18
+                                                                       Wash-BR                                                     $50.00
+                                                                       UNION-BR                                                    $83.00
+                                                                       FUEL-YD-BR                                                 $340.00
+                                                                       FUEL-RD-BR                                                 $932.83
+                                                                       INS-REG-BR                                                 $250.59
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $204.55
+
+Total payments                                             $7,159.71   Total deductions                                         $1,978.27
+                                                                       Net pay                                                  $5,181.44
+
+SINGUR      AUJLA LOGISTICS INC, GURCHETAN
+                                         PaySINGH
+                                             group: 001                        Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $8,329.81    UNION-BR                                                    $66.00
+                                                                       FUEL-YD-BR                                               $2,269.98
+                                                                       INS-REG-BR                                                 $291.54
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $333.00
+
+Total payments                                             $8,329.81   Total deductions                                         $3,047.64
+                                                                       Net pay                                                  $5,282.17
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:03 AM                                          (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+   COONEY TRANSPORT LTD.                                                                                                 Page 4
+
+  Pay group:         BI-WEEKLY
+  Pay period:        22 (11 Oct 2026 to 24 Oct 2026)                                                   Payment date: 04 Nov 2026
+
+1484        BN FREIGHT CARRIER LIMITED, BHUPINDER
+                                          Pay group: 001
+                                                      SINGH                  Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $6,505.67    UNION-BR                                                  $66.00
+                                                                       FUEL-YD-BR                                             $1,469.95
+                                                                       INS-REG-BR                                               $216.09
+                                                                       O/O-INS-BR                                               $106.83
+                                                                       GST-BR                                                   $219.18
+
+Total payments                                             $6,505.67   Total deductions                                       $2,078.05
+                                                                       Net pay                                                $4,427.62
+
+1331        DEOL, KARAMJIT                         Pay group: 001            Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $8,701.74    DEF                                                       $75.70
+                                                                       UNION-BR                                                  $66.00
+                                                                       FUEL-YD-BR                                             $2,141.96
+                                                                       INS-REG-BR                                               $304.56
+                                                                       O/O-INS-BR                                                $87.12
+                                                                       GST-BR                                                   $308.38
+                                                                       90Insp-BR                                               -$150.00
+
+Total payments                                             $8,701.74   Total deductions                                       $2,833.72
+                                                                       Net pay                                                $5,868.02
+
+1458        DHILLON, DAVINDER                      Pay group: 001            Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $5,980.05    UNION-BR                                                  $83.00
+                                                                       FUEL-RD-BR                                               $995.84
+                                                                       INS-REG-BR                                               $209.30
+                                                                       O/O-INS-BR                                                $87.12
+                                                                       GST-BR                                                   $156.67
+
+Total payments                                             $5,980.05   Total deductions                                       $1,531.93
+                                                                       Net pay                                                $4,448.12
+
+1346        GUAIGUA, DENNIS                        Pay group: 001            Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $6,019.37    DEF                                                       $26.69
+                                                                       Wash-BR                                                   $25.00
+                                                                       UNION-BR                                                  $83.00
+                                                                       FUEL-RD-BR                                             $1,495.83
+                                                                       INS-REG-BR                                               $210.68
+                                                                       O/O-INS-BR                                                $87.12
+                                                                       GST-BR                                                   $228.57
+
+Total payments                                             $6,019.37   Total deductions                                       $2,156.89
+                                                                       Net pay                                                $3,862.48
+
+1430        KHATRA, SUKHVIR                        Pay group: 001            Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $6,858.18    UNION-BR                                                  $83.00
+                                                                       FUEL-RD-BR                                             $1,139.61
+                                                                       INS-REG-BR                                               $240.04
+                                                                       O/O-INS-BR                                                $87.12
+                                                                       GST-BR                                                   $179.35
+
+Total payments                                             $6,858.18   Total deductions                                       $1,729.12
+                                                                       Net pay                                                $5,129.06
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:03 AM                                        (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+   COONEY TRANSPORT LTD.                                                                                                   Page 5
+
+  Pay group:         BI-WEEKLY
+  Pay period:        22 (11 Oct 2026 to 24 Oct 2026)                                                     Payment date: 04 Nov 2026
+
+MOOMIC      MICHAEL MOORE, MICHAEL MOORE
+                                       Pay group: 001                          Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $9,426.24    ADM Fee OO                                                 $800.00
+                                                                       DEF                                                        $134.61
+                                                                       UNION-BR                                                    $79.00
+                                                                       FUEL-YD-BR                                               $2,153.05
+                                                                       FUEL-RD-BR                                                 $667.92
+                                                                       INS-REG-BR                                                 $329.92
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       REPAIR-BR                                                  $265.88
+                                                                       GST-BR                                                     $427.12
+
+Total payments                                             $9,426.24   Total deductions                                         $4,944.62
+                                                                       Net pay                                                  $4,481.62
+
+MONROH MONGA, ROHIT                                Pay group: 001              Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $5,848.31    Tolls                                                      $136.81
+                                                                       DEF                                                         $44.34
+                                                                       Wash-BR                                                    $100.00
+                                                                       UNION-BR                                                    $83.00
+                                                                       FUEL-RD-BR                                               $1,130.89
+                                                                       INS-REG-BR                                                 $204.69
+                                                                       INS-DED-BR                                                 $136.00
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $192.52
+                                                                       90Insp-BR                                                 -$135.00
+
+Total payments                                             $5,848.31   Total deductions                                         $1,980.37
+                                                                       Net pay                                                  $3,867.94
+
+1299        NAV TRUCK LINE INC, RAVINDER GREWAL
+                                         Pay group: 001                        Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $7,523.76    DEF                                                         $45.48
+                                                                       UNION-BR                                                    $83.00
+                                                                       FUEL-RD-BR                                               $1,186.19
+                                                                       INS-REG-BR                                                 $263.33
+                                                                       O/O-INS-BR                                                 $113.10
+                                                                       GST-BR                                                     $194.34
+                                                                       Holdback                                                   $350.00
+
+Total payments                                             $7,523.76   Total deductions                                         $2,235.44
+                                                                       Net pay                                                  $5,288.32
+
+1303        SAGGI, RUPINDERJIT                     Pay group: 001              Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                $12,444.39    UNION-BR                                                    $66.00
+                                                                       FUEL-YD-BR                                               $1,902.16
+                                                                       INS-REG-BR                                                 $435.55
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $303.90
+
+Total payments                                           $12,444.39    Total deductions                                         $2,794.73
+                                                                       Net pay                                                  $9,649.66
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:03 AM                                          (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+   COONEY TRANSPORT LTD.                                                                                                   Page 6
+
+  Pay group:         BI-WEEKLY
+  Pay period:        22 (11 Oct 2026 to 24 Oct 2026)                                                     Payment date: 04 Nov 2026
+
+1352        SANDHU, GURPREET                       Pay group: 001              Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $7,015.41    UNION-BR                                                    $66.00
+                                                                       FUEL-YD-BR                                               $1,636.35
+                                                                       INS-REG-BR                                                 $245.54
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $244.65
+
+Total payments                                             $7,015.41   Total deductions                                         $2,279.66
+                                                                       Net pay                                                  $4,735.75
+
+SINHA5      SINGH, HARSIMARJEET                    Pay group: 001              Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $7,234.66    DEF                                                         $65.42
+                                                                       UNION-BR                                                    $79.00
+                                                                       FUEL-RD-BR                                               $1,881.17
+                                                                       INS-REG-BR                                                 $253.21
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $285.97
+
+Total payments                                             $7,234.66   Total deductions                                         $2,651.89
+                                                                       Net pay                                                  $4,582.77
+
+1278        SINGH CHEEMA, SUKHWINDER               Pay group: 001              Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $9,883.19    Tolls                                                       $87.67
+Wkend-6-BR (3.0000 Day @ $50.0000)                          $150.00    DEF                                                         $59.20
+                                                                       UNION-BR                                                    $83.00
+                                                                       FUEL-RD-BR                                               $2,644.31
+                                                                       INS-REG-BR                                                 $351.16
+                                                                       O/O-INS-BR                                                  $87.12
+                                                                       GST-BR                                                     $397.11
+
+Total payments                                           $10,033.19    Total deductions                                         $3,709.57
+                                                                       Net pay                                                  $6,323.62
+
+835         UNDER THE LEAF TRANSPORT LTD,
+                                       PayAMRITPAL
+                                           group: 001 SINGH                    Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $9,275.01    DEF                                                         $86.50
+Wkend-6-BR (5.0000 Day @ $50.0000)                          $250.00    Wash-BR                                                     $50.00
+                                                                       FUEL-YD-BR                                                 $906.27
+                                                                       FUEL-RD-BR                                               $1,021.21
+                                                                       INS-REG-BR                                                 $333.38
+                                                                       GST-BR                                                     $311.66
+
+Total payments                                             $9,525.01   Total deductions                                         $2,709.02
+                                                                       Net pay                                                  $6,815.99
+
+844         UNDER THE LEAF TRANSPORT LTD,
+                                       PayAMRITPAL
+                                           group: 001 SINGH                    Dept.: BROKERS     EI group: Standard
+
+Cement-BR                                                 $7,125.38    Wash-BR                                                     $50.00
+Wkend-6-BR (3.0000 Day @ $50.0000)                          $150.00    FUEL-YD-BR                                                 $514.25
+                                                                       FUEL-RD-BR                                                 $422.81
+                                                                       INS-REG-BR                                                 $254.64
+                                                                       GST-BR                                                     $161.42
+
+Total payments                                             $7,275.38   Total deductions                                         $1,403.12
+                                                                       Net pay                                                  $5,872.26
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:03 AM                                          (C)opyright Paymate Software Corporation
+                                                          Payroll journal
+   COONEY TRANSPORT LTD.                                                                                                    Page 7
+
+  Pay group:         BI-WEEKLY
+  Pay period:        22 (11 Oct 2026 to 24 Oct 2026)                                                      Payment date: 04 Nov 2026
+
+Subtotals for:      BROKERS (BROKERS - CBS)                            Number of employees: 18           Number of paycards: 18
+
+Cement-BR                                                $139,207.36   ADM Fee OO                                                  $800.00
+Wkend-6-BR (11.0000 Day)                                     $550.00   Tolls                                                       $254.66
+                                                                       DEF                                                         $592.66
+                                                                       Wash-BR                                                     $325.00
+                                                                       UNION-BR                                                  $1,235.00
+                                                                       FUEL-YD-BR                                              $13,333.97
+                                                                       FUEL-RD-BR                                              $16,649.42
+                                                                       INS-REG-BR                                                $4,879.89
+                                                                       INS-DED-BR                                                  $136.00
+                                                                       O/O-INS-BR                                                $1,465.59
+                                                                       REPAIR-BR                                                   $265.88
+                                                                       GST-BR                                                    $4,632.14
+                                                                       Holdback                                                    $700.00
+                                                                       90Insp-BR                                                  -$285.00
+Total payments                                           $139,757.36   Total deductions                                        $44,985.21
+                                                                       Net pay                                                 $94,772.15
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:03 AM                                           (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                                 Page 8
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1074         ABBOTT, JOHN                          Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Group-CO                                                    $312.62    Group Ins                                                 $133.98
+Vac Paid                                                    $133.98
+VacAccrued                                                    $0.00
+Vac Owed                                                    $213.19
+Insurable                                                   $133.98
+
+Total payments                                              $133.98    Total deductions                                          $133.98
+                                                                       Net pay                                                     $0.00
+
+1390         BLOUIN, FRANCOIS                      Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (41.0000 Hours @ $31.5300)                          $1,292.73    Fd.inc.tax                                                $452.34
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP2                                                      $131.18
+TK Ld Mls (1812.0000 Miles @ $0.6000)                     $1,087.20    ON inc.tax                                                $231.11
+TK MT Mls (1167.0000 Miles @ $0.6000)                       $700.20    Pension                                                   $302.16
+TK Unld (6.0000 Each @ $58.3500)                            $350.10    Union Dues                                                 $64.00
+Wkend+6-DR (2.0000 Day @ $85.0000)                          $170.00    PTax1                                                      $76.97
+Pension-CO                                                   $75.54    PTax2                                                     $144.07
+Vac Paid                                                      $0.00    CPP2 (ER)                                                 $131.18
+VacAccrued                                                  $236.82
+Vac Owed                                                  $2,146.37
+Insurable                                                 $3,947.06
+EI hours                                                     111.58
+
+Total payments                                             $3,947.06   Total deductions                                        $1,180.79
+                                                                       Net pay                                                 $2,766.27
+
+1028         BOLDRICK, THEODORE                    Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (29.0000 Hours @ $30.5300)                            $885.37    Fd.inc.tax                                                $338.62
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $179.20
+TK Ld Mls (1292.0000 Miles @ $0.6000)                       $775.20    ON inc.tax                                                $159.97
+TK MT Mls (1236.0000 Miles @ $0.6000)                       $741.60    Pension                                                   $157.32
+TK Unld (7.0000 Each @ $58.3500)                            $408.45    Union Dues                                                 $79.00
+Pension-CO                                                   $94.39    PTax1                                                      $61.36
+Vac Paid                                                      $0.00    PTax2                                                     $114.85
+VacAccrued                                                  $251.72    CPP (ER)                                                  $179.20
+Vac Owed                                                  $2,616.73
+Insurable                                                 $3,146.45
+EI hours                                                      90.56
+
+Total payments                                             $3,146.45   Total deductions                                          $914.11
+                                                                       Net pay                                                 $2,232.34
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:04 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                                 Page 9
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1403         BOUCHER, CRAIG                        Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (54.7500 Hours @ $30.5300)                          $1,671.52    Fd.inc.tax                                                $320.17
+Stat (11.0000 Hours @ $30.5300)                             $335.83    EI                                                         $45.26
+TK Ld Mls (638.0000 Miles @ $0.6000)                        $382.80    ON inc.tax                                                $166.55
+TK MT Mls (644.0000 Miles @ $0.6000)                        $386.40    Union Dues                                                 $79.00
+VacAccrued                                                  $194.36    PTax1                                                      $54.14
+Vac Paid                                                      $0.00    PTax2                                                     $101.34
+Vac Owed                                                  $1,785.04    EI (ER)                                                    $63.36
+Insurable                                                 $2,776.55
+EI hours                                                      91.39
+
+Total payments                                             $2,776.55   Total deductions                                          $610.98
+                                                                       Net pay                                                 $2,165.57
+
+1404         BOURNE, BRUCE                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (37.0000 Hours @ $30.5300)                          $1,129.61    Fd.inc.tax                                                $376.88
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $204.59
+TK Ld Mls (1356.0000 Miles @ $0.6000)                       $813.60    EI                                                         $58.24
+TK MT Mls (1597.0000 Miles @ $0.6000)                       $958.20    ON inc.tax                                                $197.43
+Sickdays (11.0000 Hours @ $30.5300)                         $335.83    Pension                                                   $393.04
+Pension-CO                                                  $107.19    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $69.67
+VacAccrued                                                  $285.85    PTax2                                                     $130.42
+Vac Owed                                                  $2,415.49    EI (ER)                                                    $81.54
+Insurable                                                 $3,573.07    CPP (ER)                                                  $204.59
+EI hours                                                     118.06
+
+Total payments                                             $3,573.07   Total deductions                                        $1,309.18
+                                                                       Net pay                                                 $2,263.89
+
+1503         BROWN, EDWARD                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (59.2500 Hours @ $30.5300)                          $1,808.90    Fd.inc.tax                                                $434.83
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $202.20
+TK Ld Mls (758.0000 Miles @ $0.6000)                        $454.80    EI                                                         $57.59
+TK MT Mls (843.0000 Miles @ $0.6000)                        $505.80    ON inc.tax                                                $223.29
+TK Unld (5.0000 Each @ $58.3500)                            $291.75    Pension                                                    $70.66
+Pension-CO                                                   $35.33    Union Dues                                                 $79.00
+Vac Paid                                                    $135.88    PTax1                                                      $68.89
+VacAccrued                                                  $135.88    PTax2                                                     $128.95
+Vac Owed                                                      $0.00    EI (ER)                                                    $80.63
+Insurable                                                 $3,532.96    CPP (ER)                                                  $202.20
+EI hours                                                     102.27
+
+Total payments                                             $3,532.96   Total deductions                                        $1,067.57
+                                                                       Net pay                                                 $2,465.39
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:04 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 10
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1538         BRYCE, DONALD                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (31.2500 Hours @ $30.5300)                            $954.06    Fd.inc.tax                                                $672.82
+Stat (11.0000 Hours @ $30.5300)                             $335.83    Fd.ext.tax                                                $100.00
+TK Ld Mls (2161.0000 Miles @ $0.6000)                     $1,296.60    CPP                                                       $266.61
+TK MT Mls (669.0000 Miles @ $0.6000)                        $401.40    EI                                                         $75.23
+TK Unld (5.0000 Each @ $58.3500)                            $291.75    ON inc.tax                                                $360.74
+BONUS                                                     $1,000.00    Union Dues                                                 $79.00
+Sickdays (11.0000 Hours @ $30.5300)                         $335.83    PTax1                                                      $90.00
+VacAccrued                                                  $184.62    PTax2                                                     $168.46
+Vac Paid                                                      $0.00    EI (ER)                                                   $105.32
+Vac Owed                                                  $1,028.30    CPP (ER)                                                  $266.61
+Insurable                                                 $4,615.47
+EI hours                                                     109.85
+
+Total payments                                             $4,615.47   Total deductions                                        $1,554.40
+                                                                       Net pay                                                 $3,061.07
+
+1368         CLEROUX, FERNAND                      Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (45.7500 Hours @ $30.5300)                          $1,396.75    Fd.inc.tax                                                $498.68
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $221.20
+TK Ld Mls (1468.0000 Miles @ $0.6000)                       $880.80    ON inc.tax                                                $251.79
+TK MT Mls (1437.0000 Miles @ $0.6000)                       $862.20    Pension                                                    $75.35
+TK Unld (5.0000 Each @ $58.3500)                            $291.75    Union Dues                                                 $79.00
+Wkend+6-DR (1.0000 Day @ $85.0000)                           $85.00    PTax1                                                      $75.12
+Pension-CO                                                   $75.35    PTax2                                                     $140.61
+Vac Paid                                                      $0.00    CPP (ER)                                                  $221.20
+VacAccrued                                                  $231.14
+Vac Owed                                                  $2,239.81
+Insurable                                                 $3,852.33
+EI hours                                                     114.85
+
+Total payments                                             $3,852.33   Total deductions                                        $1,126.02
+                                                                       Net pay                                                 $2,726.31
+
+1033         DONOHOE, PETE                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (25.0000 Hours @ $30.5300)                            $763.25    Fd.inc.tax                                                $162.36
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $114.57
+TK Ld Mls (751.0000 Miles @ $0.6000)                        $450.60    EI                                                         $33.58
+TK MT Mls (559.0000 Miles @ $0.6000)                        $335.40    ON inc.tax                                                 $70.90
+TK Unld (3.0000 Each @ $58.3500)                            $175.05    Pension                                                    $61.80
+Pension-CO                                                   $61.80    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $40.17
+VacAccrued                                                  $164.81    PTax2                                                      $75.19
+Vac Owed                                                  $1,533.23    EI (ER)                                                    $47.01
+Insurable                                                 $2,060.13    CPP (ER)                                                  $114.57
+EI hours                                                      62.20
+
+Total payments                                             $2,060.13   Total deductions                                          $522.21
+                                                                       Net pay                                                 $1,537.92
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:04 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 11
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1376         DOWD, ARTHUR                          Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (33.2500 Hours @ $30.5300)                          $1,015.12    Fd.inc.tax                                                 $96.82
+Stat (11.0000 Hours @ $30.5300)                             $335.83    EI                                                         $22.90
+Vac Paid                                                     $54.04    ON inc.tax                                                 $57.33
+VacAccrued                                                   $54.04    PTax1                                                      $27.40
+Vac Owed                                                      $0.00    PTax2                                                      $51.28
+Insurable                                                 $1,404.99    EI (ER)                                                    $32.06
+EI hours                                                      44.25
+
+Total payments                                             $1,404.99   Total deductions                                          $177.05
+                                                                       Net pay                                                 $1,227.94
+
+1537         EMMERSON, DEANNA                      Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (53.0000 Hours @ $30.5300)                          $1,618.09    Fd.inc.tax                                                $348.16
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $172.54
+TK Ld Mls (922.0000 Miles @ $0.6000)                        $553.20    EI                                                         $49.46
+TK MT Mls (879.0000 Miles @ $0.6000)                        $527.40    ON inc.tax                                                $184.61
+VacAccrued                                                  $121.38    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $59.17
+Vac Owed                                                    $822.06    PTax2                                                     $110.76
+Insurable                                                 $3,034.52    EI (ER)                                                    $69.24
+EI hours                                                     100.02    CPP (ER)                                                  $172.54
+
+Total payments                                             $3,034.52   Total deductions                                          $833.77
+                                                                       Net pay                                                 $2,200.75
+
+1001         FOURNIER, RAY                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (76.2500 Hours @ $30.5300)                          $2,327.91    Fd.inc.tax                                                $875.51
+Stat (11.0000 Hours @ $30.5300)                             $335.83    Fd.ext.tax                                                $200.00
+TK Ld Mls (292.0000 Miles @ $0.6000)                        $175.20    EI                                                         $86.02
+TK MT Mls (146.0000 Miles @ $0.6000)                         $87.60    ON inc.tax                                                $462.64
+Sickdays (77.0000 Hours @ $30.5300)                       $2,350.81    Union Dues                                                 $79.00
+VacAccrued                                                  $422.19    PTax1                                                     $102.91
+Vac Paid                                                      $0.00    PTax2                                                     $192.62
+Vac Owed                                                  $1,739.98    EI (ER)                                                   $120.43
+Insurable                                                 $5,277.35
+EI hours                                                     173.01
+
+Total payments                                             $5,277.35   Total deductions                                        $1,703.17
+                                                                       Net pay                                                 $3,574.18
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:04 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 12
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+GOO001       GOODFELLOW, TERRY                     Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (41.2500 Hours @ $30.5300)                          $1,259.36    Fd.inc.tax                                                $190.45
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $123.51
+PerDay (11.0000 Hours @ $30.5300)                           $335.83    EI                                                         $36.03
+Payroll Ad                                                  $194.37    ON inc.tax                                                $106.19
+VacAccrued                                                   $85.02    Union Dues                                                 $79.00
+Vac Paid                                                     $85.02    PTax1                                                      $43.10
+Vac Owed                                                      $0.00    PTax2                                                      $80.68
+Insurable                                                 $2,210.41    EI (ER)                                                    $50.44
+EI hours                                                      63.25    CPP (ER)                                                  $123.51
+
+Total payments                                             $2,210.41   Total deductions                                          $535.18
+                                                                       Net pay                                                 $1,675.23
+
+1416         GOULAH, DAVID                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (49.7500 Hours @ $30.5300)                          $1,518.87    Fd.inc.tax                                                $385.71
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $183.55
+TK Ld Mls (840.0000 Miles @ $0.6000)                        $504.00    EI                                                         $52.48
+TK MT Mls (754.0000 Miles @ $0.6000)                        $452.40    ON inc.tax                                                $201.37
+TK Unld (7.0000 Each @ $58.3500)                            $408.45    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $62.78
+VacAccrued                                                  $128.78    PTax2                                                     $117.51
+Vac Owed                                                  $1,243.49    EI (ER)                                                    $73.47
+Insurable                                                 $3,219.55    CPP (ER)                                                  $183.55
+EI hours                                                      92.63
+
+Total payments                                             $3,219.55   Total deductions                                          $902.11
+                                                                       Net pay                                                 $2,317.44
+
+1436         HAMELINK, CHRISTOPHER                 Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (45.2500 Hours @ $30.5300)                          $1,381.48    Fd.inc.tax                                                $383.88
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $183.02
+TK Ld Mls (1634.0000 Miles @ $0.6000)                       $980.40    EI                                                         $52.33
+TK MT Mls (563.0000 Miles @ $0.6000)                        $337.80    ON inc.tax                                                $200.55
+TK Unld (3.0000 Each @ $58.3500)                            $175.05    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $62.61
+VacAccrued                                                  $128.42    PTax2                                                     $117.19
+Vac Owed                                                  $1,157.45    EI (ER)                                                    $73.26
+Insurable                                                 $3,210.56    CPP (ER)                                                  $183.02
+EI hours                                                     100.19
+
+Total payments                                             $3,210.56   Total deductions                                          $898.78
+                                                                       Net pay                                                 $2,311.78
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:05 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 13
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1435         IVERSEN, CODY                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (49.0000 Hours @ $30.5300)                          $1,495.97    Fd.inc.tax                                                $335.53
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $172.49
+TK Ld Mls (903.0000 Miles @ $0.6000)                        $541.80    EI                                                         $24.91
+TK MT Mls (711.0000 Miles @ $0.6000)                        $426.60    ON inc.tax                                                $178.97
+TK Unld (4.0000 Each @ $58.3500)                            $233.40    Pension                                                    $60.67
+Pension-CO                                                   $60.67    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $59.16
+VacAccrued                                                  $121.34    PTax2                                                     $110.73
+Vac Owed                                                  $1,285.50    EI (ER)                                                    $34.87
+Insurable                                                 $3,033.60    CPP (ER)                                                  $172.49
+EI hours                                                      92.28
+
+Total payments                                             $3,033.60   Total deductions                                          $851.57
+                                                                       Net pay                                                 $2,182.03
+
+1519         JUNEJO, TALIB ALI                     Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (66.0000 Hours @ $30.5300)                          $2,014.98    Fd.inc.tax                                                $443.93
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $200.62
+TK Ld Mls (899.0000 Miles @ $0.6000)                        $539.40    EI                                                         $57.15
+TK MT Mls (638.0000 Miles @ $0.6000)                        $382.80    ON inc.tax                                                $227.35
+TK Unld (4.0000 Each @ $58.3500)                            $233.40    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $68.38
+VacAccrued                                                  $140.26    PTax2                                                     $127.98
+Vac Owed                                                  $1,323.47    EI (ER)                                                    $80.01
+Insurable                                                 $3,506.41    CPP (ER)                                                  $200.62
+EI hours                                                     107.74
+
+Total payments                                             $3,506.41   Total deductions                                        $1,008.05
+                                                                       Net pay                                                 $2,498.36
+
+1023         LANGEVIN, HUBERT                      Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (81.3750 Hours @ $31.5300)                          $2,565.75    Fd.inc.tax                                                $640.69
+Stat (11.0000 Hours @ $31.5300)                             $346.83    ON inc.tax                                                $310.17
+TK Ld Mls (1439.5000 Miles @ $0.6000)                       $863.70    Pension                                                    $90.46
+TK MT Mls (855.5000 Miles @ $0.6000)                        $513.30    Union Dues                                                 $82.00
+TK Unld (4.0000 Each @ $58.3500)                            $233.40    PTax1                                                      $88.20
+Pension-CO                                                   $90.46    PTax2                                                     $165.09
+Vac Paid                                                      $0.00
+VacAccrued                                                  $316.61
+Vac Owed                                                  $3,057.58
+Insurable                                                 $4,522.98
+EI hours                                                     138.28
+
+Total payments                                             $4,522.98   Total deductions                                        $1,123.32
+                                                                       Net pay                                                 $3,399.66
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:05 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 14
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1336         LEWIS, TIMOTHY                        Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (45.7500 Hours @ $30.5300)                          $1,396.75    Fd.inc.tax                                                $466.84
+Stat (11.0000 Hours @ $30.5300)                             $335.83    Fd.ext.tax                                                 $50.00
+TK Ld Mls (1014.0000 Miles @ $0.6000)                       $608.40    CPP                                                       $129.95
+TK MT Mls (1137.0000 Miles @ $0.6000)                       $682.20    CPP2                                                       $31.22
+TK Unld (7.0000 Each @ $58.3500)                            $408.45    ON inc.tax                                                $237.58
+Vac Paid                                                    $205.90    Union Dues                                                 $79.00
+VacAccrued                                                  $205.90    PTax1                                                      $70.93
+Vac Owed                                                      $0.00    PTax2                                                     $132.77
+Insurable                                                 $3,637.53    CPP (ER)                                                  $129.95
+EI hours                                                      99.77    CPP2 (ER)                                                  $31.22
+
+Total payments                                             $3,637.53   Total deductions                                          $994.59
+                                                                       Net pay                                                 $2,642.94
+
+1063         MORING, JEFFREY                       Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (23.2500 Hours @ $30.5300)                            $709.82    Fd.inc.tax                                                $487.00
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $185.05
+TK Ld Mls (1763.0000 Miles @ $0.6000)                     $1,057.80    ON inc.tax                                                $226.19
+TK MT Mls (1668.0000 Miles @ $0.6000)                     $1,000.80    Union Dues                                                 $79.00
+TK Unld (8.0000 Each @ $58.3500)                            $466.80    PTax1                                                      $72.42
+Vac Paid                                                    $142.84    PTax2                                                     $135.56
+VacAccrued                                                  $142.84    CPP (ER)                                                  $185.05
+Vac Owed                                                      $0.00
+Insurable                                                 $3,713.89
+EI hours                                                     102.87
+
+Total payments                                             $3,713.89   Total deductions                                          $977.24
+                                                                       Net pay                                                 $2,736.65
+
+1294         PARKS, RANDY                          Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (39.0000 Hours @ $30.5300)                          $1,190.67    Fd.inc.tax                                                $421.97
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $194.19
+TK Ld Mls (713.0000 Miles @ $0.6000)                        $427.80    EI                                                         $55.39
+TK MT Mls (910.0000 Miles @ $0.6000)                        $546.00    ON inc.tax                                                $217.55
+TK Unld (6.0000 Each @ $58.3500)                            $350.10    Union Dues                                                 $79.00
+TK LD US (382.0000 MILES @ $0.6100)                         $233.02    PTax1                                                      $66.27
+TK MT US (416.0000 MILES @ $0.6100)                         $253.76    PTax2                                                     $124.04
+Border Cr (2.0000 Each @ $30.5300)                           $61.06    EI (ER)                                                    $77.55
+Vac Paid                                                      $0.00    CPP (ER)                                                  $194.19
+VacAccrued                                                  $237.88
+Vac Owed                                                  $2,005.29
+Insurable                                                 $3,398.24
+EI hours                                                      98.42
+
+Total payments                                             $3,398.24   Total deductions                                          $968.10
+                                                                       Net pay                                                 $2,430.14
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:05 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 15
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1543         PAZILLI, ANDREW                       Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (56.2500 Hours @ $30.5300)                          $1,717.31    Fd.inc.tax                                                $410.91
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $190.94
+TK Ld Mls (1185.0000 Miles @ $0.6000)                       $711.00    EI                                                         $54.50
+TK MT Mls (577.0000 Miles @ $0.6000)                        $346.20    ON inc.tax                                                $212.62
+TK Unld (4.0000 Each @ $58.3500)                            $233.40    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $65.20
+VacAccrued                                                  $133.75    PTax2                                                     $122.05
+Vac Owed                                                    $810.77    EI (ER)                                                    $76.30
+Insurable                                                 $3,343.74    CPP (ER)                                                  $190.94
+EI hours                                                      67.25
+
+Total payments                                             $3,343.74   Total deductions                                          $947.97
+                                                                       Net pay                                                 $2,395.77
+
+1017         STAPLEY, Raymond                      Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (42.5000 Hours @ $30.5300)                          $1,297.53    Fd.inc.tax                                                $361.28
+Stat (11.0000 Hours @ $30.5300)                             $335.83    Fd.ext.tax                                                 $40.00
+TK Ld Mls (558.0000 Miles @ $0.6000)                        $334.80    CPP                                                       $182.16
+TK MT Mls (1195.0000 Miles @ $0.6000)                       $717.00    ON inc.tax                                                $170.08
+TK Unld (3.0000 Each @ $58.3500)                            $175.05    Pension                                                    $95.88
+Sickdays (11.0000 Hours @ $30.5300)                         $335.83    Union Dues                                                 $79.00
+Pension-CO                                                   $95.88    PTax1                                                      $62.32
+Vac Paid                                                      $0.00    PTax2                                                     $116.66
+VacAccrued                                                  $255.68    CPP (ER)                                                  $182.16
+Vac Owed                                                  $2,671.02
+Insurable                                                 $3,196.04
+EI hours                                                      99.56
+
+Total payments                                             $3,196.04   Total deductions                                          $928.40
+                                                                       Net pay                                                 $2,267.64
+
+1459         VALENTE, FERNANDO                     Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (39.0000 Hours @ $30.5300)                          $1,190.67    Fd.inc.tax                                                $474.81
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $209.68
+TK Ld Mls (1378.0000 Miles @ $0.6000)                       $826.80    EI                                                         $59.64
+TK MT Mls (1203.0000 Miles @ $0.6000)                       $721.80    ON inc.tax                                                $241.14
+TK Unld (10.0000 Each @ $58.3500)                           $583.50    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $71.34
+VacAccrued                                                  $146.34    PTax2                                                     $133.54
+Vac Owed                                                  $1,229.51    EI (ER)                                                    $83.50
+Insurable                                                 $3,658.60    CPP (ER)                                                  $209.68
+EI hours                                                     101.62
+
+Total payments                                             $3,658.60   Total deductions                                        $1,064.27
+                                                                       Net pay                                                 $2,594.33
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:05 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 16
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1507         Valente, Jorge                        Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (40.0000 Hours @ $30.5300)                          $1,221.20    Fd.inc.tax                                                $495.38
+Stat (11.0000 Hours @ $30.5300)                             $335.83    CPP                                                       $220.32
+TK Ld Mls (2006.0000 Miles @ $0.6000)                     $1,203.60    EI                                                         $62.55
+TK MT Mls (1114.0000 Miles @ $0.6000)                       $668.40    ON inc.tax                                                $250.32
+TK Unld (7.0000 Each @ $58.3500)                            $408.45    Pension                                                    $76.75
+Pension-CO                                                   $38.37    Union Dues                                                 $79.00
+Vac Paid                                                      $0.00    PTax1                                                      $74.83
+VacAccrued                                                  $153.50    PTax2                                                     $140.07
+Vac Owed                                                  $1,138.67    EI (ER)                                                    $87.57
+Insurable                                                 $3,837.48    CPP (ER)                                                  $220.32
+EI hours                                                     113.40
+
+Total payments                                             $3,837.48   Total deductions                                        $1,184.32
+                                                                       Net pay                                                 $2,653.16
+
+1451         YOUNG, DONALD                         Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (46.0000 Hours @ $30.5300)                          $1,404.38    Fd.inc.tax                                                $445.91
+Stat (11.0000 Hours @ $30.5300)                             $335.83    EI                                                         $55.26
+TK Ld Mls (1111.0000 Miles @ $0.6000)                       $666.60    ON inc.tax                                                $226.61
+TK MT Mls (1055.0000 Miles @ $0.6000)                       $633.00    Union Dues                                                 $79.00
+TK Unld (6.0000 Each @ $58.3500)                            $350.10    PTax1                                                      $66.10
+Vac Paid                                                      $0.00    PTax2                                                     $123.73
+VacAccrued                                                  $135.60    EI (ER)                                                    $77.36
+Vac Owed                                                    $892.33
+Insurable                                                 $3,389.91
+EI hours                                                     100.32
+
+Total payments                                             $3,389.91   Total deductions                                          $806.78
+                                                                       Net pay                                                 $2,583.13
+
+1447         YOUNG, IVAN                           Pay group: 001              Dept.: TKEAST     EI group: Standard
+
+Hours (18.7500 Hours @ $30.5300)                            $572.44    Fd.inc.tax                                                $118.55
+Stat (11.0000 Hours @ $30.5300)                             $335.83    EI                                                         $25.47
+TK Ld Mls (549.0000 Miles @ $0.6000)                        $329.40    ON inc.tax                                                 $69.71
+TK MT Mls (250.0000 Miles @ $0.6000)                        $150.00    Union Dues                                                 $79.00
+TK Unld (3.0000 Each @ $58.3500)                            $175.05    PTax1                                                      $30.47
+Vac Paid                                                      $0.00    PTax2                                                      $57.04
+VacAccrued                                                  $125.02    EI (ER)                                                    $35.66
+Vac Owed                                                  $1,858.94
+Insurable                                                 $1,562.72
+EI hours                                                      45.73
+
+Total payments                                             $1,562.72   Total deductions                                          $292.73
+                                                                       Net pay                                                 $1,269.99
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:06 AM                                         (C)opyright Paymate Software Corporation
+                                                          Payroll journal
+    COONEY TRANSPORT LTD.                                                                                                 Page 17
+
+   Pay group:           BI-WEEKLY
+   Pay period:          22 (11 Oct 2026 to 24 Oct 2026)                                                   Payment date: 04 Nov 2026
+
+ Subtotals for:         TKEAST (TANK-EAST)                             Number of employees: 27           Number of paycards: 27
+
+Hours (1168.6250 Hours)                                   $35,800.49   Fd.inc.tax                                              $10,640.03
+Stat (286.0000 Hours)                                      $8,753.58   Fd.ext.tax                                                  $390.00
+TK Ld Mls (27442.5000 Miles)                              $16,465.50   CPP                                                       $3,536.39
+TK MT Mls (21807.5000 Miles)                              $13,084.50
+                                                                       EI                                                          $963.99
+TK Unld (107.0000 Each)                                    $6,243.45
+                                                                       CPP2                                                        $162.40
+TK LD US (382.0000 MILES)                                    $233.02
+TK MT US (416.0000 MILES)                                              ON inc.tax                                                $5,442.76
+                                                             $253.76
+BONUS                                                      $1,000.00   Pension                                                   $1,384.09
+PerDay (11.0000 Hours)                                       $335.83   Group Ins                                                   $133.98
+Border Cr (2.0000 Each)                                       $61.06   Union Dues                                                $1,963.00
+Wkend+6-DR (3.0000 Day)                                      $255.00   PTax1                                                     $1,689.91
+Sickdays (110.0000 Hours)                                  $3,358.30   PTax2                                                     $3,163.19
+Payroll Ad                                                   $194.37   EI (ER)                                                   $1,349.58
+Pension-CO                                                   $734.98
+                                                                       CPP (ER)                                                  $3,536.39
+Group-CO                                                     $312.62
+                                                                       CPP2 (ER)                                                   $162.40
+VacAccrued                                                 $4,739.75
+Vac Paid                                                     $757.66
+Vac Owed                                                  $35,214.22
+Insurable                                                 $86,796.52
+EI hours                                                     2541.35
+
+Total payments                                            $86,796.52   Total deductions                                        $24,616.64
+                                                                       Net pay                                                 $62,179.88
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:06 AM                                           (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 18
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1401         ALLGOOD, RANDY                        Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (71.0000 Hours @ $31.1500)                          $2,211.65    Fd.inc.tax                                                $280.82
+Stat (11.0000 Hours @ $31.1500)                             $342.65    CPP                                                       $157.65
+Pension-CO                                                   $83.53    EI                                                         $45.38
+VacAccrued                                                  $229.89    ON inc.tax                                                $148.73
+Vac Paid                                                    $229.89    Pension                                                    $83.53
+Vac Owed                                                      $0.00    Union Dues                                                 $94.00
+Insurable                                                 $2,784.19    PTax1                                                      $54.29
+EI hours                                                      82.00    PTax2                                                     $101.62
+                                                                       EI (ER)                                                    $63.53
+                                                                       CPP (ER)                                                  $157.65
+
+Total payments                                             $2,784.19   Total deductions                                          $810.11
+                                                                       Net pay                                                 $1,974.08
+
+DUNROD DUNKLEY, RODNEY                             Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (21.7500 Hours @ $31.5300)                            $685.78    Fd.inc.tax                                                $340.94
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                       $170.43
+TK Ld Mls (1348.0000 Miles @ $0.6000)                       $808.80    EI                                                         $48.88
+TK MT Mls (1348.0000 Miles @ $0.6000)                       $808.80    ON inc.tax                                                $181.38
+TK Unld (4.0000 Each @ $58.3500)                            $233.40    Union Dues                                                 $83.00
+Vac Paid                                                    $115.34    PTax1                                                      $58.48
+VacAccrued                                                  $115.34    PTax2                                                     $109.46
+Vac Owed                                                      $0.00    EI (ER)                                                    $68.43
+Insurable                                                 $2,998.95    CPP (ER)                                                  $170.43
+EI hours                                                      86.67
+
+Total payments                                             $2,998.95   Total deductions                                          $824.63
+                                                                       Net pay                                                 $2,174.32
+
+1531         FRANCIS, DEVON                        Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (110.2500 Hours @ $30.1500)                         $3,324.04    Fd.inc.tax                                                $478.05
+Overtime (1.2500 Hour @ $15.0750)                            $18.84    CPP                                                       $210.63
+Stat (11.0000 Hours @ $30.1500)                             $331.65    EI                                                         $59.89
+Vac Paid                                                      $0.00    ON inc.tax                                                $242.58
+VacAccrued                                                  $146.98    Union Dues                                                 $91.00
+Vac Owed                                                  $1,905.13    PTax1                                                      $71.65
+Insurable                                                 $3,674.53    PTax2                                                     $134.12
+EI hours                                                     121.25    EI (ER)                                                    $83.85
+                                                                       CPP (ER)                                                  $210.63
+
+Total payments                                             $3,674.53   Total deductions                                        $1,082.15
+                                                                       Net pay                                                 $2,592.38
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:06 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 19
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+GOW001       GOWDEY, MARK                          Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (89.7500 Hours @ $30.1500)                          $2,705.96    Fd.inc.tax                                                $534.20
+Stat (11.0000 Hours @ $30.1500)                             $331.65    EI                                                         $62.28
+Vac Paid                                                    $783.00    ON inc.tax                                                $268.70
+VacAccrued                                                  $243.01    Union Dues                                                 $91.00
+Vac Owed                                                    $431.76    PTax1                                                      $74.50
+Insurable                                                 $3,820.61    PTax2                                                     $139.45
+EI hours                                                     100.75    EI (ER)                                                    $87.19
+
+Total payments                                             $3,820.61   Total deductions                                          $956.18
+                                                                       Net pay                                                 $2,864.43
+
+1022         JACOME, PAULO                         Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (63.5000 Hours @ $32.5300)                          $2,065.66    Fd.inc.tax                                                $418.58
+Stat (11.0000 Hours @ $32.5300)                             $357.83    CPP                                                       $193.19
+TK Ld Mls (752.0000 Miles @ $0.6000)                        $451.20    EI                                                         $55.12
+TK MT Mls (330.0000 Miles @ $0.6000)                        $198.00    ON inc.tax                                                $195.66
+TK Unld (1.0000 Each @ $58.3500)                             $58.35    Union Dues                                                 $85.00
+Vac Paid                                                    $250.48    PTax1                                                      $65.94
+VacAccrued                                                  $250.48    PTax2                                                     $123.43
+Vac Owed                                                      $0.00    EI (ER)                                                    $77.17
+Insurable                                                 $3,381.52    CPP (ER)                                                  $193.19
+EI hours                                                      96.14
+
+Total payments                                             $3,381.52   Total deductions                                          $947.55
+                                                                       Net pay                                                 $2,433.97
+
+1540         KATRI, CHAMKAUR                       Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (89.0000 Hours @ $31.5300)                          $2,806.17    Fd.inc.tax                                                $517.57
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                       $222.21
+TK Ld Mls (540.0000 Miles @ $0.6000)                        $324.00    EI                                                         $63.07
+TK MT Mls (114.0000 Miles @ $0.6000)                         $68.40    ON inc.tax                                                $261.74
+TK Unld (3.0000 Each @ $58.3500)                            $175.05    Union Dues                                                 $83.00
+Vac Paid                                                    $148.82    PTax1                                                      $75.45
+VacAccrued                                                  $148.82    PTax2                                                     $141.23
+Vac Owed                                                      $0.00    EI (ER)                                                    $88.30
+Insurable                                                 $3,869.27    CPP (ER)                                                  $222.21
+EI hours                                                     113.08
+
+Total payments                                             $3,869.27   Total deductions                                        $1,147.59
+                                                                       Net pay                                                 $2,721.68
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:06 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 20
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1521         KHALIL, SOHRAB                        Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (74.0000 Hours @ $31.5300)                          $2,333.22    Fd.inc.tax                                                $453.60
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                       $203.46
+TK Ld Mls (652.0000 Miles @ $0.6000)                        $391.20    EI                                                         $57.93
+TK MT Mls (513.0000 Miles @ $0.6000)                        $307.80    ON inc.tax                                                $231.67
+TK Unld (3.0000 Each @ $58.3500)                            $175.05    Union Dues                                                 $83.00
+Vac Paid                                                      $0.00    PTax1                                                      $69.30
+VacAccrued                                                  $142.16    PTax2                                                     $129.72
+Vac Owed                                                  $2,777.89    EI (ER)                                                    $81.10
+Insurable                                                 $3,554.10    CPP (ER)                                                  $203.46
+EI hours                                                     108.30
+
+Total payments                                             $3,554.10   Total deductions                                        $1,029.66
+                                                                       Net pay                                                 $2,524.44
+
+1446         KLIMCHUK, JEFFERY                     Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (92.7500 Hours @ $30.1500)                          $2,796.41    Fd.inc.tax                                                $398.99
+Stat (11.0000 Hours @ $30.1500)                             $331.65    CPP                                                       $197.84
+PerDay (11.0000 Hours @ $30.1500)                           $331.65    EI                                                         $15.58
+Pension-CO                                                   $69.19    ON inc.tax                                                $207.29
+VacAccrued                                                  $138.39    Pension                                                   $172.99
+Vac Paid                                                      $0.00    Union Dues                                                 $91.00
+Vac Owed                                                  $1,561.12    PTax1                                                      $67.46
+Insurable                                                 $3,459.71    PTax2                                                     $126.28
+EI hours                                                     114.75    EI (ER)                                                    $21.81
+                                                                       CPP (ER)                                                  $197.84
+
+Total payments                                             $3,459.71   Total deductions                                        $1,083.69
+                                                                       Net pay                                                 $2,376.02
+
+1514         Lail, Harbhajan                       Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (117.5000 Hours @ $30.1500)                         $3,542.63    Fd.inc.tax                                                $544.59
+Overtime (8.5000 Hour @ $15.0750)                           $128.14    CPP                                                       $230.13
+Stat (11.0000 Hours @ $30.1500)                             $331.65    EI                                                         $31.24
+Vac Paid                                                      $0.00    ON inc.tax                                                $276.22
+VacAccrued                                                  $160.10    Union Dues                                                 $91.00
+Vac Owed                                                  $1,535.00    PTax1                                                      $78.05
+Insurable                                                 $4,002.42    PTax2                                                     $146.09
+EI hours                                                     128.50    EI (ER)                                                    $43.74
+                                                                       CPP (ER)                                                  $230.13
+
+Total payments                                             $4,002.42   Total deductions                                        $1,173.18
+                                                                       Net pay                                                 $2,829.24
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:06 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 21
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1363         LORENTZ, JOHN                         Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (84.2500 Hours @ $30.1500)                          $2,540.14    Fd.inc.tax                                                $315.13
+Stat (11.0000 Hours @ $30.1500)                             $331.65    CPP                                                       $162.86
+Vac Paid                                                      $0.00    EI                                                         $46.81
+VacAccrued                                                  $172.31    ON inc.tax                                                $169.86
+Vac Owed                                                  $1,121.72    Union Dues                                                 $91.00
+Insurable                                                 $2,871.79    PTax1                                                      $56.00
+EI hours                                                      95.25    PTax2                                                     $104.82
+                                                                       EI (ER)                                                    $65.53
+                                                                       CPP (ER)                                                  $162.86
+
+Total payments                                             $2,871.79   Total deductions                                          $785.66
+                                                                       Net pay                                                 $2,086.13
+
+1535         PAMMA, KARANDEEP                      Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (89.5000 Hours @ $31.5300)                          $2,821.94    Fd.inc.tax                                                $466.06
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                       $207.11
+TK Ld Mls (550.0000 Miles @ $0.6000)                        $330.00    EI                                                         $58.93
+TK Unld (2.0000 Each @ $58.3500)                            $116.70    ON inc.tax                                                $237.23
+VacAccrued                                                  $144.62    Union Dues                                                 $83.00
+Vac Paid                                                      $0.00    PTax1                                                      $70.50
+Vac Owed                                                  $1,209.65    PTax2                                                     $131.96
+Insurable                                                 $3,615.47    EI (ER)                                                    $82.50
+EI hours                                                     111.50    CPP (ER)                                                  $207.11
+
+Total payments                                             $3,615.47   Total deductions                                        $1,052.33
+                                                                       Net pay                                                 $2,563.14
+
+1539         SINGH, ANMOL                          Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (62.0000 Hours @ $31.5300)                          $1,954.86    Fd.inc.tax                                                $477.89
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                       $210.58
+TK Ld Mls (1261.0000 Miles @ $0.6000)                       $756.60    EI                                                         $59.88
+TK MT Mls (345.0000 Miles @ $0.6000)                        $207.00    ON inc.tax                                                $242.51
+TK Unld (7.0000 Each @ $58.3500)                            $408.45    Union Dues                                                 $83.00
+Vac Paid                                                      $0.00    PTax1                                                      $71.64
+VacAccrued                                                  $146.95    PTax2                                                     $134.09
+Vac Owed                                                    $994.42    EI (ER)                                                    $83.83
+Insurable                                                 $3,673.74    CPP (ER)                                                  $210.58
+EI hours                                                     105.12
+
+Total payments                                             $3,673.74   Total deductions                                        $1,073.86
+                                                                       Net pay                                                 $2,599.88
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:07 AM                                         (C)opyright Paymate Software Corporation
+                                                         Payroll journal
+    COONEY TRANSPORT LTD.                                                                                               Page 22
+
+   Pay group:        BI-WEEKLY
+   Pay period:       22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+1499         SINGH, HARPREET                       Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (32.5000 Hours @ $31.5300)                          $1,024.73    Fd.inc.tax                                                $454.04
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                        $86.40
+TK Ld Mls (1639.0000 Miles @ $0.6000)                       $983.40    CPP2                                                       $58.80
+TK MT Mls (1345.0000 Miles @ $0.6000)                       $807.00    ON inc.tax                                                $231.87
+TK Unld (4.0000 Each @ $58.3500)                            $233.40    Union Dues                                                 $83.00
+BONUS                                                       $150.00    PTax1                                                      $70.11
+Wkend-6-DR (1.0000 day @ $50.0000)                           $50.00    PTax2                                                     $131.23
+VacAccrued                                                  $143.81    CPP (ER)                                                   $86.40
+Vac Paid                                                      $0.00    CPP2 (ER)                                                  $58.80
+Vac Owed                                                    $911.56
+Insurable                                                 $3,595.36
+EI hours                                                     103.18
+
+Total payments                                             $3,595.36   Total deductions                                          $914.11
+                                                                       Net pay                                                 $2,681.25
+
+1544         SINGH, JASHANDEEP                     Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (109.5000 Hours @ $30.1500)                         $3,301.43    Fd.inc.tax                                                $481.11
+Overtime (3.7500 Hour @ $15.0750)                            $56.53    CPP                                                       $211.52
+Stat (11.0000 Hours @ $30.1500)                             $331.65    EI                                                         $60.14
+Vac Paid                                                      $0.00    ON inc.tax                                                $243.95
+VacAccrued                                                  $147.58    Union Dues                                                 $91.00
+Vac Owed                                                    $755.23    CASHRECAN                                                 -$51.98
+Insurable                                                 $3,689.61    Init Union                                                 $50.00
+EI hours                                                     120.50    PTax1                                                      $71.95
+                                                                       PTax2                                                     $134.67
+                                                                       EI (ER)                                                    $84.20
+                                                                       CPP (ER)                                                  $211.52
+
+Total payments                                             $3,689.61   Total deductions                                        $1,085.74
+                                                                       Net pay                                                 $2,603.87
+
+1450         TOOR, HARVEER                         Pay group: 001              Dept.: TKWEST     EI group: Standard
+
+Hours (62.7500 Hours @ $31.5300)                          $1,978.51    Fd.inc.tax                                                $531.10
+Stat (11.0000 Hours @ $31.5300)                             $346.83    CPP                                                       $226.18
+TK Ld Mls (1037.0000 Miles @ $0.6000)                       $622.20    EI                                                         $64.16
+TK Unld (1.0000 Each @ $58.3500)                             $58.35    ON inc.tax                                                $268.99
+Wkend+6-DR (1.0000 Day @ $85.0000)                           $85.00    Union Dues                                                 $83.00
+Sickdays (22.0000 Hours @ $31.5300)                         $693.66    PTax1                                                      $76.75
+Vac Paid                                                    $151.38    PTax2                                                     $143.66
+VacAccrued                                                  $151.38    EI (ER)                                                    $89.82
+Vac Owed                                                      $0.00    CPP (ER)                                                  $226.18
+Insurable                                                 $3,935.93
+EI hours                                                     116.49
+
+Total payments                                             $3,935.93   Total deductions                                        $1,173.43
+                                                                       Net pay                                                 $2,762.50
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:07 AM                                         (C)opyright Paymate Software Corporation
+                                                          Payroll journal
+    COONEY TRANSPORT LTD.                                                                                                 Page 23
+
+   Pay group:           BI-WEEKLY
+   Pay period:          22 (11 Oct 2026 to 24 Oct 2026)                                                   Payment date: 04 Nov 2026
+
+ Subtotals for:         TKWEST (TANK-WEST)                             Number of employees: 15           Number of paycards: 15
+
+Hours (1170.0000 Hours)                                   $36,093.13   Fd.inc.tax                                                $6,692.67
+Overtime (13.5000 Hour)                                      $203.51   CPP                                                       $2,690.19
+Stat (165.0000 Hours)                                      $5,118.19   EI                                                          $729.29
+TK Ld Mls (7779.0000 Miles)                                $4,667.40
+                                                                       CPP2                                                         $58.80
+TK MT Mls (3995.0000 Miles)                                $2,397.00
+                                                                       ON inc.tax                                                $3,408.38
+TK Unld (25.0000 Each)                                     $1,458.75
+BONUS                                                                  Pension                                                     $256.52
+                                                             $150.00
+PerDay (11.0000 Hours)                                       $331.65   Union Dues                                                $1,306.00
+Wkend-6-DR (1.0000 day)                                       $50.00   CASHRECAN                                                   -$51.98
+Wkend+6-DR (1.0000 Day)                                       $85.00   Init Union                                                   $50.00
+Sickdays (22.0000 Hours)                                     $693.66   PTax1                                                     $1,032.07
+Pension-CO                                                   $152.72   PTax2                                                     $1,931.83
+VacAccrued                                                 $2,481.82   EI (ER)                                                   $1,021.00
+Vac Paid                                                   $1,678.91
+                                                                       CPP (ER)                                                  $2,690.19
+Vac Owed                                                  $13,203.48
+                                                                       CPP2 (ER)                                                    $58.80
+Insurable                                                 $52,927.20
+EI hours                                                     1603.48
+
+Total payments                                            $52,927.20   Total deductions                                        $15,139.87
+                                                                       Net pay                                                 $37,787.33
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:07 AM                                           (C)opyright Paymate Software Corporation
+                                                           Payroll journal
+    COONEY TRANSPORT LTD.                                                                                                  Page 24
+
+   Pay group:           BI-WEEKLY
+   Pay period:          22 (11 Oct 2026 to 24 Oct 2026)                                                    Payment date: 04 Nov 2026
+
+ Totals for company:                                                    Number of employees: 65           Number of paycards: 65
+
+Hours (2604.6250 Hours)                                    $79,136.47   Fd.inc.tax                                              $17,945.41
+Overtime (13.5000 Hour)                                       $203.51   Fd.ext.tax                                                 $390.00
+Stat (493.0000 Hours)                                      $15,059.07   CPP                                                      $6,615.47
+TK Ld Mls (35221.5000 Miles)                               $21,132.90   EI                                                       $1,831.83
+TK MT Mls (25802.5000 Miles)                               $15,481.50   CPP2                                                       $221.20
+TK Unld (132.0000 Each)                                     $7,702.20   ON inc.tax                                                $9,209.05
+TK LD US (382.0000 MILES)                                     $233.02   Pension                                                   $1,784.47
+TK MT US (416.0000 MILES)                                     $253.76   Group Ins                                                   $133.98
+BONUS                                                       $1,150.00
+                                                                        Union Dues                                                $3,269.00
+PerDay (22.0000 Hours)                                        $667.48
+                                                                        ADM Fee OO                                                  $800.00
+Border Cr (2.0000 Each)                                        $61.06
+                                                                        CASHRECAN                                                  -$198.87
+Wkend-6-DR (1.0000 day)                                        $50.00
+                                                                        Tolls                                                       $254.66
+Wkend+6-DR (4.0000 Day)                                       $340.00
+Sickdays (132.0000 Hours)                                               Init Union                                                  $50.00
+                                                            $4,051.96
+Payroll Ad                                                    $194.37   DEF                                                        $592.66
+Cement-BR                                                 $139,207.36   Wash-BR                                                    $325.00
+Wkend-6-BR (11.0000 Day)                                      $550.00   UNION-BR                                                 $1,235.00
+Pension-CO                                                    $961.95   FUEL-YD-BR                                              $13,333.97
+Group-CO                                                      $312.62   FUEL-RD-BR                                              $16,649.42
+VacAccrued                                                  $7,641.61   INS-REG-BR                                               $4,879.89
+Vac Paid                                                    $2,506.72   INS-DED-BR                                                  $136.00
+Vac Owed                                                   $52,203.49   O/O-INS-BR                                                $1,465.59
+Insurable                                                 $148,224.02   REPAIR-BR                                                   $265.88
+EI hours                                                      4452.83   GST-BR                                                    $4,632.14
+                                                                        Holdback                                                    $700.00
+                                                                        90Insp-BR                                                  -$285.00
+                                                                        PTax1                                                     $2,887.75
+                                                                        PTax2                                                     $5,405.29
+                                                                        EI (ER)                                                   $2,564.55
+                                                                        CPP (ER)                                                  $6,615.47
+                                                                        CPP2 (ER)                                                   $221.20
+
+Total payments                                            $287,981.38   Total deductions                                        $86,236.75
+                                                                        Net pay                                                $201,744.63
+
+
+
+
+  Printed on Thursday, October 29, 2026 at 07:34:07 AM                                            (C)opyright Paymate Software Corporation
+

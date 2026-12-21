@@ -1,0 +1,19 @@
+# /etc/systemd/system/on511-loader.service
+# Ontario 511 loader (Task 28): one run, started every 5 minutes by on511-loader.timer.
+[Unit]
+Description=Ontario 511 loader (Task 28) -> CnySQL1 DBA.dbo.Ontario511*
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=on511
+Group=on511
+WorkingDirectory=/opt/on511
+EnvironmentFile=/etc/on511/env
+ExecStart=/opt/on511/venv/bin/python -u /opt/on511/on511_loader.py
+TimeoutStartSec=240
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true

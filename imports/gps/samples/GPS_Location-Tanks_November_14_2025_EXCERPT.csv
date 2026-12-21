@@ -1,0 +1,71 @@
+VEHICLE_NAME,VEHICLE_ID,DRIVER_NAME,DRIVER_ID,TERMINAL,TIMESTAMP,GPS_SPEED_MPH,HEADING,GPS_QUALITY,IGNITION_STATE,GPS_ODOMETER_VALUE,LATITUDE,LONGITUDE,Textbox4,LOCATION,ENGINE_ODOMETER_VALUE,ENGINE_FUEL_USED_VALUE,ENGINE_SPEED_VALUE,ENGINE_IDLE_VALUE,FUEL_TANK_1_PERCENT,FUEL_TANK_2_PERCENT
+Vehicle 160,160,,,,11/14/2025 0:26,0,South,Excellent,Off,405580.2,43.76332,-79.47904,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 0:56,0,South,Excellent,Off,405580.2,43.76333,-79.4791,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 1:26,0,East,Excellent,Off,405580.2,43.76336,-79.47907,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 1:56,0,North,Excellent,Off,405580.2,43.76331,-79.47904,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 2:26,0,Southwest,Excellent,Off,405580.2,43.76329,-79.47909,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 2:56,0,East,Excellent,Off,405580.2,43.76331,-79.47905,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 3:26,0,Southwest,Excellent,Off,405580.2,43.76332,-79.47905,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 3:56,0,South,Excellent,Off,405580.2,43.76331,-79.47902,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 4:26,0,South,Excellent,Off,405580.2,43.76332,-79.47906,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 4:56,0,East,Excellent,Off,405580.2,43.76331,-79.47906,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 5:26,0,Southwest,Excellent,Off,405580.2,43.76332,-79.47906,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 5:56,0,South,Excellent,Off,405580.2,43.76329,-79.47904,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 6:26,0,North,Excellent,Off,405580.2,43.76326,-79.47906,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 6:56,0,Northwest,Excellent,Off,405580.2,43.7633,-79.47906,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 7:26,0,East,Excellent,Off,405580.2,43.76328,-79.47904,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 7:56,0,Southeast,Excellent,Off,405580.2,43.7633,-79.47906,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 8:26,0,South,Excellent,Off,405580.2,43.76335,-79.47903,,Toronto Yard (Yard),405543.8,78735.25,0,329:15:35,92.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 17:56,0,Northeast,Excellent,Off,405615.3,43.76331,-79.47905,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 18:26,0,Southwest,Excellent,Off,405615.3,43.7633,-79.47907,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 18:56,0,Southeast,Excellent,Off,405615.3,43.76329,-79.47906,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 19:26,0,Northwest,Excellent,Off,405615.3,43.76331,-79.47907,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 19:56,0,Southeast,Excellent,Off,405615.3,43.76323,-79.47905,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 20:26,0,Northwest,Excellent,Off,405615.3,43.76333,-79.47906,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 20:56,0,North,Excellent,Off,405615.3,43.76334,-79.47902,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 21:26,0,South,Excellent,Off,405615.3,43.76323,-79.47902,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 21:56,0,Southwest,Excellent,Off,405615.3,43.76329,-79.47902,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 22:26,0,Southwest,Excellent,Off,405615.3,43.76331,-79.47907,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 22:56,0,Southeast,Excellent,Off,405615.3,43.76328,-79.47905,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 23:26,0,South,Excellent,Off,405615.3,43.76331,-79.47902,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,,,,11/14/2025 23:56,0,Northwest,Excellent,Off,405615.3,43.76332,-79.47908,,Toronto Yard (Yard),405577.4,78748.625,0,333:44:23,78.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 8:35,0,Southwest,Excellent,On,405580.2,43.76334,-79.47904,,Toronto Yard (Yard),405543.8,78735.25,0,329:16:59,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 8:35,0,West,Excellent,On,405580.2,43.76335,-79.47903,,Toronto Yard (Yard),405543.8,78735.25,0,329:17:04,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 8:56,0,East,Excellent,Off,405580.3,43.76302,-79.47849,,Toronto Yard (Yard),405543.8,78735.625,0,329:31:17,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 9:26,0,East,Excellent,On,405580.3,43.76302,-79.47857,,Toronto Yard (Yard),405543.8,78735.875,0,329:55:15,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 9:54,13,East,Excellent,On,405580.6,43.76653,-79.47707,?,"North York, ON; 1117 Finch Avenue West",405544.2,78736.5,13,330:17:58,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 9:56,17,East,Excellent,On,405581,43.76832,-79.46933,,"North York, ON; 1014 Finch Avenue West",405544.6,78736.75,17,330:18:22,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 10:01,22,South,Excellent,On,405582.2,43.75351,-79.46418,,"North York, ON; William R Allen Road",405545.8,78737.125,26,330:19:06,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 10:06,34,Southeast,Excellent,On,405583.3,43.74131,-79.45393,,"Yorkdale Mall, ON; William R Allen Road",405546.8,78737.375,35,330:21:32,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 10:16,34,East,Excellent,On,405590.8,43.76676,-79.3417,,"Don Mills, ON; MacDonald Cartier Highway -Local Lane  (ON-401)",405554,78738.875,34,330:21:32,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 10:26,0,South,Excellent,On,405596.3,43.7726,-79.2517,,"Scarborough, ON; 1219 McCowan Road",405559.1,78739.875,0,330:23:13,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 10:32,4,South,Excellent,On,405597.5,43.75558,-79.24592,?,Bauer Foundations Canada Inc. (Yard),405560.3,78740.125,4,330:24:33,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 10:56,0,North,Excellent,On,405597.6,43.7557,-79.2462,,Bauer Foundations Canada Inc. (Yard),405560.5,78740.5,0,330:40:01,85.20%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 11:26,0,West,Excellent,On,405597.6,43.75569,-79.24616,,Bauer Foundations Canada Inc. (Yard),405560.5,78740.625,0,330:50:16,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 11:56,0,East,Excellent,Off,405597.6,43.7557,-79.24616,,Bauer Foundations Canada Inc. (Yard),405560.5,78740.875,0,330:58:32,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 12:12,0,Northwest,Excellent,Off,405597.6,43.7557,-79.24613,,Bauer Foundations Canada Inc. (Yard),405560.5,78740.875,0,331:03:52,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 12:26,0,East,Excellent,Off,405597.6,43.75571,-79.24618,,Bauer Foundations Canada Inc. (Yard),405560.5,78741,0,331:08:52,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 12:56,0,North,Excellent,Off,405597.6,43.7557,-79.24618,,Bauer Foundations Canada Inc. (Yard),405560.5,78741,0,331:13:52,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 13:26,0,East,Excellent,Off,405597.6,43.75566,-79.24616,,Bauer Foundations Canada Inc. (Yard),405560.5,78741,0,331:13:52,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 13:56,0,Northwest,Excellent,On,405597.6,43.75571,-79.24612,,Bauer Foundations Canada Inc. (Yard),405560.5,78741.375,0,331:27:07,86.00%,0.00%
+Vehicle 160,160,Sandeep Singh,SINSAN,Cooney Transport Ltd. North York,11/14/2025 14:26,0,South,Excellent,On,405597.6,43.75575,-79.24613,,Bauer Foundations Canada Inc. (Yard),405560.5,78742.5,0,331:57:08,86.00%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 3:11,0,West,Excellent,On,464119.6,44.26557,-76.95936,,Cooney Transit-Napanee Yard (Yard),464104.6,94173.5,0,143:47:06,99.20%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 3:11,0,West,Excellent,On,464119.6,44.26557,-76.95937,,Cooney Transit-Napanee Yard (Yard),464104.6,94173.5,0,143:47:06,99.20%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 6:46,0,Northwest,Excellent,On,464273.3,45.27576,-75.81077,,Amrize Kanata (Moodie RM) (Yard),464251.8,94205.375,0,144:36:45,92.00%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 6:46,0,Northwest,Excellent,On,464273.3,45.27576,-75.81077,,Amrize Kanata (Moodie RM) (Yard),464251.8,94205.375,0,144:36:45,92.00%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 6:51,0,North,Excellent,On,464273.3,45.27579,-75.81079,,Amrize Kanata (Moodie RM) (Yard),464251.8,94205.375,0,144:39:49,86.00%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 6:51,0,North,Excellent,On,464273.3,45.27578,-75.81079,,Amrize Kanata (Moodie RM) (Yard),464251.8,94205.375,0,144:39:54,86.00%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 11:56,0,East,Excellent,On,464467,44.18349,-77.44437,,Belleville Yard (Yard),464435.9,94238.875,0,145:40:18,66.00%,0.00%
+Vehicle 164,164,Terry Goodfellow,GOOTER,Cooney Transport Ltd. Belleville,11/14/2025 11:56,0,East,Excellent,On,464467,44.18349,-77.44437,,Belleville Yard (Yard),464435.9,94238.875,0,145:40:20,66.00%,0.00%
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 5:24,0,North,Excellent,On,346827.8,43.76413,-79.47851,,Toronto Yard (Yard),466716.7,98380.125,0,9924:51:26,59.60%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 5:24,0,North,Excellent,On,346827.8,43.76413,-79.47851,,Toronto Yard (Yard),466716.7,98380.125,0,9924:51:26,59.60%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 6:19,0,Northwest,Excellent,On,346849.1,43.64462,-79.35348,,"Toronto, ON; 238 Cherry Street",466737.5,98383.125,0,9925:08:51,59.60%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 6:19,0,Northwest,Excellent,On,346849.1,43.64462,-79.35348,,"Toronto, ON; 238 Cherry Street",466737.5,98383.125,0,9925:08:51,59.60%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 8:47,0,North,Excellent,On,346970,44.98467,-79.31333,,Amrize Bracebridge (Yard),466858.8,98409.25,0,9925:10:33,47.20%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 8:47,0,North,Excellent,On,346970,44.98467,-79.31333,,Amrize Bracebridge (Yard),466858.8,98409.25,0,9925:10:33,47.20%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 10:30,66,South,Excellent,On,346972.8,44.97041,-79.32065,,"Bracebridge, ON; Frontier Route  (ON-11)",466861.7,98413,65,9925:27:54,40.40%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 10:30,66,South,Excellent,On,346972.9,44.96896,-79.32147,,"Bracebridge, ON; Frontier Route  (ON-11)",466861.8,98413,65,9925:27:54,40.40%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 12:39,0,Southwest,Excellent,On,347090.3,43.49138,-79.6191,,"Mississauga, ON; 2399 Lakeshore Road West",466978.3,98427.5,0,9925:30:36,34.80%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 12:39,0,Southwest,Excellent,On,347090.3,43.49138,-79.61911,,"Mississauga, ON; 2399 Lakeshore Road West",466978.3,98427.5,0,9925:30:36,34.80%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 15:01,0,East,Excellent,On,347116.3,43.76281,-79.47844,,"York Mills, ON; ",467004.8,98436,0,9926:35:26,28.00%,N/A
+Vehicle 166,166,Harpreet Singh,SINHA6,Cooney Transport Ltd. North York,11/14/2025 15:01,0,East,Excellent,On,347116.3,43.76281,-79.47845,,"York Mills, ON; ",467004.8,98436,0,9926:35:33,28.00%,N/A

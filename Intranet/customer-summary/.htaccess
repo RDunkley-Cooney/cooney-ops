@@ -1,0 +1,7 @@
+# The cache/override files live in this folder; never serve them (or logs/locks) directly.
+<FilesMatch "\.(json|lock|log|tmp.*)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^(lib|geocode-warmup|refresh)\.php$">
+    Require all denied
+</FilesMatch>

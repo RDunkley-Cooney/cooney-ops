@@ -1,0 +1,12 @@
+# /etc/systemd/system/pnet-oi-loader.timer
+[Unit]
+Description=Run the PeopleNet OI loader every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

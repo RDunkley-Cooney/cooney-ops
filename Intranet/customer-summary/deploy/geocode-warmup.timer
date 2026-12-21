@@ -1,0 +1,14 @@
+# Runs geocode-warmup.service nightly at 3am. Adjust OnCalendar= for a different schedule
+# (systemd calendar syntax — see: man systemd.time).
+#
+# Install alongside geocode-warmup.service — see the comment there for setup steps.
+
+[Unit]
+Description=Nightly geocode cache warmup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

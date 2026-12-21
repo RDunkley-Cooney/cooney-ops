@@ -1,0 +1,120 @@
+# Broker (Owner-Operator) Pay Import (Task 23) - Deploy Notes
+
+Imports the CBS Owner Operator pay workbook (`CBS_Owner_Operator_<Month>_<D>-<YYYY>_ppe.xlsx`): one sheet
+per unit, each with the settlement, the deductions, the fuel purchases and the payments list by TMW order.
+
+## Files
+
+| File | Run where | What |
+|---|---|---|
+| `01_BrokerPay_Tables_Create.sql` | CnySQL1 / DBA | BrokerPaySettlement, BrokerPayLine, BrokerPayItem, BrokerPayFuel + grants |
+| `01b_BrokerPay_AddFuelCost.sql` | CnySQL1 / DBA | 2026-10-18: fuel and DEF price and cost columns on existing tables |
+| `02_TaskHeader_Row_BrokerPay.sql` | CnySQL1 / DBA | TaskHeader row 23 (layout copied from the Gate import's row) |
+| `03_BrokerPayLineCheck_View.sql` | CnySQL1 / DBA | vBrokerPayLineCheck: payment lines against TMW orders and legs |
+| `Import-BrokerPay.ps1` | import machine (`C:\PS1\`) | the import |
+| `samples/` | - | the January 3, 2026 pay period workbook |
+
+## Tables
+
+- **BrokerPaySettlement** (one per unit per pay period, unique on PayPeriodEnd + Unit):
+  - **Who:** company, driver, Emp ID, business #, pay period end and pay date.
+  - **Earnings:** mileage, cement gross, hourly, bonus and weekend pay (from the Sub-total row); other earnings;
+    total earnings.
+  - **Deductions and net:** deductions and their HST, net pay, holdback balance.
+  - **Fuel and payments:** fuel litres and price per litre; payment line count and total.
+- **BrokerPayLine:** each payment row (order #, date/time, shipper and consignee city, tractor, trailer, gross,
+  hourly, bonus, weekend, total).
+  - Text typed in an amount cell is kept as `Note`, e.g. "Cancelled Dec 29", "* Tripsheet not submitted",
+    "Missed on last pay".
+  - A "-" order number (extra pay with no order) is stored with OrderNumber blank.
+- **BrokerPayItem:** earnings items (Online Training, Company Truck, Referral ...) and deductions (Ins- 3.5%,
+  Ins Deduct, Fuel - Road, DEF, Repairs, Tolls, Truck Wash, Union Dues ...), as written plus a `Category`
+  (Insurance, Fuel, DEF, Inspection, Repairs ...). Only non-zero items are stored.
+- **BrokerPayFuel:** fuel and DEF purchases (date, location, yard / road quantity, litres, vendor).
+
+## How a sheet is read
+
+Every block is found by its label, not a fixed row, because the rows move from unit to unit:
+- **Header:** Company Name, Driver, Emp ID, Business #, Unit#, Pay Period End, To Be Paid.
+- **Pay:** the Sub-total row, the column A items above "Less: Deductions", then Net Pay.
+- **Deductions:** the "DEDUCTIONS:" list down to "Total".
+- **Fuel:** CANADIAN FUEL, DEF PURCHASES and FUEL SUMMARY.
+- **Payments:** the "Order #" table down to its totals row.
+
+"Template ..." sheets are skipped, and so are the side notes in columns O onward (union local, repayment
+schedules).
+
+**The file fails and nothing is saved when:**
+- a unit sheet has no Pay Period End date or no payments table;
+- a formula has no saved value;
+- or the file is an old .xls (re-save it as .xlsx).
+
+**It loads but warns when:**
+- the payment lines don't add up to the sheet's totals or to Cement Gross;
+- total earnings minus deductions isn't Net Pay;
+- the deduction items don't add up to the deductions Total;
+- the unit number doesn't match the sheet name;
+- the pay period differs between sheets, or from the file name;
+- or a unit and pay period are already loaded. That unit is skipped and the others still load.
+
+**Automatic fixes (each logged as a warning):**
+- **Wrong year:** a December date typed with the new year (2026-12-23 on the pay period ending 2026-01-03) is
+  moved back a year when that puts it inside the pay period. On the January 3 file that was 27 fuel dates and 2
+  order dates.
+- **Shifted fuel litres:** litres typed one column to the right, in the vendor column (unit 870), are read as road
+  litres.
+- **Fuel notes:** a fuel row with no litres (unit 870's "fraud") is treated as a note and not loaded.
+
+## Install
+
+1. **CnySQL1 / DBA:** run 01, 02 and 03. Script 03 needs OrdersReporting and OrderLegs (orders-reporting
+   04i / 07).
+2. **Script:** copy `Import-BrokerPay.ps1` to `C:\PS1\` and set `$TaskSqlPassword`.
+3. **Folder:** `C:\Imports\BrokerPay` (Processed\ and Failed\ are created on the first run).
+4. **Schedule:** a Windows Scheduled Task like the other imports:
+   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\PS1\Import-BrokerPay.ps1`
+5. **First run:** drop the sample workbook. Expect WARNING (the wrong-year fixes and unit 870's shifted litres) and:
+   - 21 units loaded (Template 2 skipped);
+   - 91 payment lines;
+   - 65 deduction items;
+   - net pay $25,662.75 in total.
+
+## Checks
+```sql
+SELECT Unit, CompanyName, DriverName, TotalEarnings, Deductions, NetPay, PaymentLines
+FROM dbo.BrokerPaySettlement WHERE PayPeriodEnd = '2026-01-03' ORDER BY Unit;      -- 21 rows
+SELECT [Check Status], COUNT(*) AS Lines, SUM(Total) AS Paid
+FROM dbo.vBrokerPayLineCheck WHERE [Pay Period End] = '2026-01-03' GROUP BY [Check Status];
+SELECT Category, SUM(Total) FROM dbo.BrokerPayItem
+WHERE PayPeriodEnd = '2026-01-03' AND ItemType = 'Deduction' GROUP BY Category;
+```
+
+## Tested
+
+The reader was run in PowerShell 7 against all 22 sheets of the January 3, 2026 workbook, using the values Excel
+saved (no formula was missing a value).
+- **Per-unit figures:** total earnings, deductions, net pay and line totals agree with each sheet. For example,
+  814 shows earnings $2,864.21, deductions $1,032.68 and net pay $1,831.53, and 817 shows $8,430.88, $633.74 and
+  $7,797.14.
+- **Not run:** the workbook through ImportExcel/EPPlus on Windows, and the inserts and the view against SQL Server.
+
+## 2026-10-18: fuel and DEF cost
+
+The DEF and fuel cost was already loaded as deduction items, but the fuel data itself only had litres.
+- **New columns:** the settlement now has price per litre and total cost (HST included) for Yard, Road and DEF,
+  taken from the sheet's FUEL SUMMARY. Each purchase in BrokerPayFuel gets PricePerLitre, Subtotal, HST and
+  Total. Script 01b adds the columns.
+- **Fixed:** a second "Road" row in the fuel summary (unit 835) blanked the road litres.
+- **New warnings:**
+  - the fuel or DEF purchases listed don't add up to what the summary charges. January unit 870: $1,236.97 of
+    purchases against $211.26 charged, because two purchases were typed one column over and left out of the
+    sheet's own sum.
+  - the fuel or DEF deductions don't match the summary.
+  - the sheets have different pay period dates. The warning now names the odd unit: September 26 unit 875 is
+    dated 2026-09-12.
+
+Checked on the September 26 workbook (22 units, 327 payment lines, net pay $110,563.79). DEF cost by unit:
+831 $101.79, 835 $63.13, 865 $52.22, 870 $99.28, 873 $102.65, 874 $40.58. Each equals that unit's DEF deduction.
+
+Already-loaded pay periods have no costs. To fill them, delete the period and re-import (the query is at the bottom
+of 01b).

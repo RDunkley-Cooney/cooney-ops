@@ -1,0 +1,138 @@
+Violations
+Violations events available for consumption
+
+Suggest Edits
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.2.{clientId}
+Trust Partners: int.2
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum of 7 days.
+Capacity: If the maximum queue size is reached, the oldest unconsumed messages will be dropped to make room for new data.
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Violation Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	guid	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier.
+
+This field is only populated for trust partner clients.
+type	string	Yes	The following are possible types:
+
+- "com.mobility.transportation.apiservices.violations.add.v1"
+- "com.mobility.transportation.apiservices.violations.delete.v1"
+- "com.mobility.transportation.apiservices.violations.probable.delete.v1"
+- "com.mobility.transportation.apiservices.violations.probable.add.v1"
+- "com.mobility.transportation.apiservices.violations.probable.update.v1"
+Note on probable violations:
+
+These events are generated as an educated guess from data our backend currently has available. In a situation where a driver is out of cell coverage and our backend might be missing current status changes that the driver made on device, our calculator will assume the last status received from the device is the current one.
+
+Once we receive the missing data, the probable violation will be deleted and, if the driver has an actual violation, a new violation added event for that will be published.
+
+Event Fields
+Field Name	Data Type	Description
+id	guid	The unique identifier of the event.
+type	string	The type of event, same as the one in the header.
+source	string	"/apiservices/violations"
+subject	string	The driver's ELD username.
+datacontenttype	string	"application/json"
+specversion	string	"1.0"
+time	datetime	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+data	object	The violation event data, see definition below.
+Data Object Definition
+Field Name	Data Type	Description
+id	guid	The unique identifier of the violation. This id will be the the same for the same violation if reported again with different duration or if violation is deleted.
+violationType	string	The violation type options are:
+
+- "Unknown"
+- "CycleDriving"
+- "CycleDrivingPercent"
+- "CycleElapsed"
+- "CycleOffDutyPeriods"
+- "CycleOnDuty"
+- "CycleOnDutyBetweenOffDuty"
+- "CycleSwitch"
+- "DailyDriving"
+- "DailyOffDuty"
+- "DailyOnDuty"
+- "WellServiceOffDutyPeriods"
+- "WellServiceSwitch"
+- "WorkShiftDriving"
+- "WorkShiftElapsed"
+- "WorkShiftOnDuty"
+- "WorkShiftRestBreak"
+- "WorkShiftOnDutyWarning"
+- "CycleOnDutyWarning"
+violationStart	datetime	This represents the start time of the violation in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+violationEnd	datetime	Nullable. This represents the end time of the violation in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+drivingTime	string	The total accumulated time driving in violation.
+
+Format: [-][d.]hh:mm:ss[.fffffff]
+driverId	guid	The unique internal identifier for the driver.
+driverUsername	string	The driver's ELD username.
+driverFirstName	string	The driver's first name.
+driverLastName	string	The driver's last name.
+ranges	array	An array of range objects for the violation.
+ranges[].start	datetime	The start date/time of this violation range in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+ranges[].end	datetime	Nullable; the end date/time of this violation range in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+ranges[].duration	string	The duration of this violation range.
+
+Format: [-][d.]hh:mm:ss[.fffffff]
+Event Example
+
+{
+    "id": "098c3a42-b23e-44f3-af70-e640b241168e",
+    "type": "com.mobility.transportation.apiservices.violations.probable.add.v1",
+    "source": "/apiservices/violations",
+    "subject": "Driver2",
+    "datacontenttype": "application/json",
+    "specversion": "1.0",
+    "time": "2024-06-20T13:54:27.469Z",
+    "data": {
+        "id": "41dcc434-0625-43e8-86b8-8ff04cb399ba",
+        "driverId": "41dcc434-5112-88f1-86b8-8ff04cb311de",  
+        "driverUsername": "Driver2",
+        "driverFirstName": "Warren",
+        "driverLastName": "Test",
+        "violationStart": "2024-06-12T21:26:00.000Z",
+        "violationEnd": "2024-06-13T05:59:59.999Z",
+        "violationType": "WorkshiftDriving",
+        "drivingTime": "17:20:09.7362027",
+        "ranges": [
+            {
+                "start": "2024-06-12T21:26:00.000Z",
+                "end": null,
+                "duration": "17:20:09.7362027"
+            }
+        ]
+    }
+}
+Updated about 1 month ago
+
+Availability
+PS DVIR Inspections
+Did this page help you?

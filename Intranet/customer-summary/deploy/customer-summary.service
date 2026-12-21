@@ -1,0 +1,59 @@
+# Systemd service for running the Customer Summary app with Gunicorn, reverse-proxied
+# by Apache at /customer-summary/ on the Intranet site (see ../../DEPLOY.md at the
+# repo root for the full picture — this app is one section of that combined site now,
+# not its own vhost).
+#
+# Install:
+#   sudo cp deploy/customer-summary.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now customer-summary
+#
+# Adjust the paths, user, and group below to match your setup.
+
+[Unit]
+Description=Customer Summary (Gunicorn, proxied under /customer-summary/)
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/intranet/customer-summary
+# www-data's system home directory (/var/www) is owned by root and not writable
+# by www-data, which makes Gunicorn fail trying to create a state directory
+# there ("Permission denied: '/var/www/.gunicorn'"). Point HOME at a directory
+# www-data actually owns instead.
+Environment="HOME=/var/www/intranet/customer-summary"
+# SQL source: [DBA].[dbo].[OrdersReporting]. Credentials live in a root-only file, NOT here:
+#   sudo install -m 640 -o root -g www-data /dev/null /etc/customer-summary.env
+#   (then add lines:  ORDERS_DB_SERVER=YourSqlServer   ORDERS_DB_USER=report_ro   ORDERS_DB_PASS=...)
+EnvironmentFile=/etc/customer-summary.env
+# Without this, Python fully buffers stdout/stderr when not attached to a terminal (which is
+# exactly the case under systemd) — meaning print() output, including error tracebacks from
+# the background warmup thread, can sit in an internal buffer and never actually reach
+# `journalctl`, making real failures look like silent "nothing is happening" hangs.
+Environment="PYTHONUNBUFFERED=1"
+# LocationIQ API key for geocoding (locationiq.com — free tier: 5,000 requests/day, 2/sec).
+# server.py has a default baked in, but setting it here makes it easy to rotate later
+# without touching code. Get/rotate a key at https://my.locationiq.com/dashboard
+Environment="LOCATIONIQ_API_KEY=REPLACE_ME"
+# The server re-queries SQL every REFRESH_INTERVAL_SECONDS (default 900) on its own.
+# Uncomment to tune it (0 disables automatic refresh):
+# Environment="REFRESH_INTERVAL_SECONDS=900"
+# IMPORTANT: --workers must stay at 1. The geocode cache and rate limiter in server.py
+# are in-memory Python structures (a dict + a threading.Lock) — those only coordinate
+# correctly within a single process. With more than one worker, each worker gets its
+# own independent copy, so the rate limit isn't actually enforced across them. This
+# app's traffic level doesn't need more than one worker anyway; Gunicorn/Flask handles
+# a small internal team's load fine with one.
+# --timeout 120: defense-in-depth in case any request (e.g. a large /api/reload on a
+# very large result set) legitimately takes a while — Gunicorn's default 30s timeout
+# kills and restarts the worker mid-request if exceeded, which is disruptive.
+# --bind 127.0.0.1:8000: only reachable from this host — Apache is the only thing
+# that talks to it, via the ProxyPass in the Intranet vhost. Nothing about this port
+# needs to be, or should be, open externally.
+ExecStart=/var/www/intranet/customer-summary/venv/bin/gunicorn --workers 1 --timeout 120 --bind 127.0.0.1:8000 wsgi:application
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,148 @@
+One-Minute Breadcrumbs
+The one-minute vehicle position events available for consumption
+
+Suggest Edits
+A new type of breadcrumb, known as "direct breadcrumbs" or "one-minute breadcrumbs." These breadcrumbs are generated every 1 minute as long as the gateway device is powered up. These breadcrumbs can only be transmitted up from the vehicle when the gateway has a cellular connection. If a cellular connection cannot be established, these breadcrumbs will not be stored and will be lost.
+
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.17.{clientId}
+Trust Partners: int.17
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum time depending on type of client
+Integration Clients: 7 days (168 hours)
+Trust Partners: 1 hour
+Capacity: If the maximum queue size is reached, the oldest, unconsumed messages will be dropped to make room for new data. This means that messages younger than the durations above can be dropped if the queue capacity is reached.
+Integration Clients: 100,000 messages
+Trust Partners: 1,200,000 messages
+Example: 400 active vehicles x 60 minutes (1 breadcrumb from each vehicle every minute) = 24,000 messages per hour, which means the capacity for an Integration Client would be exceeded after ~4 hours 10 minutes (worst case scenario).
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Vehicle Position Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	guid	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier.
+
+This field is only populated for trust partner clients.
+type	string	Yes	"com.mobility.transportation.apiservices.vehicleposition.update.v1"
+Event Fields
+Field Name	Data Type	Required	Description
+id	guid	Yes	The unique identifier of the event.
+type	string	Yes	The type of event, same as the one in the header.
+source	string	Yes	"/apiservices/vehiclePosition"
+subject	string	Yes	The DSN of the device which originated the event.
+datacontenttype	string	Yes	"application/json"
+specversion	string	Yes	"1.0"
+time	datetime	Yes	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+data	object	Yes	The vehicle position event data, see definition below.
+Data Object Definition
+Field Name	Data Type	Required	Description
+deviceSerialNumber	string	Yes	The DSN of the device which originated the event, same as the subject.
+positionTimestamp	datetime	Yes	This represents the time the event was originated in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+receivedAt	datetime	Yes	This represents the time the originated event was received in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+gps.latitude	float	Yes	The latitude of the device at the time the device generated the original event.
+
+Precision of 7 decimal digits.
+gps.longitude	float	Yes	The longitude of the device at the time the device generated the original event.
+
+Precision of 7 decimal digits.
+gps.odometer	integer	No	The GPS Odometer of the device at the time the device generated the original event in miles.
+gps.speed	integer	No	The speed of the vehicle at the time of the event in mph.
+gps.heading	integer	No	The heading represented as a degrees value in 45 degree steps.
+
+0 = North
+45 = North East
+90 = East
+135 = South East
+180 = South
+225 = South West
+270 = West
+315 = North West
+vehicle.vehicleNumber	string	Yes	The human readable vehicle number.
+vehicle.vin	string	No	The vehicle identification number.
+drivers	array	Yes	An array of drivers.
+drivers[].username	string	Yes	The driver's ELD username (aka login).
+drivers[].dutyStatus	string	No	The driver's current duty status.
+
+Possible values:
+
+- "On"
+- "Off"
+- "SleeperBerth"
+- "Driving"
+trailers	array	Yes	An array of trailers.
+trailers[].trailerNumber	string	Yes	The human readable trailer number.
+ignition	boolean	No	This denotes if the ignition was on (true) or off (false).
+ecm.speed	integer	No	The speed reported by the ECM in mph.
+ecm.fuel	integer	No	The fuel level reported by the ECM in gallons.
+ecm.odometer	integer	No	The odometer reported by the ECM in miles.
+totalIdle	integer	No	The vehicle idle time since the last NVRAM clear for direct breadcrumbs.
+Event Example
+
+{
+  "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08",
+  "type": "com.mobility.transportation.apiservices.vehicleposition.update.v1",
+  "source": "/apiservices/vehiclePosition",
+  "subject": "6594726",
+  "datacontenttype": "application/json",
+  "specversion": "1.0",
+  "time": "2019-08-24T14:15:22Z",
+  "data": {
+    "deviceSerialNumber": "6594726",
+    "positionTimestamp": "2019-08-24T14:15:22Z",
+    "receivedAt": "2019-08-24T14:15:22Z",
+    "gps": {
+      "latitude": 32.0912402,
+      "longitude": -83.7832675,
+      "odometer": 716474,
+      "speed": 0,
+      "heading": 0
+    },
+    "vehicle": {
+      "vehicleNumber": "24864",
+      "vin": "1M1PN3GYXLM005796"
+    },
+    "drivers": [
+      {
+        "username": "4830",
+        "dutyStatus": "On"
+      }
+    ],
+    "trailers": [
+      {
+        "trailerNumber": "235484"
+      }
+    ],
+    "ignition": true,
+    "ecm": {
+      "speed": 66,
+      "fuel": 276485,
+      "odometer": 784384
+    },
+    "totalIdle": 17406566
+  }
+}
+Updated 2 months ago
+
+Login
+Anonymized One-Minute Breadcrumbs
+Did this page help you?

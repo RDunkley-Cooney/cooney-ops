@@ -1,0 +1,25 @@
+# /etc/systemd/system/ps-consumer.service
+# Platform Science consumer (Task 19). Starts at boot, restarts if it stops.
+[Unit]
+Description=Platform Science consumer (Task 19) -> CnySQL1 DBA.dbo.PSRawMessage
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=psconsumer
+Group=psconsumer
+WorkingDirectory=/opt/ps-consumer
+EnvironmentFile=/etc/ps-consumer/env
+ExecStart=/opt/ps-consumer/venv/bin/python -u /opt/ps-consumer/ps_consumer.py
+Restart=always
+RestartSec=30
+# Time to finish the current message and write End Task on stop
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

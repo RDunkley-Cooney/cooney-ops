@@ -1,0 +1,20 @@
+# secrets: never commit
+*cred*.xml
+*.env
+env
+/etc/
+intranet/config/config.php
+intranet/**/config.local.php
+**/secrets*
+# working files
+*.bak
+*.log
+~$*
+Thumbs.db
+.DS_Store
+# data files dropped for imports
+*.xlsx
+*.xls
+*.csv
+*.pdf
+!**/samples/*

@@ -1,0 +1,12 @@
+# /etc/systemd/system/sg-loader.timer
+# 2026-12-01: on the clock (:05 every hour) instead of "1 h after the last run", which drifted later every day.
+[Unit]
+Description=Run the SpeedGauge loader every hour
+
+[Timer]
+OnCalendar=*-*-* *:05:00
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

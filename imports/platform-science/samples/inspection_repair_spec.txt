@@ -1,0 +1,87 @@
+Inspection Repair Event
+Inspections repair events available for consumption
+
+Suggest Edits
+When you are prepared to begin consuming these events, please reach out to our Integration Specialists at integrationcases@platformscience.com to begin the onboarding process.
+
+For technical details and RabbitMQ implementation examples, please explore our Getting Started with Streaming guide and our collection of Recipes.
+
+RabbitMQ Details
+To receive events, you can subscribe to a specific queue based on your partner designation. During the onboarding process, the Integration Services team will provide you with a unique {clientId} (GUID) if applicable to your setup.
+
+Available Queues
+Integration Clients: int.18.{clientId}
+Trust Partners: int.18
+Queue Retention Policies
+To ensure optimal performance, our queues utilize a Time-to-Live (TTL) policy. Messages are automatically removed from the queue if they meet either of the following criteria:
+
+Duration: Messages remain in the queue for a maximum of 7 days.
+Capacity: If the maximum queue size is reached, the oldest unconsumed messages will be dropped to make room for new data.
+Note: To avoid data loss, please ensure your consumer services are active and processing messages within these limits.
+
+Inspection Repair Event
+Header Fields
+Header	Data Type	Required	Description
+integrationAccountId	guid	Yes	The internal identifier for the account within integrations. It is used for routing and can be ignored by the consumer.
+orgId	guid	Yes	The internal organization identifier for the account within PS.
+orgReferenceId	guid	No	This is the trust partner's unique identifier for the customer/organization/account.
+
+This field is only populated for trust partner clients.
+trustPartnerId	guid	No	This is the trust partner's unique identifier. This field is only populated for trust partner clients.
+type	string	Yes	"com.mobility.transportation.apiservices.instinctinspections.repair.update.v1"
+Event Fields
+Field Name	Data Type	Required	Description
+id	guid	Yes	The unique identifier of the event.
+type	string	Yes	The type of event, same as the one in the header.
+source	string	Yes	"/apiservices/instinctInspections"
+subject	guid	Yes	The internal organization identifier for the account.
+datacontenttype	string	Yes	"application/json"
+specversion	string	Yes	"1.0"
+time	datetime	Yes	The date/time the service processed the event and published it to RabbitMQ in UTC.
+
+Format: YYYY-MM-DDTHH:mm:ss.SSS[Z]
+data	object	Yes	The inspection repair event data, see definition below.
+Data Object Definition
+Field Name	Data Type	Required	Description
+dvirProvider	string	No	The DVIR provider.
+providerInstance	string	No	DVIR provider instance identifier.
+orgId	string	Yes	The internal organization identifier for the account.
+inspectionId	string	Yes	The inspection identifier.
+equipmentId	string	Yes	The equipment identifier.
+foundDefectRepairs	array	Yes	List of defect repairs.
+foundDefectRepairs[].componentId	string	Yes	Identifier of the component where the defect was found.
+foundDefectRepairs[].componentName	string	Yes	The name of the component.
+foundDefectRepairs[].componentDescription	string	No	The description of the component.
+foundDefectRepairs[].foundDefectId	string	Yes	Identifier of the defect that was detected.
+foundDefectRepairs[].foundDefectName	string	Yes	Name of the detected defect.
+foundDefectRepairs[].foundDefectStatus	string	Yes	Current defect status, such as:
+
+- notRepaired
+- assetInTransit
+- maintenanceScheduled
+- maintenanceInProgress
+- waitingForParts
+- repaired
+- wontRepair
+foundDefectRepairs[].foundDefectIsMajor	boolean	No	Indicates whether the defect is considered major.
+foundDefectRepairs[].foundDefectDriverComment	string	No	Driver comment associated with the defect.
+foundDefectRepairs[].repairComment	string	No	Comment supplied during the repair process.
+foundDefectRepairs[].repairStatus	string	Yes	Current repair status, such as:
+
+- notRepaired
+- assetInTransit
+- maintenanceScheduled
+- maintenanceInProgress
+- waitingForParts
+- repaired
+- wontRepair
+foundDefectRepairs[].repairOrder	string	No	The repair order.
+foundDefectRepairs[].repairUpdatedAt	string	Yes	The date/time when the current repair was updated.
+foundDefectRepairs[].repairUpdatedBy	string	No	The user who last updated the repair.
+foundDefectRepairs[].isThirdPartyUpdate	boolean	Yes	Indicates if the update originated from a third-party system.
+username	string	Yes	The user who created the repair in the system.
+userRole	string	Yes	The user role, such as:
+
+- fleetManager
+- driver
+- maintenanceService

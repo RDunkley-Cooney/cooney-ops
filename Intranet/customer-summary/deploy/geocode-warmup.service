@@ -1,0 +1,28 @@
+# Optional: runs geocode_warmup.py once. Paired with geocode-warmup.timer to run on a
+# schedule (e.g. nightly). This is belt-and-suspenders on top of the automatic warmup that
+# already runs in the background whenever server.py loads data (at startup and after every
+# "Reload Data") — most people won't need this timer at all. It's useful if you want a
+# scheduled catch-up pass regardless of whether/when anyone reloads data, e.g. to retry any
+# addresses that failed transiently.
+#
+# Install:
+#   sudo cp deploy/geocode-warmup.service deploy/geocode-warmup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now geocode-warmup.timer
+#
+# Check it ran: sudo systemctl status geocode-warmup.timer
+#               sudo journalctl -u geocode-warmup.service -e
+
+[Unit]
+Description=Warm the shared geocode cache from the SQL orders table
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/intranet/customer-summary
+EnvironmentFile=/etc/customer-summary.env
+Environment="HOME=/var/www/intranet/customer-summary"
+Environment="PYTHONUNBUFFERED=1"
+Environment="LOCATIONIQ_API_KEY=REPLACE_ME"
+ExecStart=/var/www/intranet/customer-summary/venv/bin/python geocode_warmup.py

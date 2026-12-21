@@ -1,0 +1,748 @@
+/*
+  Design notes: this is an internal operations tool for one DBA, viewed on a LAN —
+  not a public marketing page. System fonts only (no external font requests), a single
+  functional accent color, and semantic status colors (not decoration) carry the weight.
+  Structure (hairlines, alignment, a status dot) encodes information rather than styling it.
+*/
+
+:root {
+  --ink: #17212B;
+  --ink-soft: #4B5A6B;
+  --paper: #F5F7FA;
+  --panel: #FFFFFF;
+  --line: #D9E0E6;
+  --accent: #2B5B84;
+  --accent-soft: #E5EDF3;
+  --success: #1F7A4D;
+  --success-soft: #E5F3EC;
+  --fail: #B23A2E;
+  --fail-soft: #FBEAE8;
+  --nodata: #9C6B12;
+  --nodata-soft: #FBF3E1;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.topbar {
+  background: var(--ink);
+  color: #fff;
+  padding: 10.5px 24px;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.topbar-home {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.breadcrumb, .breadcrumb a {
+  color: #C7D2DB;
+  font-size: 13px;
+}
+.breadcrumb a { color: #C7D2DB; }
+.topbar-user {
+  margin-left: auto;
+  color: #C7D2DB;
+  font-size: 13px;
+}
+.topbar-user a { color: #fff; }
+.topbar-admin-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.15);
+  color: #fff;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+h1 {
+  font-size: 26px;
+  margin: 0 0 6px;
+  font-weight: 650;
+}
+h2 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 32px 0 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+/* The first heading on a page (e.g. the "Imports" section header on the Import
+   Reports hub) shouldn't carry the divider/spacing meant to separate it from
+   preceding content. */
+.page > h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+.subtitle {
+  color: var(--ink-soft);
+  margin: 0 0 28px;
+  max-width: 62ch;
+}
+
+/* Landing page tiles (two-thirds of the original size) */
+.landing-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 900px;
+  gap: 14px;
+  margin-top: 14px;
+}
+@media (max-width: 800px) { .landing-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .landing-tiles { grid-template-columns: 1fr; } }
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 16px;
+  min-height: 96px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+.tile:hover, .tile:focus-visible {
+  border-color: var(--accent);
+}
+.tile-label {
+  font-size: 14px;
+  font-weight: 650;
+}
+.tile-desc {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+/* Home page: three sections (left reserved, cards in the middle, checklist and My pages on the right) */
+.home-3 { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 2.25fr) minmax(0, 0.75fr); gap: 24px; align-items: start; }
+.home-3 .landing-tiles { margin-top: 0; max-width: none; }
+@media (max-width: 1000px) { .home-3 { grid-template-columns: minmax(0, 1fr); } .home-left { display: none; } .home-right { order: -1; } }
+.tile-status {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Import report menu links */
+.report-links {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.report-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+}
+.report-link:hover, .report-link:focus-visible {
+  background: var(--accent-soft);
+}
+.report-link-title {
+  font-weight: 600;
+  font-size: 16px;
+}
+.report-link-desc {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.status-strip {
+  list-style: none;
+  margin: 0 0 28px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 14px;
+}
+.status-strip li { display: flex; align-items: center; gap: 6px; }
+
+/* Filter forms */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.filters select {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+.filters button {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 18px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+}
+.filters button:hover { background: #234B6D; }
+
+/* Data tables */
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.report-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ink);
+  white-space: nowrap;
+}
+.report-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  vertical-align: top;
+}
+.report-table td.num {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+.report-table td.num-bad {
+  color: var(--fail);
+  font-weight: 600;
+}
+.report-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.report-table th.sortable:hover {
+  color: var(--ink);
+}
+.report-table th.sortable.sorted::after {
+  content: ' \25be';
+  color: var(--accent);
+}
+.report-table th.sortable.sorted.asc::after {
+  content: ' \25b4';
+}
+.error-cell {
+  color: var(--fail);
+  max-width: 320px;
+}
+.empty {
+  color: var(--ink-soft);
+  padding: 24px 0;
+}
+
+/* Status pills */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 9px 3px 7px;
+  border-radius: 3px;
+}
+.pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.pill-success { background: var(--success-soft); color: var(--success); }
+.pill-success .pill-dot { background: var(--success); }
+.pill-failed { background: var(--fail-soft); color: var(--fail); }
+.pill-failed .pill-dot { background: var(--fail); }
+.pill-nodata { background: var(--nodata-soft); color: var(--nodata); }
+.pill-nodata .pill-dot { background: var(--nodata); }
+.pill-unknown { background: #EEF1F3; color: var(--ink-soft); }
+.pill-unknown .pill-dot { background: var(--ink-soft); }
+
+/* Pagination */
+.pagination {
+  display: flex;
+  gap: 6px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.pagination a {
+  display: inline-block;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.pagination a.current {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+footer.site-footer {
+  max-width: 1100px;
+  margin: 40px auto 0;
+  padding: 16px 24px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* Company Cross-Reference (gate/company-xref.php) — inline-editable table */
+.xref-toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.xref-search {
+  flex: 1;
+  min-width: 200px;
+}
+.xref-search input {
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+.xref-toolbar button,
+.xref-bulkbar button {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.xref-toolbar button:hover,
+.xref-bulkbar button:hover {
+  border-color: var(--accent);
+}
+.xref-filter-seg {
+  display: flex;
+  border: 1px solid var(--line);
+}
+.xref-filter-seg button {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  background: var(--panel);
+  color: var(--ink-soft);
+  border: none;
+  border-right: 1px solid var(--line);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.xref-filter-seg button:last-child { border-right: none; }
+.xref-filter-seg button:hover { color: var(--ink); background: var(--accent-soft); }
+.xref-filter-seg button.active {
+  background: var(--accent);
+  color: #fff;
+}
+.xref-export {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+.xref-export:hover { border-color: var(--accent); }
+.xref-bulkbar button.xref-primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.xref-bulkbar button.xref-primary:hover { background: #234B6D; }
+
+.xref-bulkbar {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+.xref-bulkbar.show { display: flex; }
+.xref-bulkbar span { font-size: 13px; color: var(--ink-soft); }
+.xref-bulkbar input {
+  flex: 1;
+  min-width: 180px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.xref-table td.xref-check,
+.xref-table th.xref-check { width: 32px; }
+.xref-table .rowcheck { width: 15px; height: 15px; cursor: pointer; }
+.xref-raw {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.xref-swatch {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: transparent;
+  vertical-align: middle;
+}
+.xref-last-reported { width: 110px; white-space: nowrap; color: var(--ink-soft); font-size: 13px; }
+.xref-never { font-style: italic; color: var(--ink-soft); }
+.xref-standard { min-width: 220px; }
+.xref-standard input {
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+.xref-standard input:focus { border-color: var(--accent); outline: none; }
+.xref-standard input.saved { border-color: var(--success); }
+.xref-standard input.save-error { border-color: var(--fail); }
+.xref-status { width: 110px; }
+.xref-applied-cell { width: 150px; white-space: nowrap; }
+.xref-applied-pill { background: #EEF1F3; color: var(--ink-soft); margin-right: 6px; }
+.xref-applied-pill .pill-dot { display: none; }
+.xref-applied-toggle {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 3px 8px;
+  background: var(--panel);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.xref-applied-toggle:hover { border-color: var(--accent); color: var(--ink); }
+tr.xref-row-applied { opacity: 0.55; }
+tr.xref-row-applied:hover { opacity: 1; }
+.xref-remove-cell { width: 90px; white-space: nowrap; }
+.xref-remove-btn {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 3px 8px;
+  background: var(--panel);
+  color: var(--fail);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.xref-remove-btn:hover { border-color: var(--fail); background: var(--fail-soft); }
+
+/* Fuel Pricing (fuel/pricing/) — inline-editable table, mirrors the Company
+   Cross-Reference input/button styling above but under its own fp- prefix so this
+   page's rules don't couple to xref internals. */
+.fp-toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.fp-toolbar button {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.fp-toolbar button:hover { border-color: var(--accent); }
+.fp-toolbar button.fp-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.fp-toolbar button.fp-primary:hover { background: #234B6D; }
+.fp-table td.fp-date, .fp-table th.fp-date { width: 160px; }
+.fp-table td.fp-price, .fp-table th.fp-price { width: 130px; }
+.fp-table td.fp-loc, .fp-table th.fp-loc { width: 220px; }
+.fp-table input {
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+.fp-table input[type="number"] { font-family: var(--font-mono); text-align: right; }
+.fp-table input:focus { border-color: var(--accent); outline: none; }
+.fp-table input[readonly] { background: #EEF1F3; color: var(--ink-soft); cursor: not-allowed; }
+.fp-table input.saved { border-color: var(--success); }
+.fp-table input.save-error { border-color: var(--fail); }
+.fp-table tr.fp-row-invalid input { border-color: var(--fail); }
+.fp-status-cell { width: 110px; white-space: nowrap; }
+.fp-remove-cell { width: 80px; white-space: nowrap; }
+.fp-remove-btn {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 3px 8px;
+  background: var(--panel);
+  color: var(--fail);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.fp-remove-btn:hover { border-color: var(--fail); background: var(--fail-soft); }
+.fp-overlap-note { color: var(--fail); font-size: 12px; margin-top: 4px; }
+
+/* Vehicle Assets (fuel/vehicles/) — reuses the fp- input/button rules above (same
+   inline-editable-table pattern as Fuel Pricing) and adds a select-element variant plus
+   a disable/enable toggle button and a dimmed row state for disabled vehicles. */
+.fp-table select {
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+.fp-table select:focus { border-color: var(--accent); outline: none; }
+.fp-table select.saved { border-color: var(--success); }
+.fp-table select.save-error { border-color: var(--fail); }
+/* Generic horizontal-scroll wrapper for a table wider than the .page container (1100px)
+   -- keeps the page itself centered and at its normal width instead of letting a wide
+   table overflow out past the right edge (which, since .page is centered, reads as the
+   whole page having been shoved off-center). Only the table scrolls; the page doesn't. */
+.table-scroll { width: 100%; overflow-x: auto; }
+/* table-layout:fixed + the <colgroup> in the markup is what actually keeps this table
+   inside the page's 1100px column -- a plain auto-layout table lets a bare <input>'s
+   browser-default intrinsic width (sized for ~20 characters, same even with CSS
+   width:100%) push every column wider than it needs, which added up across 10 columns
+   to something noticeably wider than the page, overflowing out of the centered .page
+   container (equal margins on both sides became a big gap on the left and almost none
+   on the right). Fixed layout sizes columns from the <colgroup> percentages alone,
+   ignoring each cell's content -- min-width:0 on the inputs/selects below is required
+   for that to actually hold under fixed layout, or the input can still force its column
+   past its assigned percentage. */
+.va-table { table-layout: fixed; }
+.va-table input, .va-table select { min-width: 0; }
+.va-table .va-status-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Disable/Enable + Remove stack vertically rather than sit side by side -- at this
+   column's share of a 1100px page the two buttons don't both fit on one line. */
+.va-table .va-actions { white-space: nowrap; }
+.va-table .va-actions button { display: block; width: 100%; margin: 0 0 4px; }
+.va-table .va-actions button:last-child { margin-bottom: 0; }
+.va-table input[type="number"].yearInput { text-align: right; }
+/* Drop the up/down spinner -- a stepper on a 4-digit year adds nothing and the extra
+   ~20px it reserves is worth more as column width in a column this narrow. */
+.va-table input[type="number"] { -moz-appearance: textfield; }
+.va-table input[type="number"]::-webkit-outer-spin-button,
+.va-table input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.va-row-disabled { opacity: 0.55; }
+.fp-toggle-btn {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 3px 8px;
+  margin-right: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.fp-toggle-btn:hover { border-color: var(--accent); }
+.va-show-disabled {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .page { padding: 24px 16px 48px; }
+  .report-table { display: block; overflow-x: auto; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+
+/* Reference / asset tables: the page stays put and only the table scrolls, with its header row pinned.
+   assets/table-fill.js sizes .table-fill to the space left under the toolbar. */
+/* max-height is a fallback for before (or without) assets/table-fill.js, which sets the exact height; either way the table, not the page, scrolls */
+.table-fill { overflow: auto; border-bottom: 1px solid var(--line); max-height: calc(100vh - 200px); min-height: 160px; overscroll-behavior: contain; }
+.table-fill > table { margin: 0; }
+.table-fill thead th { position: sticky; top: 0; z-index: 3; background: var(--paper); box-shadow: 0 1px 0 var(--ink); }
+.page:has(.table-fill) { padding-bottom: 12px; }
+/* on a narrow window .report-table turns into its own scroller (see the 640px rule above), which stops its header row sticking to the top of .table-fill: keep it a real table here and let .table-fill do the scrolling both ways */
+@media (max-width: 640px) { .table-fill > .report-table { display: table; } }
+/* the title bar stays put on these pages even if the window is too short for the page to fit without scrolling */
+body:has(.table-fill) .topbar { position: sticky; top: 0; z-index: 30; }
+
+/* Compact data tables: one row height and the full page width on Vehicles, Trailers, the Service Driver map, Gate and Fuel cross-reference and Fuel Pricing.
+   Add class "dt" to the table; the page then drops the 1100px column so every one of these tables is the same width. */
+.page:has(.dt) { max-width: none; }
+.dt { width: 100%; }
+.dt th { padding: 5px 8px; font-size: 12px; }
+.dt td { padding: 2px 8px; font-size: 13px; line-height: 1.25; vertical-align: middle; }
+.dt input:not([type=checkbox]):not([type=radio]), .dt select { font-size: 13px; padding: 2px 6px; line-height: 1.25; }
+.dt button, .dt .xref-applied-toggle { padding: 1px 7px; font-size: 12px; line-height: 1.25; }
+.dt .pill { padding-top: 1px; padding-bottom: 1px; }
+.dt .rowcheck { margin: 0; vertical-align: middle; }
+
+/* ===================================================================================================================
+   Shared report look: the filter band (header.ui-filters), its controls, the stat bar and a few small helpers that the
+   reports use. Rebuilt 24-Nov-2026 after the server copy of this file was overwritten; per-user themes (includes/theme.php)
+   override these colours through the variables and selectors below, so keep the class names as they are.
+   =================================================================================================================== */
+:root {
+  --navy: #12233d; --navy2: #1c3457; --amber: #e8964a; --amber2: #c9762c;
+  --muted: #6b7686; --green: #3f8f5f; --green2: #2c6e46; --red: #c1443f;
+}
+header.ui-filters {
+  position: relative; min-height: 44px; padding: 14px 44px 12px 20px; background: var(--navy); color: #f2ede1;
+  display: flex; flex-direction: column; gap: 10px; justify-content: center; border-bottom: 3px solid var(--amber);
+}
+header.ui-filters.collapsed { padding-top: 10px; padding-bottom: 10px; }
+header.ui-filters.collapsed .controls { display: none; }
+.filters-toggle {
+  position: absolute; top: 50%; right: 14px; transform: translateY(-50%); width: 26px; height: 26px; padding: 0;
+  background: rgba(255,255,255,.08); border: 1px solid #33507a; border-radius: 6px; color: #d8dee8; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.filters-toggle:hover { background: rgba(255,255,255,.16); }
+.filters-toggle svg { width: 13px; height: 13px; transition: transform .15s ease; }
+header.collapsed .filters-toggle svg { transform: rotate(180deg); }
+.controls { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; font-family: 'Helvetica Neue', Arial, sans-serif; }
+.control-group {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 10px;
+  border: 1px solid #33507a; border-radius: 8px; background: rgba(28,52,87,.35);
+}
+.control-group.inline-row { flex-direction: row; align-items: center; gap: 9px; }
+.control-group-label { font-size: 9px; text-transform: uppercase; letter-spacing: .07em; color: #9aa5bb; white-space: nowrap; text-align: center; }
+.control-group-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.control-group-row.stacked { flex-direction: column; align-items: stretch; width: 100%; }
+.seg { display: flex; border: 1px solid #33507a; border-radius: 6px; overflow: hidden; }
+.seg button { background: var(--navy2); color: #d8dee8; border: none; border-right: 1px solid #33507a; padding: 6px 12px; font-size: 11.5px; cursor: pointer; letter-spacing: .02em; font-family: 'Helvetica Neue', Arial, sans-serif; }
+.seg button:last-child { border-right: none; }
+.seg button.active { background: var(--amber); color: #241300; font-weight: 700; }
+.seg button:hover:not(.active) { background: #243f66; }
+.seg.small button { padding: 5px 10px; font-size: 10.5px; }
+.month-select, .unit-select {
+  background: var(--navy2); color: #d8dee8; border: 1px solid #33507a; border-radius: 6px; padding: 6px 10px; font-size: 11.5px;
+  font-family: 'Helvetica Neue', Arial, sans-serif; cursor: pointer; max-width: 180px;
+}
+.control-group-row.stacked .month-select, .control-group-row.stacked .unit-select { max-width: none; width: 100%; min-width: 150px; }
+.month-select:focus, .unit-select:focus, .text-input:focus { outline: 2px solid var(--amber); }
+.text-input, header .text-input {
+  background: var(--navy2); color: #f2ede1; border: 1px solid #33507a; border-radius: 6px; padding: 6px 10px; font-size: 11.5px;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.text-input::placeholder { color: #9aa5bb; }
+.date-range-box { display: flex; align-items: center; gap: 6px; background: var(--navy2); border: 1px solid #33507a; border-radius: 6px; padding: 5px 8px; }
+.date-input { background: #0e1a2e; color: #f2ede1; border: 1px solid #33507a; border-radius: 5px; padding: 4px 6px; font-size: 11px; font-family: 'Helvetica Neue', Arial, sans-serif; color-scheme: dark; }
+.date-range-sep { color: #9aa5bb; font-size: 10.5px; }
+.controls label { font-size: 11.5px; color: inherit; }
+.pick-btn { background: var(--amber); color: #241300; border: none; border-radius: 6px; padding: 6px 12px; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: 'Helvetica Neue', Arial, sans-serif; }
+.pick-btn:hover { background: var(--amber2); color: #fff; }
+.pick-btn[disabled] { opacity: .5; cursor: default; }
+.small-btn { background: #e9e5da; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: 'Helvetica Neue', Arial, sans-serif; }
+.small-btn:hover { background: #ddd8c9; }
+.small-btn[disabled] { opacity: .5; cursor: default; }
+
+.stat-bar { display: flex; gap: 0; background: #efece2; border-bottom: 1px solid var(--line); font-family: 'Helvetica Neue', Arial, sans-serif; overflow-x: auto; }
+.stat { padding: 6.75px 18px; border-right: 1px solid var(--line); flex-shrink: 0; min-width: 100px; }
+.stat .k { font-size: 9.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); white-space: nowrap; }
+.stat .v { font-size: 16px; font-weight: 700; color: var(--navy); font-family: 'Iowan Old Style', Georgia, serif; white-space: nowrap; }
+.stat .v.flag { color: var(--red); }
+.stat .v.amber { color: #b07a00; }
+.stat.clickable { cursor: pointer; }
+.stat.clickable:hover { background: #e8e4d8; }
+.stat.on { background: #dfe8f5; box-shadow: inset 0 -3px 0 var(--navy); }
+
+.empty-state { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 13px; }
+.load-error { background: #fbeae8; color: #8a2a22; border: 1px solid #efc4bf; border-radius: 6px; padding: 8px 12px; font: 12px 'Helvetica Neue', Arial, sans-serif; margin: 10px 12px; }
+.warn { background: #fbf3e1; color: #7a5410; border: 1px solid #ecd9a8; border-radius: 6px; padding: 8px 12px; font: 12px 'Helvetica Neue', Arial, sans-serif; margin: 10px 0; }
+.table-wrap { overflow: auto; }
+.muted { color: var(--muted); }
+.small { font-size: 11px; color: var(--muted); }
+.nw { white-space: nowrap; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.ok { color: #2c6e46; }
+.bad { color: #b23a2e; }
