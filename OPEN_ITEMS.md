@@ -37,8 +37,10 @@ Update this file when something is finished or started. Newest first within each
 - Code scan: `it/deliveries/status-run.php:34` is correct (raw message only used to recognise a case); mark accepted.
 
 ## Repo
-- Confirm the Intranet's shared `includes/*.php` against the conventions in CLAUDE.md (they were never seen by the
-  Intranet chat).
-- Confirm what `config/config.php` under the site is vs `/etc/ops-reports/config.php`.
-- Run `tools/Export-DbObjects.ps1` (DBA and TMWAMS) and commit `db/live`.
-- Rotate the LocationIQ key (it was in the customer-summary service files in plain text).
+- Rotate the LocationIQ key. It is still in the repo: `Intranet/customer-summary/server.py` has it as the default
+  for `LOCATIONIQ_API_KEY` (the .service files say REPLACE_ME). After rotating, remove the default from server.py.
+- Confirm what `config/config.php` under the site is vs `/etc/ops-reports/config.php` (functions.php reads
+  `/etc/intranet/config.php`, else `config/config.php`).
+- `db/live` vs scripts: see `db/LIVE_VS_SCRIPTS_20261221.md` (30 scripts out of date, 107 objects with no script,
+  `vPMDueByUnit` and `vw_ImportDailySummary` scripted but not on the server).
+- Done 2026-12-21: shared includes checked and CLAUDE.md corrected; `db/live` exported (DBA 230, TMWAMS 2,951).
