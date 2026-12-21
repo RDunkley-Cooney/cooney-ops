@@ -32,10 +32,9 @@ EnvironmentFile=/etc/customer-summary.env
 # the background warmup thread, can sit in an internal buffer and never actually reach
 # `journalctl`, making real failures look like silent "nothing is happening" hangs.
 Environment="PYTHONUNBUFFERED=1"
-# LocationIQ API key for geocoding (locationiq.com — free tier: 5,000 requests/day, 2/sec).
-# server.py has a default baked in, but setting it here makes it easy to rotate later
-# without touching code. Get/rotate a key at https://my.locationiq.com/dashboard
-Environment="LOCATIONIQ_API_KEY=REPLACE_ME"
+# LocationIQ API key for geocoding (locationiq.com — free tier: 5,000 requests/day, 2/sec):
+# a LOCATIONIQ_API_KEY=... line in /etc/customer-summary.env, never here or in server.py.
+# Get/rotate a key at https://my.locationiq.com/dashboard
 # The server re-queries SQL every REFRESH_INTERVAL_SECONDS (default 900) on its own.
 # Uncomment to tune it (0 disables automatic refresh):
 # Environment="REFRESH_INTERVAL_SECONDS=900"

@@ -135,7 +135,11 @@ AUTOSTART_BACKGROUND_TASKS = os.environ.get("AUTOSTART_BACKGROUND_TASKS", "1") !
 # which is what caused persistent 429s and an IP-level block earlier. Free tier: 5,000
 # requests/day, 2/second — comfortably enough for this app, since every address only ever
 # needs to be geocoded once, then stays cached forever.
-LOCATIONIQ_API_KEY = os.environ.get("LOCATIONIQ_API_KEY", "pk.2119dfa9bd3b54b6ef137dd672f43e99")
+# The key comes only from the environment (/etc/customer-summary.env); no key is kept in the code.
+LOCATIONIQ_API_KEY = os.environ.get("LOCATIONIQ_API_KEY", "").strip()
+if not LOCATIONIQ_API_KEY or LOCATIONIQ_API_KEY == "REPLACE_ME":
+    LOCATIONIQ_API_KEY = ""
+    print("LOCATIONIQ_API_KEY is not set: geocoding is skipped until it is added to /etc/customer-summary.env", flush=True)
 GEOCODE_CACHE_FILE = os.environ.get("GEOCODE_CACHE_FILE") or os.path.join(BASE_DIR, "geocode_cache.json")
 GEOCODE_FAILURES_FILE = os.environ.get("GEOCODE_FAILURES_FILE") or os.path.join(BASE_DIR, "geocode_failures.json")
 REGION_OVERRIDES_FILE = os.environ.get("REGION_OVERRIDES_FILE") or os.path.join(BASE_DIR, "region_overrides.json")
@@ -354,6 +358,8 @@ def _geocode_address(query, street=None, city=None, province=None, postal=None):
                             know yet whether the address is bad — don't flag it, just retry
                             later.
     """
+    if not LOCATIONIQ_API_KEY:
+        return None, 'error'  # no key: retry later, never flag the address as bad
     structured_not_found = None  # None = wasn't attempted; True/False = attempted, found or not
     if city:
         params = {"key": LOCATIONIQ_API_KEY, "format": "json", "limit": 1, "city": city, "country": "Canada"}
