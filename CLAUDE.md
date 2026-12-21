@@ -2,7 +2,7 @@
 
 Cooney Transport Ltd. (bulk tankers, Belleville ON). One repo for both halves of the work:
 - **Data side**: imports, exports, checks and scheduled tasks into SQL Server (`imports/`, `checks/`, `exports/`, `tasks/`).
-- **Intranet**: the PHP site (`intranet/`), which reads that data.
+- **Intranet**: the PHP site (`Intranet/`, capital I), which reads that data.
 
 Until December 2026 these were two separate Claude chats (the "Data chat" and the "Intranet chat") that passed
 HANDOFF_ForIntranet_*.md / REPLY_ToIntranet_*.md notes between them. Those files are history now. Change both
@@ -27,16 +27,20 @@ sides in one go, and keep a short HANDOFF note only when Rob needs to brief some
 | `import_svc` | imports (DPAPI file `C:\Imports\sqlcred.xml`) |
 | `TaskUser` | Task logging (DPAPI file `C:\Imports\taskcred.xml`) |
 | `reporting_svc` | SQL Agent jobs / exports |
-| `report_ro` | Intranet read-only pages |
-| `fuel_editor` | Intranet edit pages (Fuel, Lists, Customer Rates, Payroll, Move button) |
-| `pto_upload` | Intranet upload pages (reuse it for new upload pages) |
+| `report_ro` | Intranet reads: `get_pdo()` (also the login check and permission lookups) |
+| `fuel_editor` | Intranet's general edit login: `get_pdo_fuel()` (Fuel, Lists, Payroll, Payables, IT, Days off, Rates via `get_pdo_rates()`, Move button, ...). Despite its name and the comment in functions.php, it is not limited to FuelPrice |
+| `access_editor` | Intranet access tables: `get_pdo_access()` (AppUsers LastLoginDate, admin tool, card order, PageHit, UserReportTask) |
+| `gate_editor` | Intranet Gate company cross-reference saves: `get_pdo_gate()` |
+| `pto_upload` | Intranet upload pages (PTO rebate, washes): `PTO_DB_USER`; reuse it for new upload pages |
+| broker-pay delete login | `payroll/brokers/repeat-delete.php` only (`BROKERPAY_DB_USER`, EXECUTE on `usp_DeleteBrokerPaySettlement`) |
 | `ps_svc` | Platform Science consumer |
 `report_ro` and `fuel_editor` are database **users**, not roles: GRANT to them directly. Every new object the
 Intranet reads needs its GRANT in the same script.
 
 ## Hard rules
 - Never write a password, key or token into a file, script, log or message. Credentials stay in DPAPI files,
-  `/etc/.../env` files, or the Intranet config outside the docroot.
+  `/etc/.../env` files, or the Intranet config (`/etc/intranet/config.php` when it exists, else
+  `Intranet/config/config.php`, which `.htaccess` blocks from the web; never commit either).
 - Fuel card numbers: show only the last 6 digits on screen.
 - Fuel card PINs: only through `usp_FuelCardPinSet` / `usp_FuelCardPinGet` (encrypted); never logged, never
   in files or messages. The DB master key password is typed by Rob, never saved.
@@ -63,7 +67,26 @@ Intranet reads needs its GRANT in the same script.
   No page change needed for a new check.
 - **Feed expectations:** `dbo.FeedExpectation` (Kind File / Table, Match pattern, interval, due days).
 - **Checks over completeness:** Rob prefers checks that include everything; he removes items himself.
-- **Intranet look:** navy / amber, CSS variables; dates like "Mon, Jan 6, 2026"; separate Date and Time
+- **Intranet includes:** every page starts with `require_once .../includes/functions.php`, which loads the
+  config, `auth.php`, `errors.php` (`safe_err`), `csrf.php` and `fuel-net.php`, and enforces login: a page opts
+  out with `define('SKIP_AUTH', true)` (login.php, refresh endpoints) or gets a JSON 401 with
+  `define('API_ENDPOINT', true)`. CSRF tokens are added to every form and non-GET fetch automatically.
+  `h()` escapes output. Don't add separate auth / CSRF / connection code to pages.
+- **Intranet permissions** (`auth.php`): pages are keyed by `dbo.AppPages.PageKey`; a page calls
+  `require_page_access('<key>')` (JSON endpoints: `require_page_access_json`). Access is **open by default**:
+  a `UserPagePermission` row means *restricted* for that user, admins pass everything, and a user who holds
+  roles (`AppRole` / `UserRole` / `AppRolePage`) is further limited to their roles' pages. A new page needs its
+  AppPages row (a numbered `Intranet/sql/NNN_Register-...sql`). `require_page_access` also logs the hit
+  (`PageHit`), ticks the user's checklist (`UserReportTask`) and adds the Notes button. `require_admin()` for
+  admin-only pages.
+- **Page notes:** `includes/page-notes.php` holds every page's Notes text in one heredoc (`=== key | Title |
+  Subtitle`, `## heading`, `- bullet`, `Term :: definition`, `> tip`). A page with no block gets no Notes
+  button. Update a page's block when its behaviour changes.
+- **Filters / stats bar:** build them with `ui_filters()` / `ui_stats()` from `includes/ui.php` (look in
+  `assets/ui.css`, `assets/ui.js`); older pages still have hand-written markup.
+- **Intranet look:** navy / amber, CSS variables (`--navy`, `--amber`, `--accent`, ... in `assets/style.css`;
+  `includes/theme.php` swaps them per user, so use the variables, not hard-coded colours); dates like "Mon, Jan 6, 2026" (`date('D, M j, Y')`; there is no shared helper, and the old `format_dt()` in
+  functions.php prints `Y-m-d H:i`, so don't use it on new pages); separate Date and Time
   columns; decimals matched to the column's `decimal(x,y)`. PDO with `pdo_dblib`: bound parameters arrive
   as strings, so `CAST(:x AS int)` where an integer is needed. Match existing pages; no new libraries.
 - **Communication:** brief. Rob reports bugs by pasting errors or query output.
@@ -73,5 +96,6 @@ Intranet reads needs its GRANT in the same script.
 - `checks/`: data-coverage, data-health, feed-deliveries.
 - `exports/`: TMW / TMT refreshes (orders-reporting, annual-safety).
 - `tasks/`: cleanup / backup scripts and the Task table scripts.
-- `intranet/`: the PHP site as it is in `/var/www/intranet` (config with passwords excluded).
+- `Intranet/`: the PHP site as it is in `/var/www/intranet` (config with passwords excluded). Its own numbered
+  SQL is in `Intranet/sql/`; `Intranet/README.md` covers the lamp setup.
 - `db/live/`: object definitions scripted from CnySQL1 (the truth when a script and the server disagree).
