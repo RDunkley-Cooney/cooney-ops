@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Writes every view, procedure, function and trigger in a database to db/live/<type>/<schema>.<name>.sql,
+    Writes every view, procedure, function and trigger in a database to db/live/<database>/<type>/<schema>.<name>.sql,
     so the repo always has what is really on the server. Read-only: it only SELECTs from sys.sql_modules.
 
 .EXAMPLE
@@ -11,9 +11,15 @@
 param(
     [string]$SqlServer = "CnySQL1",
     [string]$Database  = "DBA",
-    [string]$OutPath   = (Join-Path (Split-Path -Parent $PSScriptRoot) "db\live")
+    [string]$OutPath   = ""
 )
 $ErrorActionPreference = "Stop"
+# Default: <repo>\db\live. Worked out here, not in param(): PowerShell 5.1 can leave $PSScriptRoot empty there.
+if (-not $OutPath) {
+    $here = $PSScriptRoot
+    if (-not $here) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
+    $OutPath = Join-Path (Split-Path -Parent $here) "db\live"
+}
 $conn = New-Object System.Data.SqlClient.SqlConnection("Server=$SqlServer;Database=$Database;Integrated Security=SSPI;Application Name=Export-DbObjects")
 $conn.Open()
 try {
