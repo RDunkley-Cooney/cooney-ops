@@ -1,0 +1,11 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.20.01 SQL SCRIPT
+--- TMT1120_Script1.sql
+--- CREATED 04/20/2010 MB (PCR 6891)
+----------------------------------
+create FUNCTION TMT_DATE_TO_JULIAN (@DATE [DATETIME]) RETURNS [CHAR](7) AS
+BEGIN
+RETURN (SELECT RIGHT(CAST(YEAR(@DATE) AS CHAR(4)),4) + RIGHT('000' + CAST(DATEPART(DY, @DATE) AS VARCHAR(3)),3))
+END
+GO

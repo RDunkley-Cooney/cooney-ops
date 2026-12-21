@@ -1,0 +1,42 @@
+----------------------------------  
+--- Transman/SQL    
+--- VERSION 8.10 SQL SCRIPT 
+--- TMT810_Script2.sql 
+--- Created 02/15/2006  JA   
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_ACCTTRANGL_UPD]
+(
+  @DOCID int, 
+  @TRANSDATE smalldatetime,
+  @TRANSID int,
+  @OLD_ACCOUNTID char(24),
+  @ACCOUNTID char(24),
+  @TRAN_TYPE char(1),
+  @LINETYPE char(12),
+  @SECTION_ID int,
+  @LINEID int,
+  @CHGCATEG char(12),
+  @AMOUNT decimal(15,6),
+  @DESCRIP varchar(40)
+)
+AS
+BEGIN
+ 
+UPDATE [dbo].[ACCTTRANGL]  WITH (ROWLOCK)
+SET DOCID = @DOCID,
+  TRANSDATE = @TRANSDATE,
+  TRANSID = @TRANSID,
+  ACCOUNTID = @ACCOUNTID,
+  TRAN_TYPE = @TRAN_TYPE,
+  SECTION_ID = @SECTION_ID,
+  LINETYPE = @LINETYPE,
+  LINEID = @LINEID,
+  CHGCATEG = @CHGCATEG,
+  AMOUNT = @AMOUNT,
+  DESCRIP = @DESCRIP
+WHERE 
+  DOCID = @DOCID and
+  TRANSID=@TRANSID and
+  ACCOUNTID = @OLD_ACCOUNTID 
+END --SP_ACCTTRANGL
+GO

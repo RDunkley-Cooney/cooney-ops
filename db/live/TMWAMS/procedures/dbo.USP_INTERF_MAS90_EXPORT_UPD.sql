@@ -1,0 +1,34 @@
+----------------------------------
+--- Transman/SQL
+--- created 05/22/2011 JA
+----------------------------------
+
+CREATE PROCEDURE [dbo].[USP_INTERF_MAS90_EXPORT_UPD]
+(
+@LOG_ID INT,
+@DOC_ID INT,
+@INVOICENO VARCHAR(24),
+@OLD_STATUS VARCHAR(12),
+@NEW_STATUS VARCHAR(12)
+)
+AS
+BEGIN
+--update all headers for logid
+IF ISNULL(@DOC_ID,0) = 0
+UPDATE [dbo].[INTERF_MAS90_EXPORT] WITH (ROWLOCK)
+SET [STATUS] = @NEW_STATUS
+WHERE
+[LOG_ID] = @LOG_ID AND
+STATUS = @OLD_STATUS
+ELSE
+--update one header
+UPDATE [dbo].[INTERF_MAS90_EXPORT] WITH (ROWLOCK)
+SET [STATUS] = @NEW_STATUS
+WHERE
+[LOG_ID] = @LOG_ID AND
+[DOC_ID] = @DOC_ID AND
+[INVOICENO] = @INVOICENO AND
+[STATUS] = @OLD_STATUS
+
+END --
+GO

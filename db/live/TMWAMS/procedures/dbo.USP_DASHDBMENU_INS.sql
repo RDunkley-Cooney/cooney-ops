@@ -1,0 +1,22 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 9.00.00 SQL SCRIPT
+---  TMT900_Script20.sql
+---  CHANGED 09/14/2007 MB
+---  CHANGED 07/11/2007 RA
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_DASHDBMENU_INS]
+(
+@USERROLE [VARCHAR](20),
+@REPORTID [INTEGER]
+)
+AS
+INSERT INTO [dbo].[DASHDBMENU]
+(
+[USERROLE],
+[REPORTID]
+) VALUES (
+@USERROLE,
+@REPORTID
+)
+GO

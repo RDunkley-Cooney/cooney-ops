@@ -1,0 +1,67 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script9.sql
+---  CHANGED 06/21/2007 BD
+---  CREATED 06/20/2007 BD
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_PARTS_REDIRECT] @SRC_PARTID [INTEGER],
+@DST_PARTID [INTEGER]
+AS
+-- All the stuff that was referencing SRC_PARTID will
+-- now reference DST_PARTID.
+
+IF EXISTS(SELECT [PARTID]
+FROM [dbo].[PARTS] (NOLOCK)
+WHERE [PARTID] = @DST_PARTID)
+BEGIN
+-- Do NOT update the ITEM table because not all items will reference
+-- the new part...  After an item clone, one item will reference
+-- the original part and the cloned item will reference a clone of
+-- the part.
+
+
+UPDATE [dbo].[PARTXREF]
+SET [PARTID] = @DST_PARTID
+WHERE [PARTID] = @SRC_PARTID
+
+UPDATE [dbo].[PALIAS]
+SET [PARTID] = @DST_PARTID
+WHERE [PARTID] = @SRC_PARTID
+
+UPDATE [dbo].[PALIAS]
+SET [ALIASID] = @DST_PARTID
+WHERE [ALIASID] = @SRC_PARTID
+
+UPDATE [dbo].[VPARTSUB]
+SET [PARTID] = @DST_PARTID
+WHERE [PARTID] = @SRC_PARTID
+
+UPDATE [dbo].[VPARTSUB]
+SET [SUBPARTID] = @DST_PARTID
+WHERE [SUBPARTID] = @SRC_PARTID
+
+UPDATE [dbo].[PARTCFG]
+SET [PARTID] = @DST_PARTID
+WHERE [PARTID] = @SRC_PARTID
+
+
+UPDATE [dbo].[PARTCFG]
+SET [COMPPARTID] = @DST_PARTID
+WHERE [COMPPARTID] = @SRC_PARTID
+
+UPDATE [dbo].[PARTUNITXREF]
+SET [PARTID] = @DST_PARTID
+WHERE [PARTID] = @SRC_PARTID
+
+UPDATE [dbo].[PARTSNOTES]
+SET [PARTID] = @DST_PARTID
+WHERE [PARTID] = @SRC_PARTID
+
+-- Per RA, do not update units.
+-- UPDATE UNITS SET PARTID = @DST_PARTID WHERE PARTID = @SRC_PARTID
+
+-- Handling PARTSUPL on client-- it's easier.
+-- UPDATE PARTSUPL SET PARTID = @DST_PARTID WHERE PARTID = @SRC_PARTID
+END
+GO

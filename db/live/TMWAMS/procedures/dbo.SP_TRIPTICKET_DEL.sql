@@ -1,0 +1,15 @@
+----------------------------------
+--- TRANSMAN FOR SQL
+--- VERSION 6.00 SQL SCRIPT
+---     TMT600_BUILD2.sql
+---  CHANGED 04012003-1 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_TRIPTICKET_DEL]
+(
+@TRIPID int
+)
+AS
+EXEC [dbo].[SP_TRIPTKTSEG_DEL] @TRIPID,NULL
+DELETE FROM [dbo].[TRIPTICKET] WITH (ROWLOCK)
+WHERE [TRIPID] = @TRIPID
+GO

@@ -1,0 +1,34 @@
+----------------------------------  
+--- TRANSMAN / SQL  
+--- VERSION 8.10 SQL SCRIPT 
+---     TMT810_Script1.sql
+--- CHANGED 02/27/2006 NP
+----------------------------------
+CREATE  PROCEDURE [dbo].[SP_TASKSIGNOFF_INS]
+(
+  @TASKSIGNOFFID INT OUTPUT,
+  @ORDERID INT,
+  @SECTION INT,
+  @JOBCODEID INT,
+  @EMPDRVID INT,
+  @SIGNOFFDATE DATETIME
+)
+AS
+BEGIN
+  INSERT INTO [dbo].[TASKSIGNOFF]
+  ( 
+    [ORDERID],
+    [SECTION],
+    [JOBCODEID],
+  [EMPDRVID],
+    [SIGNOFFDATE]
+  ) VALUES (
+    @ORDERID,
+    @SECTION,
+    @JOBCODEID,
+    @EMPDRVID,
+    @SIGNOFFDATE
+  )
+  SELECT @TASKSIGNOFFID = @@IDENTITY
+END
+GO

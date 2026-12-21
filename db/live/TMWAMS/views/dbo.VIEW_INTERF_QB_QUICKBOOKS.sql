@@ -1,0 +1,18 @@
+----------------------------------
+--- Transman/SQL
+--- CHANGED 4/1/2012  MB Build
+--- created 07/01/2011 JA
+----------------------------------
+
+CREATE VIEW [dbo].[VIEW_INTERF_QB_QUICKBOOKS]
+AS
+SELECT
+L.LOG_ID, AO.DOCID, AO.ORDERTYPE, AO.ORDERID
+FROM [dbo].[INTERF_QB_LOG] L (NOLOCK)
+JOIN [dbo].[INTERF_QB_EXPORT] E (NOLOCK) ON
+E.LOG_ID = L.LOG_ID
+JOIN [dbo].[ACCTTRANORDER] AO (NOLOCK) ON
+AO.DOCID = E.DOC_ID
+WHERE
+E.STATUS = 'QUICKBOOKS'
+GO

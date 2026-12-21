@@ -1,0 +1,14 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 9.40.00 SQL SCRIPT
+---    TMT940_Script2.sql
+---  CREATED 09/15/2008  BD
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_GATEACT_DAMAGE_DEL]
+(@GATEACT_DAMAGEID [INT])
+AS
+BEGIN
+DELETE FROM [dbo].[GATEACT_DAMAGE]
+WHERE [GATEACT_DAMAGEID] = @GATEACT_DAMAGEID
+END
+GO

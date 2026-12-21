@@ -1,0 +1,129 @@
+/*******************************************************************************************************************
+----------------------------------
+-- PROVIDES USP_PO_CANCEL
+-- REQUIRES none
+-- MINVERSION 18.1.1
+
+Revision History:
+Date         Name             Jira        Description
+-----------  ---------------  ----------  ----------------------------------------
+04/25/2018   Melvyn Gilbert   WE-215639   Cancelled PO -- Dont update Closed Column on PO Cancel, Delphi Doesn't update
+04/24/2018   Melvyn Gilbert   WE-214754   Cancelled PO -- Included  @CANCELDATE to update CLOSEDDATE column
+01/09/2018   Arunkumar
+Perumalsamy       WE-212928   Cancelled PO -- createdby field updating system user name instead logged user
+
+----------------------------------
+--- TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- TMT900_Script15.sql
+---  CHANGED 11/16/2017  SK WE-210639 Not writing canceled po section data
+---  CREATED 10/31/2007  BD
+----------------------------------
+********************************************************************************************************************/
+CREATE PROCEDURE [dbo].[USP_PO_CANCEL] ( @ERROR [INTEGER] OUTPUT, @ORDERID [INTEGER], @CREATEDBY [VARCHAR](40) = NULL,@CANCELDATE [DATETIME] = NULL  )
+AS
+BEGIN
+DECLARE @SECTIONID INT
+DECLARE @MINID INT
+DECLARE @MAXID INT
+DECLARE @STATUS VARCHAR(24) = 'CANCELED'
+DECLARE @OPENED DATETIME
+DECLARE @DATE_ENTERED [SMALLDATETIME] = GETDATE()
+DECLARE @CREATED [SMALLDATETIME] = GETDATE()
+
+SET @CREATEDBY = ISNULL( @CREATEDBY, SUSER_SNAME())
+
+SET @CANCELDATE = ISNULL( @CANCELDATE, CAST(GETDATE() AS DATETIME))
+
+DECLARE @SECS TABLE ( ID INT IDENTITY(1, 1), SECTION INT, OPENED DATETIME )
+
+SELECT @ERROR = 0
+
+INSERT INTO @SECS ( SECTION, OPENED )
+SELECT SECTION, OPENED
+FROM   dbo.ORDERSEC
+WHERE  ORDERID     = @ORDERID
+AND SECTION <> 0
+
+IF ISNULL( @ORDERID, -1 ) = -1
+BEGIN
+SELECT @ERROR = 1
+
+GOTO THEEXIT
+END
+
+IF NOT EXISTS ( SELECT [ORDERID] FROM [dbo].[ORDERS] ( NOLOCK ) WHERE [ORDERID] = @ORDERID )
+BEGIN
+SELECT @ERROR = 2
+
+GOTO THEEXIT
+END
+
+IF NOT EXISTS
+(
+SELECT [ORDERID]
+FROM   [dbo].[ORDERS] ( NOLOCK )
+WHERE  [ORDERID] = @ORDERID
+AND [STATUS] LIKE 'OPEN'
+)
+BEGIN
+SELECT @ERROR = 3
+
+GOTO THEEXIT
+END
+
+IF EXISTS
+(
+SELECT [ORDERID]
+FROM   [dbo].[ORDERS] ( NOLOCK )
+WHERE  [ORDERID] = @ORDERID
+AND [STATUS] LIKE 'RECEIVED'
+)
+BEGIN
+SELECT @ERROR = 4
+
+GOTO THEEXIT
+END
+
+IF EXISTS
+(
+SELECT [ORDERID]
+FROM   [dbo].[ORDERLN] ( NOLOCK )
+WHERE  [ORDERID] = @ORDERID
+AND [LINESTATUS] LIKE 'RECEIVED'
+)
+BEGIN
+SELECT @ERROR = 5
+
+GOTO THEEXIT
+END
+
+UPDATE [dbo].[ORDERLN]
+SET    [LINESTATUS] = 'CANCELED'
+WHERE  [ORDERID] = @ORDERID
+
+SELECT @MAXID = MAX( ID ) FROM @SECS
+
+SET @MINID = 1
+
+WHILE @MINID <= @MAXID
+BEGIN
+SELECT @SECTIONID = SECTION, @OPENED = @OPENED
+FROM   @SECS
+WHERE  ID = @MINID
+
+UPDATE [dbo].[ORDERSEC]
+SET    SECSTATUS = 'CANCELED'
+WHERE  [ORDERID]   = @ORDERID
+AND SECTION = @SECTIONID
+
+EXEC USP_ORDERSEC_STATUS_CREATE @ORDERID, @SECTIONID, @STATUS, @CANCELDATE, @CREATED, @CREATEDBY
+
+SET @MINID = @MINID + 1
+END
+
+UPDATE [dbo].[ORDERS] SET [STATUS] = 'CANCELED', MODIFIED = @CANCELDATE, MODIFIEDBY = @CREATEDBY WHERE [ORDERID] = @ORDERID
+
+THEEXIT:
+END
+GO

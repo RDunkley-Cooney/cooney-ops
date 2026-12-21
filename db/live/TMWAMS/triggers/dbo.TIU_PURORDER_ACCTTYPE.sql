@@ -1,0 +1,46 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 8.00 SQL SCRIPT
+---   TMT800_Script1.sql
+---  CHANGED 09/27/2005  MB
+----------------------------------
+CREATE TRIGGER dbo.TIU_PURORDER_ACCTTYPE ON PURORDER
+FOR INSERT,UPDATE
+ AS
+  IF @@ROWCOUNT = 0
+    RETURN 
+
+DECLARE @CHILD VARCHAR(30)
+DECLARE @KEYID VARCHAR(30)
+DECLARE @PARENT VARCHAR(50)
+DECLARE @TRIGGER VARCHAR(50)
+
+PRINT 'TIU_PURORDER_ACCTTYPE'
+
+  IF UPDATE(ACCTTYPE) 
+   BEGIN 
+        IF ((SELECT DISTINCT ACCTTYPE FROM INSERTED) IS NOT NULL) AND
+        ((SELECT DISTINCT ACCTTYPE FROM INSERTED) <> '')
+       BEGIN
+        IF (NOT EXISTS
+            (
+              SELECT DISTINCT ACCTTYPE FROM ACCTTYPE  (NOLOCK)
+              WHERE  ACCTTYPE IN
+              (SELECT DISTINCT ACCTTYPE FROM INSERTED) 
+              )
+            )
+            BEGIN
+                SET @CHILD = 'PURORDER'
+                SET @KEYID = 'ACCTTYPE'
+                SET @PARENT = 'ACCTTYPE'
+                SET @TRIGGER = 'TIU_PURORDER_ACCTTYPE'
+                RAISERROR(53123,16,1,@CHILD,@KEYID,@KEYID,@PARENT,@TRIGGER)
+                IF @@TRANCOUNT <= 1     
+                 BEGIN
+                  ROLLBACK TRANSACTION
+                 END         
+                RETURN
+            END
+     END
+END
+GO

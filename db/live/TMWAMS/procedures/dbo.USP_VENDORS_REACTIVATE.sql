@@ -1,0 +1,33 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 10/29/2013 MB (PCR: 9231)
+----------------------------------
+CREATE PROCEDURE dbo.USP_VENDORS_REACTIVATE
+@ERRORID [INTEGER] OUTPUT
+,@VENDORID [VARCHAR](12)
+AS
+BEGIN
+SET @ERRORID = 0
+
+
+
+IF ( SELECT  COUNT(1)
+FROM    [dbo].[VENDORS] WITH ( NOLOCK )
+WHERE   [VENDORID] = @VENDORID
+) = 0
+BEGIN
+SET @ERRORID = 530 -- Invalid Vendor
+END
+ELSE
+BEGIN
+UPDATE  [dbo].[VENDORS]
+SET     [ACTIVECODE] = 'Y'
+WHERE   [VENDORID] = @VENDORID
+END
+
+
+
+
+END
+GO

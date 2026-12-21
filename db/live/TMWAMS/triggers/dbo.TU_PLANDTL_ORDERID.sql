@@ -1,0 +1,35 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 5.10 SQL SCRIPT
+---   TMT510_BUILD1.sql
+---  CHANGED 11/07/2002 MB
+----------------------------------
+CREATE TRIGGER TU_PLANDTL_ORDERID ON PLANDTL  FOR UPDATE AS
+BEGIN
+if @@rowcount = 0
+return
+
+if Update(ORDERID) AND ((SELECT DISTINCT ORDERID FROM INSERTED) <> null)
+IF (NOT EXISTS
+(
+SELECT ORDERID FROM ORDERS (NOLOCK)
+WHERE ORDERID IN
+(SELECT ORDERID FROM INSERTED)
+)
+)
+BEGIN
+
+Declare @IDValue VarChar(30)
+Declare @KEYID VarChar(30)
+Declare @TABLEValue VarChar(50)
+Declare @TRIGGERValue VarChar(50)
+Set @IDValue = 'PLANDTL'
+Set @KEYID = 'OrderID'
+Set @TABLEValue = 'Orders'
+Set @TRIGGERValue = 'TU_PLANDTL_ORDERID '
+RAISERROR(53123,16,1,@IDValue,@KEYID,@KEYID,@TABLEValue,@TRIGGERValue)
+RETURN
+
+END
+END
+GO

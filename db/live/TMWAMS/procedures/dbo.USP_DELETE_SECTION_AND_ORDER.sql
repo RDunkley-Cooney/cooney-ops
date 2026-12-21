@@ -1,0 +1,24 @@
+-------------------------------
+---       TRANSMAN/SQL
+--- VERSION 14.30.00 SQL SCRIPT
+---
+---  Created 9/1/2014 RA - USP version of the SP
+-------------------------------
+CREATE PROCEDURE [dbo].[USP_DELETE_SECTION_AND_ORDER]
+(
+@ORDERID INTEGER ,
+@SECTION INTEGER
+)
+AS
+BEGIN
+EXEC [dbo].[USP_ORDERSEC_DEL] @ORDERID, @SECTION
+
+IF ( SELECT COUNT(1)
+FROM   [dbo].[ORDERSEC] (NOLOCK)
+WHERE  [ORDERID] = @ORDERID
+) = 0
+BEGIN
+EXEC [dbo].[USP_ORDERS_DEL] @ORDERID
+END
+END
+GO

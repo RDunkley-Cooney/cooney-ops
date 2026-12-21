@@ -1,0 +1,18 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- CHANGED 6/28/2012  AP PCR:8267
+--- CREATED 01/03/2005 NNP
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_CALENDARDAYS_DEL]
+(
+@CALDAYSID INT
+)
+AS
+BEGIN
+
+DELETE    FROM [dbo].[CALENDARDAYS]
+WHERE     CALDAYSID = @CALDAYSID
+
+
+END
+GO

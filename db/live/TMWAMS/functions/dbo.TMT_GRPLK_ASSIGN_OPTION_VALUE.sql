@@ -1,0 +1,40 @@
+----------------------------------
+--- Transman/SQL
+--- Version 11.40 SQL Script
+--- TMT1140_AcctStruct_Procs.sql
+--- created 11/22/2010
+----------------------------------
+create FUNCTION TMT_GRPLK_ASSIGN_OPTION_VALUE (
+@ASSIGN_OPT VARCHAR(24),
+@OPT_TYPE   VARCHAR(12)
+)
+RETURNS	CHAR(1)
+AS
+BEGIN
+DECLARE @OPT_VALUE CHAR(1)
+DECLARE @OPT_LEN SMALLINT
+DECLARE @OPT_IDX SMALLINT
+
+SET @OPT_VALUE = NULL
+SET @OPT_LEN = 0
+
+IF ISNULL(@ASSIGN_OPT,'') <> ''
+BEGIN
+SET @OPT_LEN = LEN(@ASSIGN_OPT)
+IF @OPT_TYPE = 'ISDEF'
+SET @OPT_IDX = 1
+IF @OPT_TYPE = 'USEDEF'
+SET @OPT_IDX = 2
+IF @OPT_TYPE = 'USEKEY'
+SET @OPT_IDX = 3
+
+IF (@OPT_LEN > 0) AND (@OPT_IDX > 0)
+BEGIN
+IF @OPT_IDX <= @OPT_LEN
+SET @OPT_VALUE = SUBSTRING(@ASSIGN_OPT,@OPT_IDX,1)
+END --have option value
+END --have options
+
+RETURN @OPT_VALUE
+END
+GO

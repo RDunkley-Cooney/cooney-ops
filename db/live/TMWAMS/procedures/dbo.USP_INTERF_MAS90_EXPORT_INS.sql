@@ -1,0 +1,33 @@
+----------------------------------
+--- Transman/SQL
+--- created 05/22/2011 JA
+----------------------------------
+
+CREATE PROCEDURE [dbo].[USP_INTERF_MAS90_EXPORT_INS]
+(
+@LOG_ID INT,
+@DOC_ID INT,
+@SECTION_ID INT,
+@INVOICENO CHAR(24),
+@STATUS VARCHAR(12),
+@NEW_EXPORTID INT OUTPUT
+)
+AS
+BEGIN
+INSERT INTO [dbo].[INTERF_MAS90_EXPORT] WITH (ROWLOCK)
+(
+[LOG_ID],
+[DOC_ID],
+[SECTION_ID],
+[INVOICENO],
+[STATUS]) VALUES (
+@LOG_ID,
+@DOC_ID,
+@SECTION_ID,
+@INVOICENO,
+@STATUS)
+--return the id
+SET @NEW_EXPORTID = @@IDENTITY
+
+END --
+GO

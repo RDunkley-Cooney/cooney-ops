@@ -1,0 +1,30 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 9.40.00 SQL SCRIPT
+---    TMT940_Script1.sql
+--- CHANGED 08/08/2008 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_EFLDVALS_INS](@OBJTYPE        [SMALLINT],
+@OBJID          [INTEGER],
+@FLDNO          [SMALLINT],
+@FLDVALUE       [VARCHAR](40),
+@EFIELDSTYPESID [INTEGER] = NULL
+)
+AS
+BEGIN
+SET @FLDVALUE   = [dbo].[TMT_RIPOUTQUOTES]([dbo].[TMT_TRIM](@FLDVALUE))
+
+INSERT INTO [dbo].[EFLDVALS]
+(
+[OBJTYPE],
+[OBJID],
+[FLDNO],
+[FLDVALUE]
+) VALUES (
+@OBJTYPE,
+@OBJID,
+@FLDNO,
+@FLDVALUE
+)
+END
+GO

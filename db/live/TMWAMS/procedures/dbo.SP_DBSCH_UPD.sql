@@ -1,0 +1,41 @@
+----------------------------------  
+--- TRANSMAN FOR SQL
+--- VERSION 5.00 SQL SCRIPT
+---     TMT500_BUILD1.sql   
+---  CHANGED 082802-2 MB  
+----------------------------------
+CREATE PROCEDURE [DBO].[SP_DBSCH_UPD]
+ (
+   @DBSCHID INT,
+   @DBIMPORTID INT,
+   @SCHNAME varchar(25),
+   @SCHFILE varchar(255),
+   @SCHTEXT TEXT,
+   @ACTIVE CHAR(1),
+   @SCHRUNJOB CHAR(1)
+ )
+AS
+BEGIN
+
+ UPDATE DBSCH SET 
+    DBIMPORTID = @DBIMPORTID,
+    SCHNAME = @SCHNAME,
+    SCHFILE = @SCHFILE,
+    SCHTEXT = CAST(@SCHTEXT AS VARCHAR(7000)),
+    ACTIVE = @ACTIVE,
+    SCHRUNJOB = @SCHRUNJOB
+  WHERE  DBSCHID  =  @DBSCHID 
+
+
+ SELECT  DBSCHID,
+         DBIMPORTID,
+         SCHNAME,
+         SCHFILE,
+         SCHTEXT,
+         ACTIVE,
+         SCHRUNJOB 
+ FROM DBSCH (NOLOCK)
+ WHERE DBSCHID = @@IDENTITY
+
+END
+GO

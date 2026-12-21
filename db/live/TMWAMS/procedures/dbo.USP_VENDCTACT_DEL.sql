@@ -1,0 +1,16 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- CHANGED 10/02/2013 BP PCR 9231
+--- CREATED 03/09/2011 MB PCR 7432
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_VENDCTACT_DEL]
+(
+@VENDCTACTID INT)
+AS
+BEGIN
+
+DELETE FROM [dbo].[VENDCTACT]
+WHERE VENDCTACTID=@VENDCTACTID
+
+END
+GO

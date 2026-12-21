@@ -1,0 +1,141 @@
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+/*******************************************************************************************************************
+Object Description: Moves intefration error and message to archive based on supplied date
+
+Revision History:
+Date         Name             Label/PTS   Description
+-----------  ---------------  ----------  ----------------------------------------
+11/21/2016   Craig Rasmussen  WE-200736   fixed coding logic for the different cases of @PURGE_BEYOND and @INTKEY
+11/04/2016   Skip Kelley      WE-200736   Added new parameter and coding
+11/02/2016   Craig Rasmussen  WE-200736   Created
+
+********************************************************************************************************************/
+CREATE PROCEDURE [dbo].[USPE_INTEGRATION_MESSAGE_ARCHIVE_BY_DATE]
+(
+@INTEGRATIONID INT
+, @PURGE_BEYOND DATETIME = NULL
+, @INTKEY VARCHAR(60) = NULL
+)
+AS
+BEGIN
+
+DECLARE @DAYS INT
+DECLARE @DATE DATETIME
+
+IF ISNULL(@INTKEY, 'SKBlanlk') <> 'SKBlanlk'
+BEGIN
+SET @DAYS = ISNULL(CAST([dbo].[TMT_INTEGRATION_INTVALUE](@INTEGRATIONID, NULL, NULL, @INTKEY) AS INT), 0)
+
+IF ISNULL(@DAYS, 0) > 0
+BEGIN
+SET @DATE = DATEADD(DAY, @DAYS * -1, GETDATE())
+SET @PURGE_BEYOND = @DATE
+END
+END
+
+IF @PURGE_BEYOND IS NOT NULL
+BEGIN
+
+-- Archive Message Errors first
+INSERT  INTO INTEGRATION_ERROR_ARCHIVE
+(INTEGRATION_ERRORID
+, INTMESSAGEID
+, ERRORID
+, MESSAGE
+, SEVERITY
+, ERROR_DATE
+, COLUMN_NUMBER
+, STARTPOS
+, ENDPOS
+, XPATH
+, MODIFIED
+, MODIFIEDBY
+, ERROREDITED)
+SELECT  INTEGRATION_ERRORID
+, INTMESSAGEID
+, ERRORID
+, MESSAGE
+, SEVERITY
+, ERROR_DATE
+, COLUMN_NUMBER
+, STARTPOS
+, ENDPOS
+, XPATH
+, MODIFIED
+, MODIFIEDBY
+, ErrorEdited
+FROM    INTEGRATION_ERROR
+WHERE   INTMESSAGEID IN (SELECT INTMESSAGEID
+FROM   INTEGRATION_MESSAGE
+WHERE  INTEGRATIONID = @INTEGRATIONID
+AND MESSAGEDATE <= @PURGE_BEYOND
+AND PROCESSED = 1)
+
+DELETE  FROM INTEGRATION_ERROR
+WHERE   INTMESSAGEID IN (SELECT INTMESSAGEID
+FROM   INTEGRATION_MESSAGE
+WHERE  INTEGRATIONID = @INTEGRATIONID
+AND MESSAGEDATE <= @PURGE_BEYOND
+AND PROCESSED = 1)
+
+-- Then archive the messages next to not have broken references
+INSERT  INTO INTEGRATION_MESSAGE_ARCHIVE
+(INTMESSAGEID
+, INTEGRATIONID
+, MESSAGESTATUS
+, USERSID
+, EMPDRVID
+, UNITID
+, ORDERID
+, CALLID
+, INSPRPTID
+, SHOPID
+, MESSAGEDATE
+, PROCESSED
+, MODIFIEDBY
+, MODIFIED
+, CUSTID
+, FIELDNAME1
+, FIELDVALUE1
+, FIELDNAME2
+, FIELDVALUE2
+, BATCHID
+, MESSAGETYPE
+, MESSAGEEDITOR
+, MESSAGEXML)
+SELECT  INTMESSAGEID
+, INTEGRATIONID
+, MESSAGESTATUS
+, USERSID
+, EMPDRVID
+, UNITID
+, ORDERID
+, CALLID
+, INSPRPTID
+, SHOPID
+, MESSAGEDATE
+, PROCESSED
+, MODIFIEDBY
+, MODIFIED
+, CUSTID
+, FIELDNAME1
+, FIELDVALUE1
+, FIELDNAME2
+, FIELDVALUE2
+, BATCHID
+, MESSAGETYPE
+, MESSAGEEDITOR
+, MESSAGEXML
+FROM    INTEGRATION_MESSAGE
+WHERE   INTEGRATIONID = @INTEGRATIONID
+AND MESSAGEDATE <= @PURGE_BEYOND
+AND PROCESSED = 1
+
+DELETE  FROM INTEGRATION_MESSAGE
+WHERE   INTEGRATIONID = @INTEGRATIONID
+AND MESSAGEDATE <= @PURGE_BEYOND
+AND PROCESSED = 1
+
+END
+END
+GO

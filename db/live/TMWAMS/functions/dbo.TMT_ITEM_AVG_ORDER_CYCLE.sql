@@ -1,0 +1,82 @@
+CREATE FUNCTION [dbo].[TMT_ITEM_AVG_ORDER_CYCLE](@ITEMID INT, @SHOPID VARCHAR(16), @STARTDATE DATETIME, @ENDDATE DATETIME)
+RETURNS NUMERIC(15, 6) AS
+BEGIN
+-- Support routine for [USP_ITEM_REPLENISHMENT].
+-- Return the average amount of time in days between orders for the item.
+
+DECLARE @AVG_ORDER_CYCLE NUMERIC(15, 6)
+DECLARE @PO_ORDER_CYCLE TABLE ([OPENED] DATETIME)
+
+SET @AVG_ORDER_CYCLE = 0
+
+-- Get a list of order dates within the demand scope.
+INSERT INTO @PO_ORDER_CYCLE ([OPENED])
+SELECT
+[ORDERSEC].[OPENED]
+FROM
+[ORDERLN] WITH (NOLOCK)
+JOIN [ORDERSEC] WITH (NOLOCK) ON [ORDERSEC].[SECTION] = [ORDERLN].[SECTION]
+JOIN [ORDERS] WITH (NOLOCK) ON [ORDERS].[ORDERID] = [ORDERLN].[ORDERID]
+WHERE
+[ORDERS].[ORDERTYPE] LIKE 'PURCHASE'
+AND [ORDERLN].[CHGDATE] < @ENDDATE
+AND [ORDERSEC].[OPENED] >= @STARTDATE
+AND [ORDERS].[SHOPID] = @SHOPID
+AND [ORDERLN].[ITEMID] = @ITEMID
+ORDER BY
+[ORDERSEC].[OPENED]
+
+DECLARE @CYCLE_START DATETIME
+DECLARE @CYCLE_END DATETIME
+DECLARE @TOTAL_CYCLE NUMERIC(15, 6)
+DECLARE @CURRENT_DIFFERENCE INT
+DECLARE @CYCLE_COUNT INT
+
+SET @CYCLE_END = NULL
+SET @TOTAL_CYCLE = 0
+SET @CYCLE_COUNT = 0
+
+-- If there are no rows then there is no order cycle to be considered. If there is
+-- one row then there is no order cycle, because it only has a beginning with no end.
+-- All order cycles need a beginning and end.
+
+IF (SELECT COUNT(*) FROM @PO_ORDER_CYCLE) > 1
+BEGIN
+DECLARE CYCLE_CURSOR CURSOR FAST_FORWARD FOR SELECT [OPENED] FROM @PO_ORDER_CYCLE
+OPEN CYCLE_CURSOR
+
+FETCH NEXT FROM CYCLE_CURSOR
+INTO @CYCLE_START;
+
+WHILE @@FETCH_STATUS = 0
+BEGIN
+-- Have the start of the cycle. Now get the end of the cycle.
+FETCH NEXT FROM CYCLE_CURSOR
+INTO @CYCLE_END;
+
+-- If there isn't a full cycle (begin and end) to consider then get out of the loop.
+IF @@FETCH_STATUS <> 0 OR @CYCLE_END IS NULL BREAK
+
+SET @CYCLE_COUNT = @CYCLE_COUNT + 1
+
+-- Determine the order cycle in days. If the order cycle is less than 24 hours then use 0.5 (1/2 day).
+SET @CURRENT_DIFFERENCE = ABS(DATEDIFF(day, @CYCLE_START, @CYCLE_END))
+
+IF @CURRENT_DIFFERENCE = 0 SET @CURRENT_DIFFERENCE = 0.5
+
+SET @TOTAL_CYCLE = @TOTAL_CYCLE + @CURRENT_DIFFERENCE
+
+-- Advance to the next cycle... The end of this cycle is the start of the next cycle.
+SET @CYCLE_START = @CYCLE_END
+END;
+
+CLOSE CYCLE_CURSOR
+
+-- Now the total days for all order cycles should be in @TOTAL_CYCLE and the number of cycles
+-- is in @CYCLE_COUNT.
+SET @AVG_ORDER_CYCLE = @TOTAL_CYCLE / @CYCLE_COUNT
+END
+
+RETURN (@AVG_ORDER_CYCLE)
+END;
+GO

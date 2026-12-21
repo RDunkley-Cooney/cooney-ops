@@ -1,0 +1,18 @@
+----------------------------------
+--- Transman/SQL
+--- created 07/01/2011 JA
+----------------------------------
+
+CREATE FUNCTION [dbo].[TMT_INTERF_SHOP_TO_COMPANY] (
+@SHOPID VARCHAR(12))
+RETURNS VARCHAR(12)
+AS
+BEGIN
+DECLARE @COMPANY VARCHAR(12)
+IF LTRIM(RTRIM(@SHOPID)) = '140'
+SET @COMPANY = 'CCC'
+ELSE
+SET @COMPANY = 'CSC'
+RETURN @COMPANY
+END
+GO

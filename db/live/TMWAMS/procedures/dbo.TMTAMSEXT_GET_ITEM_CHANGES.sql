@@ -1,0 +1,16 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 9.30 SQL SCRIPT
+--- TMT930_Script1.sql
+---  CREATED 03/20/2008  MB
+---------------------------------
+CREATE PROCEDURE [dbo].[TMTAMSEXT_GET_ITEM_CHANGES]
+(
+@INTEGRATIONID [INTEGER]
+)
+AS
+BEGIN
+EXEC [dbo].[USP_ITEM_CHANGE_GET] @INTEGRATIONID
+RETURN
+END
+GO

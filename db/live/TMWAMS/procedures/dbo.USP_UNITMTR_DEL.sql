@@ -1,0 +1,20 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 12/7/2013 SK (PCR: 9225)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_UNITMTR_DEL]
+(
+@ERRORID INT OUTPUT
+,@UMETERID INT
+)
+AS
+BEGIN
+
+SET @ERRORID = 0
+
+DELETE  FROM [UNITMTR]
+WHERE   [UNITMTR].[UMETERID] = @UMETERID
+
+END
+GO

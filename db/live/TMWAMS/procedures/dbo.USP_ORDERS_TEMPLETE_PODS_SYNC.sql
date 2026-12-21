@@ -1,0 +1,27 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CHANGED 10/31/2014 MB (PROJECT: P019218)
+---  CHANGED 9/18/2014 MB (PROJECT: P018398)
+---  CREATED 7/31/2014 MB (PROJECT: P018398)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_ORDERS_TEMPLETE_PODS_SYNC]
+    (
+     @CLONEFROMSHOPID VARCHAR(12)
+    ,@CLONETOTYPE VARCHAR(12)
+    ,@CLONETODEPT VARCHAR(12)
+    ,@CLONETOSHOPID VARCHAR(12) = NULL
+		
+    )
+AS 
+    BEGIN
+
+        EXEC dbo.[USP_ORDERS_TEMPLETE_SYNC] 
+            @CLONEFROMSHOPID
+           ,@CLONETOTYPE
+           ,@CLONETODEPT
+           ,@CLONETOSHOPID
+
+
+    END
+GO

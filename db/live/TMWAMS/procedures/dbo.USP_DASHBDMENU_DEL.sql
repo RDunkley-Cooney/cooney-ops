@@ -1,0 +1,20 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 9.00.00 SQL SCRIPT
+---  TMT900_Script20.sql
+---  CHANGED 09/14/2007 MB
+---  CHANGED 07/11/2007 RA
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_DASHBDMENU_DEL]
+(
+@ID [INTEGER]
+
+)
+AS
+BEGIN
+DELETE FROM [dbo].[DASHBDMENU]
+WHERE [ID] = @ID
+DELETE FROM [dbo].[DASHBDREPORTS]
+WHERE [SECTIONID] = @ID
+END
+GO

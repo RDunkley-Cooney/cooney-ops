@@ -1,0 +1,53 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 9/12/2013 BD (PCR: 8301)
+----------------------------------
+CREATE FUNCTION [dbo].[TMT_ITEM_AVG_LEAD_TIME]
+(
+@ITEMID INT
+,@SHOPID VARCHAR(16)
+,@STARTDATE DATETIME
+,@ENDDATE DATETIME
+)
+RETURNS NUMERIC(15, 6)
+AS
+BEGIN
+-- 9/12/13 BEN - Fixed blanket PO issue and added "CLOSED" to linestatus check.
+
+DECLARE @AVG_LEAD_TIME NUMERIC(15, 6)
+DECLARE @PO_LEAD_TIME TABLE ( [LEAD_TIME] INT )
+
+-- Support routine for [USP_ITEM_REPLENISHMENT].
+-- Get the list of all purchase orders for this item that were opened and received
+-- within the start date and end date for this item and shop. Exclude blanket POs because they
+-- stay open too long.
+
+INSERT  INTO @PO_LEAD_TIME
+( [LEAD_TIME]
+)
+SELECT  DATEDIFF(day, [ORDERSEC].[OPENED], [ORDERLN].[CHGDATE]) AS [LEAD_TIME]
+FROM    [ORDERLN] WITH ( NOLOCK )
+JOIN    [ORDERSEC] WITH ( NOLOCK )
+ON      [ORDERSEC].[SECTION] = [ORDERLN].[SECTION]
+JOIN    [ORDERS] WITH ( NOLOCK )
+ON      [ORDERS].[ORDERID] = [ORDERLN].[ORDERID]
+JOIN    [PURORDER] WITH ( NOLOCK )
+ON      [PURORDER].[ORDERID] = [ORDERLN].[ORDERID]
+WHERE   [ORDERLN].[LINESTATUS] IN ( 'RECEIVED', 'CLOSED' )
+AND [PURORDER].[POTYPE] NOT LIKE 'BLANKET'
+AND [ORDERLN].[QTYRCVD] = [ORDERLN].[QTYREQD]
+AND [ORDERLN].[CHGDATE] < @ENDDATE
+AND [ORDERS].[OPENED] >= @STARTDATE
+AND [ORDERS].[SHOPID] = @SHOPID
+AND [ORDERLN].[ITEMID] = @ITEMID
+
+SELECT  @AVG_LEAD_TIME = ( SELECT SUM([LEAD_TIME])
+FROM   @PO_LEAD_TIME
+) / ( SELECT COUNT(*)
+FROM   @PO_LEAD_TIME
+)
+
+RETURN (@AVG_LEAD_TIME)
+END;
+GO

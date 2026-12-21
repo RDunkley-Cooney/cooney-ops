@@ -1,0 +1,36 @@
+---------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL Script
+--- TMT1230_GP_Tables.sql
+--- CHANGED 3/29/2012  MB Version Change
+--- created 07/01/2011
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_INTERF_GP_AR_TAX_ARCHIVE_INS]
+(
+@ENTRY_ID INT ,
+@DOC_NO INT ,
+@TAX_ID VARCHAR(15) ,
+@TAX_AMOUNT DECIMAL(15, 6) ,
+@TOTAL_SALES DECIMAL(15, 6) ,
+@ACCOUNT VARCHAR(75)
+)
+AS
+BEGIN
+
+INSERT  INTO [dbo].[INTERF_GP_AR_TAX_ARCHIVE] WITH ( ROWLOCK )
+( ENTRY_ID ,
+DOC_NO ,
+TAX_ID ,
+TAX_AMOUNT ,
+TOTAL_SALES ,
+ACCOUNT
+)
+VALUES  ( @ENTRY_ID ,
+@DOC_NO ,
+@TAX_ID ,
+@TAX_AMOUNT ,
+@TOTAL_SALES ,
+@ACCOUNT
+)
+END
+GO

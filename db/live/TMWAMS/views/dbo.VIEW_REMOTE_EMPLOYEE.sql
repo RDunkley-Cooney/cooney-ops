@@ -1,0 +1,27 @@
+CREATE VIEW [dbo].[VIEW_REMOTE_EMPLOYEE]
+AS
+----------------------------------  
+--- TRANSMAN FOR WINDOWS    
+--- VERSION 8.00 SQL SCRIPT 
+---     TMT800_Script2.sql
+--- Created 11/29/2005 MB
+----------------------------------
+  SELECT TOP 100 PERCENT
+    [TFPET].[TFP_EMPTIMEID],
+    [ET].[EMPTIMEID],
+    [TFPET].[EMPID],
+    [TFPET].[UPLOADDATETIME],
+    [TFPET].[HANDHELDCLOCKDRIFT],
+    ISNULL([TFPET].[UPLOADED], 'N') AS [UPLOADED],
+    [TFPET].[CREATEDON],
+    [TFPET].[CREATEDBY]
+  FROM
+    [dbo].[TFP_EMPTIME] [TFPET]
+    LEFT OUTER JOIN [dbo].[EMPTIME] [ET]
+  ON [TFPET].[EMPTIMEID] = [ET].[EMPTIMEID]
+  WHERE
+    ([ET].[STATUS] LIKE 'REMOTE')
+    AND (ISNULL([TFPET].[UPLOADED], 'N') <> 'Y')
+  ORDER BY
+    [TFPET].[CREATEDON]
+GO

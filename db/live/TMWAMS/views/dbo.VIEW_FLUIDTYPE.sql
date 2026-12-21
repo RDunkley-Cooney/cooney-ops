@@ -1,0 +1,11 @@
+CREATE   VIEW VIEW_FLUIDTYPE
+AS
+----------------------------------
+--- TMT AMS FROM TMWSYSTEMS
+--- VERSION 9.40.00 SQL SCRIPT
+---    TMT940_SCRIPT1.SQL
+--- CHANGED 09/10/2008  MB
+----------------------------------
+SELECT     FLUIDTYPE,DESCRIP
+FROM         DBO.FLUIDSDEF
+GO

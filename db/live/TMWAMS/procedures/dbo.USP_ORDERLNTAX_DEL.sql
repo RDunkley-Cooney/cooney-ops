@@ -1,0 +1,16 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 11.10.01 SQL SCRIPT
+--- TMT1100_Script1.sql
+---  CREATED 02/05/2010 MB PCR 6421
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_ORDERLNTAX_DEL]
+(
+@ORDERLNTAXID      [INT]
+)
+AS
+BEGIN
+DELETE FROM [dbo].[ORDERLNTAX]
+WHERE [ORDERLNTAXID] = ISNULL(@ORDERLNTAXID,-1)
+END
+GO

@@ -1,0 +1,22 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 10.10.01 SQL SCRIPT
+--- TMT1030_script3.sql
+---
+---   CHANGED 05/20/2001 MB ---
+-------------------------------
+CREATE PROCEDURE [dbo].[SP_FUELORDER_INS]
+(
+@ORDERID        [INTEGER],
+@TICKETNUM      [VARCHAR](12),
+@TICKETTYPE     [VARCHAR](12) ,
+@TRIPNUM        [VARCHAR](12)
+)
+AS
+BEGIN
+EXEC [dbo].[USP_FUELORDER_INS] @ORDERID,
+@TICKETNUM,
+@TICKETTYPE,
+@TRIPNUM
+END
+GO

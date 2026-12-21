@@ -1,0 +1,55 @@
+----------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL Script
+--- TMT11220_GP_Procs.sql
+--- CHANGED 3/29/2012  MB Version Change
+--- CHANGED 10/19/2011  MB PCR: Build
+--- created 08/08/2011
+----------------------------------
+CREATE FUNCTION [dbo].[TMT_INTERF_ORDER_CLOSEDBY_AP]
+(
+@DOCID [INT] ,
+@SECTION_ID [INT]
+)
+RETURNS [INT]
+AS
+BEGIN
+
+--get user who closed the AP order
+
+DECLARE @ORDERID [INT]
+DECLARE @USERID [INT]
+
+SELECT  @ORDERID = [ORDERID]
+FROM    [dbo].[ACCTTRANORDER]
+WHERE   [DOCID] = @DOCID
+
+DECLARE @USERNAME AS [VARCHAR](40)
+
+SET @USERID = NULL
+
+--from order
+SELECT  @USERNAME = [COMPLTBY]
+FROM    [dbo].[ORDERS]
+WHERE   [ORDERID] = @ORDERID
+
+--from order
+IF ( ISNULL(@USERNAME, '') = '' )
+SELECT  @USERNAME = [CLOSEDBY]
+FROM    [dbo].[ORDERS]
+WHERE   [ORDERID] = @ORDERID
+
+--from section
+IF ( ISNULL(@USERNAME, '') = '' )
+AND ( ISNULL(@SECTION_ID, -1) <> -1 )
+SELECT  @USERNAME = [MODIFIEDBY]
+FROM    [dbo].[ORDERSEC]
+WHERE   [ORDERID] = @ORDERID
+AND [SECTION] = @SECTION_ID
+
+--userid
+IF ISNULL(@USERNAME, '') <> ''
+SELECT  @USERID = [dbo].[TMT_USERSID](@USERNAME)
+RETURN @USERID
+END
+GO

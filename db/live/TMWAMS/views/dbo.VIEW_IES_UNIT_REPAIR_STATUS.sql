@@ -1,0 +1,22 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- Version 12.20 SQL Script
+--- TMT1220_Script7.sql
+--- CREATED 09/08/2011 JA
+----------------------------------
+CREATE VIEW [dbo].[VIEW_IES_UNIT_REPAIR_STATUS]
+AS
+SELECT
+[UNITID],
+[UNITNUMBER],
+[UNITXREF],
+[UNITTYPE],
+[EQUIPTYPE],
+[SHOPID],
+[COMPANYID],
+[COMPANYXREF],
+[REPTYPE],
+[REPSTATUS],
+[STAGINGID]
+FROM [dbo].[TMT_IES_UNIT_REPAIR_STATUS]()
+GO

@@ -1,0 +1,25 @@
+----------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL SCRIPT
+--- TMT1230_QB_Tables.sql
+--- CHANGED 4/1/2012  MB Build
+--- created 07/01/2011  JA
+----------------------------------
+CREATE TRIGGER [dbo].[TU_INTERF_QB_ERROR_MODIFIED] ON [dbo].[INTERF_QB_ERROR] FOR UPDATE AS
+BEGIN
+IF @@ROWCOUNT = 0
+RETURN
+UPDATE [dbo].[INTERF_QB_ERROR] SET
+[MODIFIED] = GETDATE(),
+[MODIFIEDBY] = SUSER_SNAME()
+FROM [INTERF_QB_ERROR] A, [INSERTED] I
+WHERE
+A.[ERROR_ID] = I.[ERROR_ID]
+/*  ERRORS HANDLING  */
+IF (@@ERROR <> 0)
+BEGIN
+RAISERROR( 53022,16,1)
+RETURN
+END
+END
+GO

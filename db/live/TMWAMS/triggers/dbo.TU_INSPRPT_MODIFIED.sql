@@ -1,0 +1,21 @@
+----------------------------------  
+---       TRANSMAN/SQL
+--- VERSION 9.10.00 SQL SCRIPT
+--- TMT910_Script1.sql
+---  CHANGED 01/02/2008  MB
+---  CHANGED 11/19/2007 JA 
+---  CHANGED 05/16/2007 MB 
+---  CHANGED 12/12/2006 MB   
+---  CHANGED 06/28/2001 MB  
+----------------------------------
+CREATE TRIGGER [dbo].[TU_INSPRPT_MODIFIED] ON [dbo].[INSPRPT] FOR UPDATE 
+AS
+BEGIN
+  UPDATE [dbo].[INSPRPT] SET
+    [MODIFIED] = CAST(GETDATE() AS [SMALLDATETIME]),
+    [MODIFIEDBY] = SUSER_SNAME()
+  FROM [dbo].[INSPRPT] A, INSERTED I
+  WHERE
+    A.[INSPRPTID] = I.[INSPRPTID]
+END
+GO

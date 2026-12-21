@@ -1,0 +1,15 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 2/11/2013 CR (PCR: 8653)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_PAYGRADEDTL_DEL]
+(
+@PAYGRADEDTLID [INTEGER]
+)
+AS
+BEGIN
+DELETE FROM dbo.PAYGRADEDTL
+WHERE  PAYGRADEDTLID = @PAYGRADEDTLID
+END
+GO

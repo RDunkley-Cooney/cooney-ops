@@ -1,0 +1,18 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 12.10 SQL SCRIPT
+--- TMT1210_Script4.sql
+---
+---  CREATED 6/30/2011 MB (PCR: 7419)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_VENDORSKILLS_DEL]
+(
+@VENDORSKILLSID [INT]
+)
+AS
+BEGIN
+DELETE FROM [dbo].[VENDORSKILLS]
+WHERE [VENDORSKILLSID] = @VENDORSKILLSID
+
+END
+GO

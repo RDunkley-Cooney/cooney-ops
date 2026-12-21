@@ -1,0 +1,5 @@
+create view VIEW_VENDERID
+AS
+SELECT     VENDORID, NAME
+FROM         DBO.VENDORS
+GO

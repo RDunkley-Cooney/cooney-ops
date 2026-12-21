@@ -1,0 +1,16 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 8.00 SQL SCRIPT
+---   TMT800_Script1.sql
+---  CHANGED 08/25/2005  MB
+----------------------------------
+CREATE  TRIGGER [dbo].[TD_DBSCH_DBFILEMAP] ON [DBSCH] FOR DELETE AS
+
+  IF @@rowcount = 0
+    RETURN
+
+   /*  CASCADE DELETES TO DBFILEMAP */
+  DELETE FROM [dbo].[DBFILEMAP]
+  FROM DELETED D,  DBFILEMAP
+  WHERE D.DBSCHID = DBFILEMAP.DBSCHID
+GO

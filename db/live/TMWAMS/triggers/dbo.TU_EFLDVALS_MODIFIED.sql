@@ -1,0 +1,20 @@
+----------------------------------
+---       TRANSMAN/SQL
+---  CREATED 03/28/2017 SK
+----------------------------------
+CREATE TRIGGER [dbo].[TU_EFLDVALS_MODIFIED] ON [dbo].[EFLDVALS]
+FOR UPDATE
+AS
+BEGIN
+IF @@ROWCOUNT = 0
+RETURN
+
+UPDATE  [dbo].[EFLDVALS]
+SET     [MODIFIED] = CAST(GETDATE() AS [SMALLDATETIME])
+FROM    [dbo].[EFLDVALS] A
+, INSERTED I
+WHERE   A.[OBJTYPE] = I.[OBJTYPE]
+AND A.[OBJID] = I.[OBJID]
+AND I.FLDNO = A.FLDNO
+END
+GO

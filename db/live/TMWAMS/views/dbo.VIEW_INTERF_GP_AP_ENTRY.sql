@@ -1,0 +1,36 @@
+CREATE VIEW [dbo].[VIEW_INTERF_GP_AP_ENTRY]
+AS
+----------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL Script
+--- TMT1230_GP_Views.sql
+--- CHANGED 3/29/2012  MB Version Change
+--- created 07/01/2011
+----------------------------------
+SELECT  COMPANY ,
+SHOPID ,
+VENDOR ,
+CONVERT(VARCHAR(20), LTRIM(RTRIM(INVOICE_NO))) INVOICE_NO ,
+INVOICE_DATE ,
+PURCH_TOTAL ,
+TRANS_DATE ,
+BATCH_ID ,
+PO_NUM ,
+PAY_TERMS ,
+DOC_NO ,
+DOC_TYPE ,
+TAX ,
+FREIGHT ,
+MISC ,
+CASH_PAID ,
+CHECK_PAID ,
+CREDIT_PAID ,
+DESCIP ,
+NOTE ,
+FLAG ,
+CURRENCYID ,
+INTERCOMPANY ,
+ENTRYID ,
+DOCID
+FROM    [dbo].[INTERF_GP_AP_ENTRY] (NOLOCK)
+GO

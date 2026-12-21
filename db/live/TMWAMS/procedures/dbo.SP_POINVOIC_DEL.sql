@@ -1,0 +1,20 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 10.30 SQL SCRIPT
+--- TMT1030_Script1.sql
+---  CHANGED 11/30/2010 MB
+---  CHANGED 05/21/2003 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_POINVOIC_DEL]
+(
+@ORDERID      [INTEGER],
+@INVOICENO    [VARCHAR](24) = NULL,
+@OLD_MODIFIED [SMALLDATETIME] = NULL
+)
+AS
+BEGIN
+
+EXEC [dbo].[USP_POINVOIC_DEL] @ORDERID,@INVOICENO
+
+END
+GO

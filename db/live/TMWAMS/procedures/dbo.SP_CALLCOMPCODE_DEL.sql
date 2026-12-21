@@ -1,0 +1,18 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 6.00 SQL SCRIPT
+---   TMT600_Build2.sql
+---  CHANGED 02/05/2003  MB
+----------------------------------
+CREATE PROCEDURE [SP_CALLCOMPCODE_DEL]
+(
+@CALLCOMPID int
+)
+AS
+BEGIN
+
+DELETE FROM [CALLCOMPCODE] with (ROWLOCK)
+WHERE [CALLCOMPCODE].[CALLCOMPID] = @CALLCOMPID
+
+END
+GO

@@ -1,0 +1,24 @@
+----------------------------------
+--- Transman/SQL
+--- CHANGED 4/1/2012  MB Build
+--- created 07/01/2011  JA
+----------------------------------
+
+CREATE PROCEDURE [dbo].[SP_INTERF_QB_LOG_INS]
+(
+@EXPORT_DATE DATETIME,
+@COMPANYID VARCHAR(12),
+@PARAMS VARCHAR(40),
+@NEW_LOGID INT OUTPUT
+)
+AS
+BEGIN
+INSERT INTO [dbo].[INTERF_QB_LOG] WITH (ROWLOCK)
+(
+EXPORT_DATE, COMPANYID, PARAMS) VALUES (
+@EXPORT_DATE, @COMPANYID, @PARAMS)
+--return the id
+SET @NEW_LOGID = @@IDENTITY
+
+END --
+GO

@@ -1,0 +1,31 @@
+----------------------------------
+--- Transman/SQL
+--- Version 11.40 SQL Script
+--- TMT1140_AcctStruct_Procs.sql
+--- created 11/22/2010
+----------------------------------
+create FUNCTION TMT_GRPLKDEF_ASSIGN_BY_NAME (
+@DEFNAME [VARCHAR](24))
+RETURNS @ASSIGN TABLE (
+[RESULTID] int IDENTITY(1,1) NOT NULL,
+[GRPLKASSIGNID] [INTEGER] NULL,
+[GRPLKDEFID] [INTEGER] null,
+[KEY1] [VARCHAR](24) null,
+[KEY2] [VARCHAR] null,
+[KEY3] [VARCHAR](24) null,
+[ASSIGNVAL] [VARCHAR](32) null,
+[ACTIVECODE] [CHAR](1) null,
+[OPTIONS] [VARCHAR](24) null
+)
+
+AS
+BEGIN
+DECLARE @DEFID [INTEGER]
+
+SELECT @DEFID = [GRPLKDEFID]
+FROM [dbo].[GRPLKDEF]
+WHERE [GRPLKDEFNAME] = @DEFNAME
+
+RETURN
+END
+GO

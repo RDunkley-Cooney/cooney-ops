@@ -1,0 +1,194 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- TMT900_Script11.sql
+---  CHANGED 07/31/2017 SK WE-205977 Reverted Change for WE-205977
+---  CHANGED 04/05/2017 SK WE-205977 Don't update lastdone is less than current one.
+---  CHANGED 12/20/2016 SK WE-203793 Final rework of code for setting NextInterval
+---  CHANGED 12/14/2016 SK WE-203793 Reworked code to work for setting NextInterval
+---  CHANGED 11/13/2016 SK WE-203253 Reworked code to work FIXEDPM Trigger update to PKFACTOR
+---  CHANGED 11/13/2016 SK WE-203253 Save nextInterval for FIXEDPM Processing
+---  CHANGED 10/26/2016 SK WE-201769 Only do fixeddate processing if lastdone date is changed
+---  CHANGED 10/02/2016 SK WE-101659 Added code to set PMFIXEDDATE
+---  CHANGED 05/16/2007 MB
+---  CHANGED 05/13/2006 MB
+---  CHANGED 06/28/2001 MB
+----------------------------------
+
+CREATE TRIGGER [dbo].[TU_PMSCHED_MODIFIED]
+ON [dbo].[PMSCHED]
+FOR UPDATE
+AS
+BEGIN
+IF @@ROWCOUNT = 0 RETURN
+
+DECLARE @cnt INT
+
+SELECT @cnt = COUNT( * ) FROM Inserted
+
+PRINT @cnt
+PRINT 'TU_PMSCHED_MODIFIED'
+
+DECLARE @a               DATETIME
+, @b               DATETIME
+, @n1              NUMERIC(15, 6)
+, @n2              NUMERIC(15, 6)
+, @interval        NUMERIC(15, 6)
+, @LASTMILEAGE     NUMERIC(15, 6)
+, @PreviousMileage NUMERIC(15, 6)
+, @NEXTINTERVAL    NUMERIC(15, 6)
+, @LASTINTERVAL    NUMERIC(15, 6)
+, @basemiles       INT
+, @maxID           INT
+, @minID           INT
+DECLARE @remainder NUMERIC(15, 6)
+DECLARE @x2 NUMERIC(15, 6)
+
+SELECT @a = A.LASTDONE
+, @b = I.LASTDONE
+FROM   deleted A
+, INSERTED I
+WHERE  A.[UNITID]        = I.[UNITID]
+AND A.[COMPCDKEY] = I.[COMPCDKEY]
+AND A.[COMPCODE]  = I.[COMPCODE]
+
+---- Ensure that the lastdone is not less than the lastest lastdone date.
+--UPDATE A
+--SET    A.LASTDONE = D.LASTDONE
+--FROM   dbo.PMSCHED A
+--     , DELETED D
+--WHERE  A.[UNITID]        = D.[UNITID]
+--       AND A.[COMPCDKEY] = D.[COMPCDKEY]
+--       AND A.[COMPCODE]  = D.[COMPCODE]
+--       AND A.LASTDONE    < D.LASTDONE
+PRINT @a
+PRINT @b
+PRINT @n1
+PRINT @n2
+
+UPDATE [dbo].[PMSCHED]
+SET    [MODIFIED] = CAST(GETDATE() AS [SMALLDATETIME])
+, [MODIFIEDBY] = SUSER_SNAME()
+FROM   [dbo].[PMSCHED] A
+, INSERTED I
+WHERE  A.[UNITID]        = I.[UNITID]
+AND A.[COMPCDKEY] = I.[COMPCDKEY]
+AND A.[COMPCODE]  = I.[COMPCODE]
+
+-- update fixed date if enabled
+IF @a <> @b
+BEGIN
+IF ISNULL( [dbo].[TMT_GLOBALS_GLBVALUE]( 'C', 'TMT', 'PMFIXEDDATE' ), 'N' ) = 'Y'
+BEGIN
+PRINT 'doing fixeddate'
+
+UPDATE F
+SET    FIXEDDATE = DATEADD( YEAR, 1, F.FIXEDDATE )
+FROM   INSERTED P
+INNER JOIN dbo.PMFACTOR F
+ON P.[UNITID]        = F.[UNITID]
+AND P.[COMPCDKEY] = F.[COMPCDKEY]
+AND P.[COMPCODE]  = F.[COMPCODE]
+AND F.[INTERVAL]  = 365
+WHERE  ISNULL( F.FIXEDDATE, '01/02/1900' )        <> '01/02/1900'
+AND YEAR( DATEADD( YEAR, 1, F.FIXEDDATE )) <= YEAR( DATEADD( YEAR, 1, GETDATE()))
+AND P.SCHEDTYPE                            = 'I'
+END
+
+-- update fixed PM if enabled
+IF EXISTS ( SELECT 1
+FROM   inserted I
+INNER JOIN deleted D
+ON I.[PMSCHEDID] = D.[PMSCHEDID]
+WHERE  I.LASTDONE <> D.LASTDONE )
+IF ISNULL( [dbo].[TMT_GLOBALS_GLBVALUE]( 'C', 'TMT', 'PMFIXEDPM' ), 'N' ) = 'Y'
+BEGIN
+PRINT 'doing fixedpm'
+
+SELECT @minID = MIN( DEPRANK ) FROM Inserted
+
+SELECT @maxID = MAX( DEPRANK ) FROM Inserted
+
+WHILE @minID <= @maxID
+BEGIN
+SELECT @LASTMILEAGE = ( SELECT   TOP 1 LASTRDING
+FROM     Inserted P
+INNER JOIN [dbo].[PMFACTOR] F WITH ( NOLOCK )
+ON P.[UNITID]        = F.[UNITID]
+AND P.[COMPCDKEY] = F.[COMPCDKEY]
+AND P.[COMPCODE]  = F.[COMPCODE]
+AND F.[INTERVAL]  > .0
+INNER JOIN [dbo].[UNITMTR] U WITH ( NOLOCK )
+ON U.[UMETERID]      = F.[UMETERID]
+AND U.[UNITID]    = P.[UNITID]
+WHERE    P.SCHEDTYPE = 'D'
+AND U.METERDEFID IN ( SELECT METERDEFID
+FROM   dbo.METERDEF
+WHERE  METERUOM IN ( 'MILE', 'KM' )
+AND METERTYPE = 'ODOMETER' )
+ORDER BY U.LASTRDING DESC )
+
+SELECT @LASTMILEAGE = ISNULL( @LASTMILEAGE, 0 )
+
+SELECT @interval = F.INTERVAL
+, @NEXTINTERVAL = F.NEXTINTERVAL
+, @LASTINTERVAL = ISNULL( F.LASTINTERVALFIXEDPM, 0 )
+FROM   Inserted P
+INNER JOIN [dbo].[PMFACTOR] F WITH ( NOLOCK )
+ON P.[UNITID]        = F.[UNITID]
+AND P.[COMPCDKEY] = F.[COMPCDKEY]
+AND P.[COMPCODE]  = F.[COMPCODE]
+AND F.[INTERVAL]  > .0
+AND P.DEPRANK     = @minID
+
+IF ISNULL( @NEXTINTERVAL, 0 ) = 0
+BEGIN
+SET @NEXTINTERVAL = @interval
+SET @LASTINTERVAL = 0
+END
+
+PRINT 'LastMileage     ' + CAST(@LASTMILEAGE AS VARCHAR(50))
+PRINT 'interval        ' + CAST(@interval AS VARCHAR(50))
+PRINT 'Nextinterval    ' + CAST(@NEXTINTERVAL AS VARCHAR(50))
+PRINT 'Lastinterval    ' + CAST(@LASTINTERVAL AS VARCHAR(50))
+PRINT 'Min             ' + CAST(@minID AS VARCHAR(50))
+PRINT ''
+
+BEGIN
+PRINT 'In Update'
+
+SET @remainder = @LASTMILEAGE % @interval
+
+SELECT @x2 = ( @LASTMILEAGE - @remainder ) / @interval
+
+IF @remainder < ( @interval / 2 ) SET @basemiles = ( @x2 + 1 ) * @interval ELSE SET @basemiles = ( @x2 + 2 ) * @interval
+
+PRINT 'basemiles       ' + CAST(@basemiles AS VARCHAR(50))
+PRINT 'Min             ' + CAST(@minID AS VARCHAR(50))
+PRINT ''
+
+UPDATE F
+SET    F.NEXTINTERVAL = @basemiles
+, F.LASTINTERVALFIXEDPM = @NEXTINTERVAL
+FROM   dbo.PMFACTOR F
+INNER JOIN INSERTED P
+ON P.[UNITID]        = F.[UNITID]
+AND P.[COMPCDKEY] = F.[COMPCDKEY]
+AND P.[COMPCODE]  = F.[COMPCODE]
+AND F.FACTORTYPE  = 'M'
+WHERE  P.DEPRANK = @minID
+END
+
+SELECT @minID = MIN( DEPRANK )
+FROM   Inserted
+WHERE  Inserted.DEPRANK > @minID
+
+IF @minID IS NULL BREAK
+
+SET @LASTMILEAGE = NULL
+SET @NEXTINTERVAL = NULL
+END
+END
+END
+END
+GO

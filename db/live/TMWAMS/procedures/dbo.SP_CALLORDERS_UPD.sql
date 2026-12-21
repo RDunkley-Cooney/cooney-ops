@@ -1,0 +1,23 @@
+----------------------------------
+--- TRANSMAN FOR SQL
+--- VERSION 6.10 SQL SCRIPT
+---     TMT610_Build3.sql  
+---  CHANGED 12/11/2003  DLN
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_CALLORDERS_UPD]
+(
+@CALLID int,
+@CALLORDERID int,
+@ORDERID int,
+@COMPCODE varchar (12)
+)
+AS
+BEGIN
+	UPDATE [dbo].[CALLORDERS] with (ROWLOCK)
+	SET [CALLID] = @CALLID,
+	[ORDERID] = @ORDERID,
+	[COMPCODE] = @COMPCODE
+	WHERE
+	[CALLORDERS].[CALLORDERID] = @CALLORDERID
+END
+GO

@@ -1,0 +1,42 @@
+---------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL Script
+--- TMT1230_GP_Tables.sql
+--- CHANGED 3/29/2012  MB Version Change
+--- created 07/01/2011
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_INTERF_GP_AP_DIST_ARCHIVE_INS]
+(
+@ENTRY_ID INT ,
+@DOC_NO INT ,
+@ACCOUNT VARCHAR(75) ,
+@DIST_TYPE INT ,
+@DEBIT_AMT DECIMAL(15, 6) ,
+@CREDIT_AMT DECIMAL(15, 6) ,
+@DIST_REF VARCHAR(30) ,
+@COMPANY VARCHAR(12)
+)
+AS
+BEGIN
+
+INSERT  INTO [dbo].[INTERF_GP_AP_DIST_ARCHIVE] WITH ( ROWLOCK )
+( ENTRY_ID ,
+DOC_NO ,
+ACCOUNT ,
+DIST_TYPE ,
+DEBIT_AMT ,
+CREDIT_AMT ,
+DIST_REF ,
+COMPANY
+)
+VALUES  ( @ENTRY_ID ,
+@DOC_NO ,
+@ACCOUNT ,
+@DIST_TYPE ,
+@DEBIT_AMT ,
+@CREDIT_AMT ,
+@DIST_REF ,
+@COMPANY
+)
+END
+GO

@@ -1,0 +1,24 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script9.sql
+--- NATC Service Locator Subset
+---  CHANGED 06/06/2006  MB
+---  CHANGED 06/08/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[FN_DISTANCE]
+(
+@LAT1 [SMALLMONEY],
+@LONG1 [SMALLMONEY],
+@LAT2 [SMALLMONEY],
+@LONG2 [SMALLMONEY],
+@FN_DISTANCE [SMALLMONEY] OUTPUT)
+--RETURNS SMALLMONEY
+AS
+BEGIN
+SET @FN_DISTANCE = [dbo].[TMT_DISTANCE] (@LAT1,
+@LONG1,
+@LAT2,
+@LONG2)
+END
+GO

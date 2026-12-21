@@ -1,0 +1,16 @@
+----------------------------------  
+--- TRANSMAN FOR SQL
+--- VERSION 5.00 SQL SCRIPT
+---     TMT500_BUILD1.sql   
+---  CHANGED 082802-2 MB  
+----------------------------------
+CREATE PROCEDURE [DBO].[SP_DBIMPORT_DEL]
+ (
+  @DBIMPORTID INT
+ )
+ AS
+BEGIN
+DELETE FROM DBIMPORT 
+ WHERE  DBIMPORTID = @DBIMPORTID 
+END;
+GO

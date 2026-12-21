@@ -1,0 +1,18 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 10.00 SQL SCRIPT
+--- TMT1000_Script1.sq
+--- CREATED 03/06/2009 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_REASONMAP_DEL](
+@REASONMAPID [INT])
+AS
+BEGIN
+
+UPDATE [dbo].[REASONMAP]
+SET [ACTIVECODE] = 'N'
+WHERE [REASONMAPID] = @REASONMAPID
+
+
+END
+GO

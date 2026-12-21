@@ -1,0 +1,16 @@
+----------------------------------  
+--- TRANSMAN FOR WINDOWS   
+--- NATC Service Locator Subset 
+--- VERSION 7.00 SQL SCRIPT 
+---   TMT700_Build8.sql 
+---  CHANGED 11/22/2004  MB   
+----------------------------------
+CREATE PROCEDURE [dbo].[LOCATORVENDORCOMMENT_DELETE]
+	@VENDORID INTEGER,
+    @ACCOUNT INTEGER,
+	@MESSAGE VARCHAR(255) = NULL OUTPUT
+AS
+DELETE FROM [dbo].[LOCATORVENDORCOMMENT]
+ WHERE  [VENDORID] = @VENDORID AND
+        [ACCOUNT]  = @ACCOUNT
+GO

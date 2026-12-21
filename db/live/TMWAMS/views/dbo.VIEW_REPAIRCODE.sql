@@ -1,0 +1,6 @@
+create view VIEW_REPAIRCODE
+AS
+SELECT     CODE, DESCRIP
+FROM         dbo.CMPONENT
+WHERE     (CODE <> 'New Node') AND (LEN(CODE) = 7)
+GO

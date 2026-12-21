@@ -1,0 +1,16 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+---  CHANGED 06/07/2006  MB
+--- created  05/16/2005  JA
+----------------------------------
+CREATE FUNCTION [dbo].[TMT_FLOAT_TO_INT] (
+@AMT [DECIMAL](15,6),
+@PRECISION [INTEGER])
+RETURNS [DECIMAL](15,0)
+AS
+BEGIN
+RETURN CONVERT(DECIMAL(15,0),ROUND(@AMT,@PRECISION)*POWER(10,@PRECISION))
+END
+GO

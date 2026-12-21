@@ -1,0 +1,20 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 9.50.0101 SQL SCRIPT
+--- TMT950_Script1.sql
+---  CREATED 10/17/2008  BD
+----------------------------------
+create FUNCTION TMT_DHL_DATE (@DATE DATETIME) RETURNS VARCHAR(10)
+AS
+BEGIN
+DECLARE @DD CHAR(3)
+DECLARE @MM CHAR(3)
+DECLARE @YYYY CHAR(4)
+
+SELECT @DD = [dbo].[TMT_FORMAT_INT](DAY(@DATE), 2) + '.'
+SELECT @MM = [dbo].[TMT_FORMAT_INT](MONTH(@DATE), 2) + '.'
+SELECT @YYYY = [dbo].[TMT_FORMAT_INT](YEAR(@DATE), 4)
+
+RETURN @DD + @MM + @YYYY
+END
+GO

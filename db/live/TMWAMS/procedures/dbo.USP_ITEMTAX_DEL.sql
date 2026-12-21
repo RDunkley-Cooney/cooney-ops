@@ -1,0 +1,18 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- CREATED 5/2/2014  SK PCR:9560
+---------------------------------
+CREATE PROCEDURE [dbo].[USP_ITEMTAX_DEL]
+(
+@ERRORID [INTEGER] OUTPUT ,
+@ITEMTAXID [INTEGER]
+
+)
+AS
+BEGIN
+SET @ERRORID = 0
+
+DELETE  FROM [dbo].[ITEMTAX]
+WHERE   [ITEMTAXID] = @ITEMTAXID
+END
+GO

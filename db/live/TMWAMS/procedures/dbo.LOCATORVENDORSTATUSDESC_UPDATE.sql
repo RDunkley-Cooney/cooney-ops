@@ -1,0 +1,15 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build2.sql
+---  CHANGED 08/02/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[LOCATORVENDORSTATUSDESC_UPDATE]
+@STATUS char(1) ,
+@STATUSDESC varchar(15)
+
+AS
+UPDATE  [dbo].[LOCATORVENDORSTATUSDESC] SET [STATUSDESC] = @STATUSDESC
+WHERE [STATUS] = @STATUS
+GO

@@ -1,0 +1,17 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 6.00 SQL SCRIPT
+--- TMT600_Build5.sql
+--- 08/18/2003  MB
+----------------------------------
+CREATE PROCEDURE [SP_FIXEDCOST_DEL]
+(
+@FIXEDCOSTID INTEGER
+)
+AS
+BEGIN
+DELETE FROM FIXEDCOST
+WHERE
+FIXEDCOSTID = @FIXEDCOSTID
+END
+GO

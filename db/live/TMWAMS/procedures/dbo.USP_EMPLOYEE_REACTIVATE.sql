@@ -1,0 +1,33 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 10/29/2013 MB (PCR: 9231)
+----------------------------------
+CREATE PROCEDURE dbo.USP_EMPLOYEE_REACTIVATE
+@ERRORID [INTEGER] OUTPUT
+,@EMPDRVID [INTEGER]
+AS
+BEGIN
+SET @ERRORID = 0
+
+
+
+IF ( SELECT  COUNT(1)
+FROM    [dbo].[EMPLOYEE] WITH ( NOLOCK )
+WHERE   [EMPDRVID] = @EMPDRVID
+) = 0
+BEGIN
+SET @ERRORID = 564 --Invalid Employee
+END
+ELSE
+BEGIN
+UPDATE  [dbo].[EMPLOYEE]
+SET     [ACTIVECODE] = 'Y'
+WHERE   [EMPDRVID] = @EMPDRVID
+END
+
+
+
+
+END
+GO

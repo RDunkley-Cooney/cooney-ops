@@ -1,0 +1,21 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 9.40.00 SQL SCRIPT
+---    TMT940_Script1.sql
+--- CHANGED 08/08/2008 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_EFIELDSTYPES_UPD](@EFIELDSTYPESID        [INTEGER],
+@EFIELDSID             [INTEGER]  = NULL,
+@TYPE                  [VARCHAR](40)
+)
+AS
+BEGIN
+SET @TYPE   =  UPPER([dbo].[TMT_TRIM]([dbo].[TMT_RIPOUTQUOTES]([dbo].[TMT_TRIM](@TYPE))))
+
+
+UPDATE [dbo].[EFIELDSTYPES]
+SET  [TYPE]=@TYPE,
+[EFIELDSID]= @EFIELDSID
+WHERE [EFIELDSTYPESID] = @EFIELDSTYPESID
+END
+GO

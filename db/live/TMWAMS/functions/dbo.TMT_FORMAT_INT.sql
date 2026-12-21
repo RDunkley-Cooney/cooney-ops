@@ -1,0 +1,16 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 9.50. SQL SCRIPT
+--- TMT950_Script1.sql
+---  CREATED 10/17/2008  BD
+----------------------------------
+create FUNCTION TMT_FORMAT_INT (@I INT, @ZERO_PAD_LEN INT) RETURNS VARCHAR(20)
+AS
+BEGIN
+DECLARE @RES VARCHAR(20)
+
+SET @RES = CONVERT(VARCHAR(20), @I)
+
+RETURN REPLICATE('0', @ZERO_PAD_LEN - LEN(@RES)) + @RES
+END
+GO

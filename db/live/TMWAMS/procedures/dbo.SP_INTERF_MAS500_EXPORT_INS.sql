@@ -1,0 +1,35 @@
+----------------------------------
+--- Transman/SQL
+--- Version 12.10 SQL SCRIPT
+--- TMT1210_MAS500_Tables.sql
+--- created 07/01/2011 JA
+----------------------------------
+
+CREATE PROCEDURE [dbo].[SP_INTERF_MAS500_EXPORT_INS]
+(
+@LOG_ID INT,
+@DOC_ID INT,
+@SECTION_ID INT,
+@INVOICENO CHAR(12),
+@STATUS VARCHAR(12),
+@NEW_EXPORTID INT OUTPUT
+)
+AS
+BEGIN
+INSERT INTO [dbo].[INTERF_MAS500_EXPORT] WITH (ROWLOCK)
+(
+LOG_ID,
+DOC_ID,
+SECTION_ID,
+INVOICENO,
+STATUS) VALUES (
+@LOG_ID,
+@DOC_ID,
+@SECTION_ID,
+@INVOICENO,
+@STATUS)
+--return the id
+SET @NEW_EXPORTID = @@IDENTITY
+
+END --
+GO

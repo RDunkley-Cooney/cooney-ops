@@ -1,0 +1,23 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 6.00 SQL SCRIPT
+--- TMT600_Build7.sql
+--- CHANGED 09/17/2003  JA
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_ACCTTRANAP_DEL]
+(
+@DOCID int,
+@TRANSID int,
+@ACCOUNTID char(24)
+)
+AS
+BEGIN
+
+DELETE FROM
+[dbo].[ACCTTRANAP] WITH (ROWLOCK)
+WHERE
+DOCID          = @DOCID and
+TRANSID      = @TRANSID and
+ACCOUNTID = @ACCOUNTID
+END --SP_ACCTTRANAP_DEL
+GO

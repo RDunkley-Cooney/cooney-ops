@@ -1,0 +1,17 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+--- CREATED 08/03/2006 MB
+----------------------------------
+create FUNCTION TMT_EMPLOYEE (@EMPDRIVID [INTEGER])
+RETURNS [VARCHAR](12)
+AS
+BEGIN
+DECLARE @EMPID [VARCHAR](12)
+SELECT  @EMPID = [EMPID]
+FROM [dbo].[EMPLOYEE]
+WHERE [EMPDRVID] = @EMPDRIVID
+RETURN @EMPID
+END
+GO

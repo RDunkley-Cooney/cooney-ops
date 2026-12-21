@@ -1,0 +1,22 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 11.30.01 SQL SCRIPT
+---   TMWAMS1120_script3.sql
+---
+---
+---  CHANGED 09/21/2010 MB
+---  CHANGED 02.14.01-2 MB
+----------------------------------
+CREATE PROCEDURE SP_UPDATE_LASTREAD
+@UMETERID       [INTEGER],
+@READDAY        [DATETIME], /*(02.14.2001-2)*/
+@READING        [NUMERIC](15, 6), /*(02.14.2001-1)*/
+@READTYPE       [CHAR](1)
+AS
+BEGIN
+EXEC  USP_LASTREAD_UPD  @UMETERID,
+@READDAY,
+@READING,
+@READTYPE
+END
+GO

@@ -1,0 +1,81 @@
+/*******************************************************************************************************************
+-- PROVIDES SP_ORDERASSIGNTASKS_CREATE
+-- REQUIRES WE-214325
+-- MINVERSION 18.2
+
+--- TMT AMS from TMWSYSTEMS
+
+Revision History:
+----------------------------------
+--- CHANGED 08/01/2018 JJ WE-214325  Added new column 'USERCHGABLE' in 'ORDERASSIGNTASKS' table
+--- VERSION 11.30.00 SQL SCRIPT
+--- TMT1120_Script3.sql
+--- CHANGED 08/02/2011 NNP PCR:6864
+--  CHANGED 04/20/2008 RA See note below
+--- CHANGED 04/17/2008 MB
+--- CHANGED 01/02/2008 MB
+--- CHANGED 12/21/2007 MB
+--- CHANGED 09/09/2007 MB
+--- CHANGED 06/25/2007 MB
+--- CHANGED 02/10/2006 MB
+--- CHANGED 02/08/2006 MB
+--- CHANGED 02/06/2006 MB
+
+********************************************************************************************************************/
+CREATE PROCEDURE [dbo].[SP_ORDERASSIGNTASKS_CREATE]
+( @ORDERASSIGNTASKSID [INTEGER] OUTPUT,
+@ORDERID            [INTEGER],
+@SECTION            [INTEGER],
+@JOBCODEID          [INTEGER]        = NULL,
+@JOBSFLTID          [INTEGER]        = NULL,
+@DESCRIP            [VARCHAR](60)    = NULL,
+@REQCOMMENT         [CHAR](1)        = 'Y',
+@REQUIRED           [CHAR](1)        = 'Y',
+@COMMENT            [VARCHAR](60)    = NULL,
+@CHECKED            [CHAR](1)        = 'N',
+@EMPDRVID           [INTEGER]        = NULL,
+@CHECKEDDATE        [SMALLDATETIME]  = NULL,
+@ESTTIME            [NUMERIC](15,6)  = NULL,
+@SRTTIME            [NUMERIC](15,6)  = NULL,
+@FLATRATE           [NUMERIC](15,6)  = NULL,
+@FIXEDPRICE         [CHAR] (1)       = 'N',
+@FIXEDPRICEAMOUNT   [NUMERIC](15,6)  = NULL,
+@PARTDOLLARLIMIT    [NUMERIC](15,6)  = NULL,
+@FLUIDDOLLARLIMIT   [NUMERIC](15,6)  = NULL,
+@TASKMSTID          [INTEGER]        = NULL,
+@FIXEDPARTAMOUNT    [NUMERIC](15,6)  = NULL,
+@FIXEDLABORAMOUNT   [NUMERIC](15,6)  = NULL,
+@USERCHGABLE     [CHAR] (1)          = 'Y'
+)
+AS
+BEGIN
+EXEC [dbo].[USP_ORDERASSIGNTASKS_CREATE] @ORDERASSIGNTASKSID OUTPUT,
+@ORDERID,
+@SECTION,
+@JOBCODEID,
+@JOBSFLTID,
+@DESCRIP,
+@REQCOMMENT,
+@REQUIRED,
+@COMMENT,
+@CHECKED,
+@EMPDRVID,
+@CHECKEDDATE,
+@ESTTIME,
+@SRTTIME,
+@FLATRATE,
+@FIXEDPRICE,
+@FIXEDPRICEAMOUNT,
+@FIXEDPARTAMOUNT,
+@FIXEDLABORAMOUNT,
+@PARTDOLLARLIMIT,
+@FLUIDDOLLARLIMIT,
+NULL,
+NULL,
+NULL,
+NULL,
+NULL,
+@USERCHGABLE
+
+END
+GO

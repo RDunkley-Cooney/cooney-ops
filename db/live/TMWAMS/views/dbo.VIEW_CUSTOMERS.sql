@@ -1,0 +1,11 @@
+CREATE VIEW [dbo].[VIEW_CUSTOMERS]
+AS
+----------------------------------
+--- CHANGED 11/16/2012 BP PCR: 8114
+---  CHANGED 02/22/2008  MB
+---  CHANGED 05/31/2006  MB
+---------------------------------
+SELECT CUSTOMERNAME AS CUSTID,[NAME],[MODIFIED]
+FROM [dbo].[CUSTOMERS] (NOLOCK)
+WHERE  [ACTIVECODE] = 'Y'
+GO

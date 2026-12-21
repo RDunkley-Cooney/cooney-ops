@@ -1,0 +1,246 @@
+-- Stored Procedure
+
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- CHANGED 04/05/2017 CR WE-206522, Changed @PARTNUMBER to PARTNUMBER in update statement
+--- CHANGED 09/07/2016 SK WE-201814, was not processing correctly, changed to use Find out of balance script
+--- CHANGED 08/18/2015 MB (TASK: 1574)  remove onhand > 0 from the primary query
+--- CHANGED 02/24/2015 MB (TASK: 238)  We cannot allow serial parts to be done this way because we will loose Serial Numbers or get the wrong one.
+---                                    This includes Kits.
+--- CHANGED 02/24/2015 MB (TASK: 238)  Log to Integration_audit if cannot send mail
+--- CREATED 01/20/2015 MB (TASK: 238) correct parts out of balance
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_INVENTORY_OUTOFBAL_SYNC]
+AS
+BEGIN
+DECLARE @MINTEMPID [INTEGER]
+DECLARE @MAXTEMPID [INTEGER]
+DECLARE @ITEMID [INTEGER]
+DECLARE @ONHAND [NUMERIC](15, 6)
+DECLARE @PARTNUMBER [VARCHAR](24)
+DECLARE @SHOPID [VARCHAR](12)
+DECLARE @MAILPROFILE [sysname]
+DECLARE @BLANK [CHAR](1)
+DECLARE @NO [CHAR](1)
+DECLARE @EMAILADDRESS [VARCHAR](1000)
+DECLARE @BODYEMAIL [VARCHAR](6000)
+DECLARE @SUBJECT [VARCHAR](4000)
+DECLARE @INTEGRATIONID [INTEGER]
+DECLARE @USERSID [INTEGER]
+DECLARE @STATUS [VARCHAR](12)
+DECLARE @INTERADTID [INTEGER]
+DECLARE @DEBUG [INTEGER]
+DECLARE @BINLIST [VARCHAR](4000)
+
+SET @BLANK = CHAR( 32 )
+SET @STATUS = 'ERROR'
+
+SELECT @INTEGRATIONID = dbo.[TMT_INTEGRATIONID]( 'TMWAMS' )
+
+SELECT @USERSID = USERSID
+FROM   [dbo].[USERS] WITH ( NOLOCK )
+WHERE  USERNAME = SUSER_SNAME()
+
+IF ISNULL( @USERSID, -1 ) = -1
+BEGIN
+SELECT @USERSID = USERSID
+FROM   [dbo].[USERS] WITH ( NOLOCK )
+WHERE  USERNAME = 'SYSDBA'
+END
+
+DECLARE @ITEMOUTOFBALANCE TABLE
+(
+[TEMPID]     [INTEGER]        IDENTITY(1, 1) NOT NULL
+, [ITEMID]     [INTEGER]        NULL
+, ITEM_OH      [NUMERIC](15, 6) NULL
+, ITEMINV_OH   [NUMERIC](15, 6) NULL
+, ITEMCOST_OH  [NUMERIC](15, 6) NULL
+--     , [ONHAND] [NUMERIC](15, 6) NULL
+, [PARTNUMBER] [VARCHAR](24)    NULL
+, [SHOPID]     [VARCHAR](12)    NULL,
+PRIMARY KEY CLUSTERED ( [TEMPID] ))
+
+IF ( SELECT COUNT( 1 )
+FROM   msdb.dbo.sysmail_profile
+WHERE  [name] = 'SQL Support' ) = 0
+BEGIN
+BEGIN TRY
+SELECT TOP 1 @MAILPROFILE = [name]
+FROM   msdb.dbo.sysmail_profile MP
+INNER JOIN [msdb].[dbo].[sysmail_principalprofile] MPP
+ON MP.[profile_id]    = MPP.[profile_id]
+AND MPP.is_default = 1
+
+IF ISNULL( @MAILPROFILE, @BLANK ) = @BLANK
+BEGIN
+SELECT TOP 1 @MAILPROFILE = [name]
+FROM   msdb.dbo.sysmail_profile MP
+INNER JOIN [msdb].[dbo].[sysmail_principalprofile] MPP
+ON MP.[profile_id]    = MPP.[profile_id]
+AND MPP.is_default = 0
+END
+END TRY
+BEGIN CATCH
+SELECT @MAILPROFILE = 'SQL Support'
+SET @BODYEMAIL = 'Cannot return Mail Profile for ' + @MAILPROFILE
+EXECUTE [dbo].[USP_INTEGRATION_AUDIT_CREATE] @INTERADTID OUTPUT
+, @USERSID
+, @STATUS
+, @BODYEMAIL
+, @INTEGRATIONID
+END CATCH
+END
+ELSE BEGIN
+SELECT @MAILPROFILE = 'SQL Support'
+END
+
+INSERT INTO @ITEMOUTOFBALANCE ( [ITEMID]
+, ITEM_OH
+, ITEMINV_OH
+, ITEMCOST_OH )
+SELECT   DISTINCT I.ITEMID
+, I.ONHAND AS ITEM_OH
+, ( SELECT SUM( ONHAND )
+FROM   ITEMINV WITH ( NOLOCK )
+WHERE  ITEMID = I.ITEMID ) AS ITEMINV_OH
+, ( SELECT SUM( QTY )
+FROM   ITEMCOST WITH ( NOLOCK )
+WHERE  ITEMID = I.ITEMID ) AS ITEMCOST_OH
+FROM     ITEM I
+LEFT OUTER JOIN ITEMINV V WITH ( NOLOCK )
+ON V.ITEMID = I.ITEMID
+LEFT OUTER JOIN ITEMCOST C WITH ( NOLOCK )
+ON C.ITEMID = I.ITEMID
+WHERE    I.ONHAND                                <> ( SELECT SUM( ONHAND )
+FROM   ITEMINV WITH ( NOLOCK )
+WHERE  ITEMID = I.ITEMID )
+OR ( I.ONHAND                           <> ( SELECT SUM( QTY )
+FROM   ITEMCOST WITH ( NOLOCK )
+WHERE  ITEMID = I.ITEMID ))
+OR ( ( SELECT SUM( QTY )
+FROM   ITEMCOST
+WHERE  ITEMID = I.ITEMID ) IS NULL )
+AND ( I.ONHAND                       > 0
+OR ( SELECT SUM( QTY )
+FROM   ITEMCOST WITH ( NOLOCK )
+WHERE  ITEMID = I.ITEMID ) > 0 )
+AND I.[ACTIVECODE]                   = 'Y'
+AND I.[SERIALPART]                   = 'N'
+AND I.ITEMTYPE NOT IN ( 'KIT' )
+ORDER BY 1
+
+UPDATE I
+SET    PARTNUMBER = ISNULL( I2.PARTNUMBER, 'UNKNOWN' )
+, SHOPID = I2.SHOPID
+FROM   @ITEMOUTOFBALANCE AS I
+LEFT OUTER JOIN [dbo].[ITEM] AS I2
+ON I2.[ITEMID]         = I.[ITEMID]
+AND I2.[SERIALPART] = 'N'
+AND I2.ITEMTYPE NOT IN ( 'KIT' )
+
+SELECT *
+FROM   @ITEMOUTOFBALANCE
+
+SELECT @MINTEMPID = ISNULL( MIN( [TEMPID] ), 1 )
+FROM   @ITEMOUTOFBALANCE
+SELECT @MAXTEMPID = [dbo].[TMT_INCREMENT]( ISNULL( MAX( [TEMPID] ), 1 ))
+FROM   @ITEMOUTOFBALANCE
+
+WHILE @MINTEMPID < @MAXTEMPID
+AND ( ( SELECT COUNT( 1 )
+FROM   @ITEMOUTOFBALANCE ) > 0 )
+BEGIN
+SELECT @ITEMID = [ITEMID]
+, @ONHAND = ISNULL( ITEMCOST_OH, 0 )
+, @SHOPID = [SHOPID]
+, @PARTNUMBER = [PARTNUMBER]
+FROM   @ITEMOUTOFBALANCE
+WHERE  [TEMPID] = @MINTEMPID
+
+SELECT @EMAILADDRESS = [EMAIL]
+FROM   [dbo].[SHOP] AS S
+WHERE  [SHOPID] = @SHOPID
+
+SELECT 'calling USP_INVENTORY_OUTOFBAL_UPD'
+, @ITEMID
+, @ONHAND
+
+EXEC [dbo].[USP_INVENTORY_OUTOFBAL_UPD] @ITEMID, @ONHAND
+
+SET @BINLIST = NULL
+
+SELECT   @BINLIST = COALESCE(RTRIM( @BINLIST ) + ', ', '') + BINID
+FROM     dbo.ITEMINV INV
+WHERE    [ITEMID] = @ITEMID
+ORDER BY BINID
+
+IF ISNULL( @EMAILADDRESS, @BLANK ) <> @BLANK
+BEGIN
+PRINT 'SENDING EMAIL'
+SET @SUBJECT =
+dbo.[TMT_TRIM]( ISNULL( @SHOPID, @BLANK )) + ' Part Number:' + dbo.[TMT_TRIM]( CAST(@PARTNUMBER AS [VARCHAR](24))) + ' for shop ' + @SHOPID
+SET @BODYEMAIL =
+'Parts out of Balance:  Partnumber: ' + dbo.[TMT_TRIM]( ISNULL( @PARTNUMBER, 'Unknown ' )) + ' for Shopid :'
++ dbo.[TMT_TRIM]( ISNULL( @SHOPID, 'Unknown ' )) + ' has been adjusted to ' + dbo.[TMT_TRIM]( CAST(@ONHAND AS [VARCHAR](24)))
++ ' please use Bin to Bin Transfers to resync you bins.' + ' The bins where ' + dbo.[TMT_TRIM]( @BINLIST ) + '.'
++ ' If you have any question please contact your system administrator.'
+
+EXECUTE [dbo].[USP_INTEGRATION_AUDIT_CREATE] @INTERADTID OUTPUT
+, @USERSID
+, @STATUS
+, @BODYEMAIL
+, @INTEGRATIONID
+
+BEGIN TRY
+EXEC msdb.dbo.sp_send_dbmail @profile_name = @MAILPROFILE
+, @recipients = @EMAILADDRESS
+, @subject = @SUBJECT
+, @body = @BODYEMAIL
+END TRY
+BEGIN CATCH
+SET @BODYEMAIL =
+'Parts out of Balance:  Partnumber: ' + dbo.[TMT_TRIM]( ISNULL( @PARTNUMBER, 'Unknown ' )) + ' for Shopid :'
++ dbo.[TMT_TRIM]( ISNULL( @SHOPID, 'Unknown ' )) + ' has been not been adjusted to ' + dbo.[TMT_TRIM]( CAST(@ONHAND AS [VARCHAR](24)))
++ ' please use Bin to Bin Transfers to resync you bins.' + ' The bins where ' + dbo.[TMT_TRIM]( @BINLIST ) + '.'
++ ' If you have any question please contact your system administrator.'
+
+EXECUTE [dbo].[USP_INTEGRATION_AUDIT_CREATE] @INTERADTID OUTPUT
+, @USERSID
+, @STATUS
+, @BODYEMAIL
+, @INTEGRATIONID
+
+SELECT @ONHAND
+, @ITEMID
+, @SHOPID
+, @PARTNUMBER
+END CATCH
+END
+ELSE
+BEGIN
+SET @BODYEMAIL =
+'Parts out of Balance:  Partnumber: ' + dbo.[TMT_TRIM]( ISNULL( @PARTNUMBER, 'Unknown ' )) + ' for Shopid :'
++ dbo.[TMT_TRIM]( ISNULL( @SHOPID, 'Unknown ' )) + ' has been not been adjusted to ' + dbo.[TMT_TRIM]( CAST(@ONHAND AS [VARCHAR](24)))
++ ' please use Bin to Bin Transfers to resync you bins.' + ' The bins where ' + dbo.[TMT_TRIM]( @BINLIST ) + '.'
++ ' If you have any question please contact your system administrator.'
+
+EXECUTE [dbo].[USP_INTEGRATION_AUDIT_CREATE] @INTERADTID OUTPUT
+, @USERSID
+, @STATUS
+, @BODYEMAIL
+, @INTEGRATIONID
+
+SELECT @ONHAND
+, @ITEMID
+, @SHOPID
+, @PARTNUMBER
+END
+
+SET @ONHAND = NULL
+SET @ITEMID = NULL
+SET @SHOPID = NULL
+SET @PARTNUMBER = NULL
+SET @MINTEMPID = dbo.[TMT_INCREMENT]( @MINTEMPID )
+END
+END
+GO

@@ -1,0 +1,71 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+--- CHANGED 10/29/2013  MB
+---  CHANGED 6/30/2011 MB (PCR: 7419)
+---  CREATED 03/13/2007  MB
+----------------------------------
+CREATE  PROCEDURE [dbo].[USP_VENDORS_DEL]
+(
+@VENDORID [VARCHAR](12)
+)
+AS
+BEGIN
+DECLARE @CANDELETE [SMALLINT]
+
+SELECT  @CANDELETE = [dbo].[TMT_VENDOR_CANDELETE](@VENDORID)
+
+
+
+
+IF @CANDELETE >= 2 --NO DELETE
+BEGIN
+RAISERROR ('Vendor %s is in use and cannot be deleted.',16, 1,@VENDORID)
+END
+ELSE
+IF @CANDELETE = 1 --SOFT DELETE
+BEGIN
+UPDATE  [dbo].[VENDORS]
+SET     [ACTIVECODE] = 'N'
+WHERE   [VENDORID] = @VENDORID
+END
+ELSE
+IF @CANDELETE = 0 -- FULL DELETE
+BEGIN
+/*  DELETE parent code of "VENDORS" for all children in "ITEMREQ"  */
+DELETE FROM [ITEMREQ]
+WHERE  [VENDORID] = @VENDORID
+/*  DELETE parent code of "VENDORS" for all children in "ITEMSUPL"  */
+DELETE FROM [ITEMSUPL]
+WHERE  [VENDORID] = @VENDORID
+/*  DELETE parent code of "VENDORS" for all children in "TAXGROUP"  */
+DELETE FROM [TAXGROUP]
+WHERE  [VENDORID] = @VENDORID
+/*  DELETE parent code of "VENDORS" for all children in "TAXMETHOD"  */
+DELETE FROM [TAXMETHOD]
+WHERE  [VENDORID] = @VENDORID
+/*  DELETE parent code of "VENDORS" for all children in "VENDACCT"  */
+DELETE FROM [VENDACCT]
+WHERE  [VENDORID] = @VENDORID
+/*  DELETE parent code of "VENDORS" for all children in "VENDCOST"  */
+DELETE FROM [VENDCOST]
+WHERE  [VENDORID] = @VENDORID
+/*  DELETE parent code of "VENDORS" for all children in "VENDACCT"  */
+DELETE FROM [VENDCTACT]
+WHERE  [VENDORID] = @VENDORID
+
+/*  DELETE parent code of "VENDORS" for all children in "VENDORSKILLS"  */
+DELETE FROM [VENDORSKILLS]
+WHERE  [VENDORID] = @VENDORID
+
+/* DELETE parent code of "VENDORS" for all children in "IMPXREF"  */
+DELETE FROM [IMPXREF]
+WHERE  [XREF] = 'VENDORID'
+AND [TMTVALUE] = @VENDORID
+
+DELETE FROM [VENDORS]
+WHERE  [VENDORID] = @VENDORID
+END
+
+END
+GO

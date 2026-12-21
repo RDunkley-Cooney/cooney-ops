@@ -1,0 +1,24 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build2.sql
+---  CHANGED 08/02/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[TIMEZONES_SET]
+@TZID char(1),
+@TZDESC varchar(25)
+AS
+
+IF EXISTS(
+SELECT [TZID]
+FROM TIMEZONES
+WHERE [TZID] = @TZID
+)
+BEGIN
+EXEC TIMEZONES_UPDATE @TZID, @TZDESC
+END
+BEGIN
+EXEC TIMEZONES_INSERT @TZID, @TZDESC
+END
+GO

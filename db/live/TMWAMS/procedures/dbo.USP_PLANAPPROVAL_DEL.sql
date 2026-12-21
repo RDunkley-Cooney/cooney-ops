@@ -1,0 +1,17 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.11.01 SQL SCRIPT
+---   TMWAMS1110_script1.sql
+--- CREATED 01/26/2010  MB PCR 6574
+----------------------------------
+CREATE PROCEDURE  [dbo].[USP_PLANAPPROVAL_DEL]
+(
+@PLANAPPROVALID [INT]
+)
+AS
+BEGIN
+
+SELECT @PLANAPPROVALID
+
+END
+GO

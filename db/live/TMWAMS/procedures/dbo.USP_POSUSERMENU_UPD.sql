@@ -1,0 +1,18 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSUSERMENU_UPD]
+@ID            [INTEGER],
+@USERROLE      [VARCHAR](20),
+@SECTIONITEMID [INTEGER],
+@USER          [INTEGER]
+AS
+UPDATE [dbo].[POSUSERMENU]
+SET [USERROLE] = @USERROLE,
+[SECTIONITEMID]=@SECTIONITEMID
+WHERE [SECTIONITEMID] = @ID AND
+[USERROLE] = @USER
+GO

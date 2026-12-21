@@ -1,0 +1,24 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build2.sql
+---  CHANGED 06/08/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[LOCATORSERVICE_DELETE]
+@SERVICEID INTEGER,
+@MESSAGE VARCHAR(255) = NULL OUTPUT
+AS
+IF EXISTS (
+SELECT *
+FROM [dbo].[LOCATORVENDORSERVICE]
+WHERE [SERVICEID] = @SERVICEID
+)
+BEGIN
+SET @MESSAGE = 'Vendors still exist for this category'
+RETURN
+END
+
+DELETE [dbo].[LOCATORSERVICE]
+WHERE [SERVICEID] = @SERVICEID
+GO

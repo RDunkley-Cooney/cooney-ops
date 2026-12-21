@@ -1,0 +1,22 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+---  CHANGED 07/13/2006  MB
+---------------------------------
+create FUNCTION TMT_ORDERSORDERIDCOUNT
+(
+@UNITID [INTEGER]
+)
+RETURNS [INTEGER]
+AS
+BEGIN
+DECLARE @COUNT [INTEGER]
+
+SELECT @COUNT = COUNT(ORDERID)
+FROM ORDERS (NOLOCK)
+WHERE UNITID=  @UnitID
+
+RETURN @COUNT
+END
+GO

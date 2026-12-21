@@ -1,0 +1,24 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 10.20 SQL SCRIPT
+--- TMT1020_Script1.sql
+--- CREATED 08/03/2009 MB
+---------------------------------
+create FUNCTION TMT_ISPM (
+@CODE [VARCHAR] (12)
+)
+RETURNS [CHAR](1)
+AS
+BEGIN
+DECLARE @ISPM [CHAR](1)
+SET @ISPM = CHAR(78)
+IF (SELECT TOP 1 COUNT(1)
+from PMSCHED P (NOLOCK)
+WHERE P.COMPCODE = @CODE) > 0
+BEGIN
+SET @ISPM = CHAR(89)
+END
+
+RETURN @ISPM
+END
+GO

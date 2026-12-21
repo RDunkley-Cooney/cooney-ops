@@ -1,0 +1,33 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 10/29/2013 MB (PCR: 9231)
+----------------------------------
+CREATE PROCEDURE dbo.USP_CUSTOMERS_REACTIVATE
+@ERRORID [INTEGER] OUTPUT
+,@CUSTID [INTEGER]
+AS
+BEGIN
+SET @ERRORID = 0
+
+
+
+IF ( SELECT  COUNT(1)
+FROM    [dbo].[CUSTOMERS] WITH ( NOLOCK )
+WHERE   [CUSTID] = @CUSTID
+) = 0
+BEGIN
+SELECT  @ERRORID = 563  --'Invalid CUSTOMER '
+END
+ELSE
+BEGIN
+UPDATE  [dbo].[CUSTOMERS]
+SET     [ACTIVECODE] = 'Y'
+WHERE   [CUSTID] = @CUSTID
+END
+
+
+
+
+END
+GO

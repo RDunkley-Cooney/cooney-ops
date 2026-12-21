@@ -1,0 +1,20 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSREPORTPARAMS_INS]
+(
+@REPORTID   [INTEGER],
+@PARAMNAME  [VARCHAR](1000),
+@PARAMVALUE [VARCHAR](100)
+)
+AS
+INSERT INTO [dbo].[POSREPORTPARAMS]( [REPORTID],
+[PARAMNAME],
+[PARAMVALUE])
+VALUES (  @REPORTID,
+@PARAMNAME,
+@PARAMVALUE)
+GO

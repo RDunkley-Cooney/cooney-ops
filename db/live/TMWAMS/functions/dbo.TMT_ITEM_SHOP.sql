@@ -1,0 +1,18 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+--- CHANGED 01/05/2007 MB
+--- CREATED 08/03/2006 MB
+----------------------------------
+create FUNCTION TMT_ITEM_SHOP (@ITEMID [INTEGER])
+RETURNS [VARCHAR](12)
+AS
+BEGIN
+DECLARE @SHOPID [VARCHAR](12)
+
+SELECT @SHOPID = [dbo].[TMT_ITEMSHOP](@ITEMID)
+
+RETURN @SHOPID
+END
+GO

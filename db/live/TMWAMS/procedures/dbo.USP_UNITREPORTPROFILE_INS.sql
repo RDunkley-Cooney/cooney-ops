@@ -1,0 +1,107 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 11.30.03 SQL SCRIPT
+--- TMT1130_Script2.sql
+---  CREATED 07/23/2010  MB (PCR: 7031)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_UNITREPORTPROFILE_INS]
+(
+@ERRORID             [INTEGER] OUTPUT,
+@UNITREPORTPROFILEID [INTEGER] OUTPUT,
+@DESCRIP             [VARCHAR](120),
+@COSTCTCODE          [CHAR](12)  = NULL,
+@FLEETID             [INTEGER]   = NULL,
+@MAKE                [CHAR](12)  = NULL,
+@SHOPID              [CHAR](12)  = NULL,
+@DIVISIONCD          [CHAR](12)  = NULL,
+@STATUS              [CHAR](12)  = NULL,
+@DEPTCODE            [CHAR](12)  = NULL,
+@ACTIVCODE           [CHAR](12)  = NULL,
+@TYPE                [CHAR](12)  = NULL,
+@CUSTID              [INTEGER]   = NULL,
+@MODEL               [CHAR](12)  = NULL,
+@MODELYEAR           [INTEGER]   = NULL,
+@UDF1                [CHAR](12)  = NULL,
+@UDF2                [CHAR](12)  = NULL,
+@UDF3                [CHAR](12)  = NULL,
+@UDF4                [CHAR](12)  = NULL,
+@UDF5                [CHAR](12)  = NULL,
+@UDF6                [CHAR](12)  = NULL,
+@UDF7                [CHAR](12)  = NULL,
+@UDF8                [CHAR](12)  = NULL,
+@ACTIVECODE          [CHAR](1)   = NULL,
+@COMPANYID           [CHAR](12)  = NULL,
+@MODIFIEDBY          [VARCHAR](40) = NULL
+)
+AS
+BEGIN
+DECLARE @YES                 [CHAR] (1)
+DECLARE @MODIFIED            [SMALLDATETIME]
+SET @YES            = CHAR(89)
+SET @MODIFIEDBY     = ISNULL(@MODIFIEDBY,SUSER_SNAME())
+SET @MODIFIED       = GETDATE()
+SET @ACTIVECODE     = ISNULL(@ACTIVECODE,@YES)
+-- SET @AMOUNT         = ISNULL(@AMOUNT,0.00)
+-- SET @CHGCATEG       = ISNULL(@CHGCATEG,'STANDARD')
+SET @COMPANYID      = ISNULL(@COMPANYID,'TMT')
+SET @ERRORID        = 0
+
+
+INSERT INTO [dbo].[UNITREPORTPROFILE]
+(
+[DESCRIP],
+[COSTCTCODE],
+[FLEETID],
+[MAKE],
+[SHOPID],
+[DIVISIONCD],
+[STATUS],
+[DEPTCODE],
+[ACTIVCODE],
+[TYPE],
+[CUSTID],
+[MODEL],
+[MODELYEAR],
+[UDF1],
+[UDF2],
+[UDF3],
+[UDF4],
+[UDF5],
+[UDF6],
+[UDF7],
+[UDF8],
+[ACTIVECODE],
+[COMPANYID],
+[MODIFIEDBY],
+[MODIFIED]
+) VALUES (
+@DESCRIP,
+@COSTCTCODE,
+@FLEETID,
+@MAKE,
+@SHOPID,
+@DIVISIONCD,
+@STATUS,
+@DEPTCODE,
+@ACTIVCODE,
+@TYPE,
+@CUSTID,
+@MODEL,
+@MODELYEAR,
+@UDF1,
+@UDF2,
+@UDF3,
+@UDF4,
+@UDF5,
+@UDF6,
+@UDF7,
+@UDF8,
+@ACTIVECODE,
+@COMPANYID,
+@MODIFIEDBY,
+@MODIFIED
+)
+
+SET @UNITREPORTPROFILEID = SCOPE_IDENTITY()
+END
+GO

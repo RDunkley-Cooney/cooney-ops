@@ -1,0 +1,31 @@
+----------------------------------
+--- Transman/SQL
+--- CHANGED 4/1/2012  MB Build
+--- created 07/01/2011  JA
+----------------------------------
+
+CREATE PROCEDURE [dbo].[SP_INTERF_QB_EXPORT_INS]
+(
+@LOG_ID INT,
+@DOC_ID INT,
+@SECTION_ID INT,
+@STATUS VARCHAR(12),
+@NEW_EXPORTID INT OUTPUT
+)
+AS
+BEGIN
+INSERT INTO [dbo].[INTERF_QB_EXPORT] WITH (ROWLOCK)
+(
+LOG_ID,
+DOC_ID,
+SECTION_ID,
+STATUS) VALUES (
+@LOG_ID,
+@DOC_ID,
+@SECTION_ID,
+@STATUS)
+--return the id
+SET @NEW_EXPORTID = @@IDENTITY
+
+END --
+GO

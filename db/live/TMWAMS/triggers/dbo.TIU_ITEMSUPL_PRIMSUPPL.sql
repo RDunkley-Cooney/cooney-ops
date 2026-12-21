@@ -1,0 +1,31 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- OLD TI_ITEMSUPL_PRIMSUPPL
+---    TMT900_Script16.sql
+---  Changed 04/06/2017 EB WE-206673 - Modified for bulk load for FCA
+---  CHANGED 08/29/2007 MB
+---  CHANGED 10/04/2004  MB
+----------------------------------
+CREATE TRIGGER [dbo].[TIU_ITEMSUPL_PRIMSUPPL] ON [dbo].[ITEMSUPL]
+FOR INSERT, UPDATE
+AS
+BEGIN
+IF @@ROWCOUNT = 0
+RETURN
+
+PRINT 'TIU_ITEMSUPL_PRIMSUPPL'
+
+IF UPDATE(PRIMSUPPL)
+BEGIN
+UPDATE  b
+SET     PRIMSUPPL = 'N'
+FROM    inserted i
+INNER JOIN dbo.ITEMSUPL b
+ON      i.ITEMID = b.ITEMID
+AND i.VENDORID <> b.VENDORID
+WHERE   i.PRIMSUPPL = 'Y'
+AND b.PRIMSUPPL <> 'N'
+END
+END
+GO

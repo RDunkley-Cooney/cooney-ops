@@ -1,0 +1,20 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.30 SQL SCRIPT
+--- TMT1130_Script2.sql
+---   CHANGED 06/15/2001 ---
+-------------------------------
+CREATE PROCEDURE [dbo].[SP_ACCTTRAN_INS]
+(
+@TRANSID        [INTEGER],
+@TRANSDATE      [DATETIME],
+@ORDERID        [INTEGER] = NULL,
+@POSTED         [DATETIME],
+@SECTION        [INTEGER] = NULL,
+@LINEID         [INTEGER] = NULL,
+@ORDERTYPE      [VARCHAR](12))
+AS
+BEGIN
+EXEC  [dbo].[USP_ACCTTRAN_INS] @TRANSID OUTPUT,@TRANSDATE,@ORDERID,@POSTED,@SECTION,@LINEID,@ORDERTYPE
+END
+GO

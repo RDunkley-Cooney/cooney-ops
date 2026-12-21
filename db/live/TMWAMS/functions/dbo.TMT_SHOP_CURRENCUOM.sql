@@ -1,0 +1,18 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+--- CREATED 02/21/2007  MB
+----------------------------------
+create FUNCTION TMT_SHOP_CURRENCUOM (@SHOPID [VARCHAR](12))
+RETURNS [VARCHAR](12)
+AS
+BEGIN
+DECLARE @CHGUOM [VARCHAR](12)
+SELECT @CHGUOM = [CURRENCUOM]
+FROM [dbo].[SHOP] (NOLOCK)
+WHERE [SHOPID] = @SHOPID
+
+RETURN @CHGUOM
+END
+GO

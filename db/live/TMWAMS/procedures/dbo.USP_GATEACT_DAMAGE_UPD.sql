@@ -1,0 +1,54 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 10.20 SQL SCRIPT
+--- TMT1020_Script1.sql
+---  CHANGED 09/01/2009  MB
+---  CREATED 09/15/2008  BD
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_GATEACT_DAMAGE_UPD]
+(@GATEACT_DAMAGEID [INT],
+@GATE_ACTIVITYID  [INT],
+@COMPCODE         [CHAR](12),
+@COMPCDKEY        [CHAR](12),
+@JOBCODEID        [INT],
+@JOBSFLTID        [INT],
+@LENGTH           [VARCHAR](24),
+@WIDTH            [VARCHAR](24),
+@QUANTITY         [VARCHAR](24),
+@LOCATION         [CHAR](4),
+@CAUSE            [VARCHAR] (24),
+@CORRECTION       [VARCHAR] (24),
+@COMMENT          [VARCHAR](100),
+@COMPLAINT        [CHAR] (12),
+@ORDERID          [INT]
+) AS
+BEGIN
+SET @LENGTH     = [dbo].[TMT_TRIM](@LENGTH)
+SET @WIDTH      = [dbo].[TMT_TRIM](@WIDTH)
+SET @QUANTITY   = [dbo].[TMT_TRIM](@QUANTITY)
+SET @COMMENT    = [dbo].[TMT_TRIM](@COMMENT)
+SET @CAUSE      = [dbo].[TMT_TRIM](@CAUSE)
+SET @CORRECTION = [dbo].[TMT_TRIM](@CORRECTION)
+SET @COMPLAINT  = [dbo].[TMT_TRIM](@COMPLAINT)
+
+
+
+UPDATE
+[dbo].[GATEACT_DAMAGE]
+SET
+[GATE_ACTIVITYID] = @GATE_ACTIVITYID,
+[COMPCODE]        = @COMPCODE,
+[COMPCDKEY]       = @COMPCDKEY,
+[JOBCODEID]       = @JOBCODEID,
+[JOBSFLTID]       = @JOBSFLTID,
+[LENGTH]          = @LENGTH,
+[WIDTH]           = @WIDTH,
+[QUANTITY]        = @QUANTITY,
+[LOCATION]        = @LOCATION,
+[CAUSE]           = @CAUSE,
+[CORRECTION]      = @CORRECTION,
+[COMMENT]         = @COMMENT,
+[COMPLAINT]       = @COMPLAINT
+WHERE [GATEACT_DAMAGEID] = @GATEACT_DAMAGEID
+END
+GO

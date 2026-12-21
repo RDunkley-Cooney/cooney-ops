@@ -1,0 +1,33 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 10/29/2013 MB (PCR: 9231)
+----------------------------------
+CREATE PROCEDURE dbo.USP_SHOP_REACTIVATE
+@ERRORID [INTEGER] OUTPUT
+,@SHOP_ID [INTEGER]
+AS
+BEGIN
+SET @ERRORID = 0
+
+
+IF ( SELECT  COUNT(1)
+FROM    [dbo].[SHOP] WITH ( NOLOCK )
+WHERE   [SHOP_ID] = @SHOP_ID
+) = 0
+BEGIN
+SELECT  @ERRORID = 512 -- 'Invalid SHOPID'
+END
+ELSE
+BEGIN
+UPDATE  [dbo].[SHOP]
+SET     [ACTIVECODE] = 'Y'
+WHERE   [SHOP_ID] = @SHOP_ID
+
+END
+
+
+
+
+END
+GO

@@ -1,0 +1,100 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 12.30 SQL SCRIPT
+--- TMT1230_Script4.sql
+---
+---  CREATED 3/26/2012 MB (PCR: 7964)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_FRAMEWORKUSERPROFILE_CREATE]
+    (
+      @ERRORID [INTEGER] OUTPUT ,
+      @FRAMEWORKUSERPROFILEID [INTEGER] OUTPUT ,
+      @FRAMEWORKUSERNAME [VARCHAR](256) ,
+      @FRAMEWORKAPPNAME [CHAR](12) ,
+      @TABLEXREFNAME [VARCHAR](256) = NULL,
+      @TABLEXREFID [INTEGER] ,
+      @MODIFIEDBY [VARCHAR](40) = NULL ,
+      @MODIFIED [DATETIME] = NULL
+    )
+AS 
+/*
+VIS =  TABLENAME VENDORS
+ID        VENDORSID
+
+CIS = TABLENAME CUSTOMERS
+ID CUSTID
+
+
+EIS = TABLENAME USERS
+ID       USERSID
+
+
+IWS =  TABLENAME EMPLOYEE
+ID       EMPDRVID
+
+
+*/
+
+
+BEGIN
+
+    SET @ERRORID = 0
+    SET @MODIFIEDBY = ISNULL(@MODIFIEDBY, SUSER_SNAME())
+    SET @MODIFIED = ISNULL(@MODIFIED, GETDATE())
+
+    IF ISNULL(@TABLEXREFNAME, '') = '' 
+        BEGIN
+            IF @FRAMEWORKAPPNAME = 'EIS' 
+                BEGIN
+                    SET @TABLEXREFNAME = 'USERS'
+                END
+            ELSE 
+                IF @FRAMEWORKAPPNAME = 'VIS' 
+                    BEGIN
+                        SET @TABLEXREFNAME = 'VENDORS'
+                    END
+                ELSE 
+                    IF @FRAMEWORKAPPNAME = 'CIS' 
+                        BEGIN
+                            SET @TABLEXREFNAME = 'CUSTOMERS'
+                        END
+                    ELSE 
+                        IF @FRAMEWORKAPPNAME = 'IWS' 
+                            BEGIN
+                                SET @TABLEXREFNAME = 'EMPLOYEE'
+                            END
+        END
+
+    IF ISNULL(@FRAMEWORKUSERPROFILEID, -1) = -1
+        OR ISNULL(@FRAMEWORKUSERPROFILEID, 0) = 0 
+        BEGIN
+            SELECT  @FRAMEWORKUSERPROFILEID = [FRAMEWORKUSERPROFILEID]
+            FROM    [dbo].[FRAMEWORKUSERPROFILE]
+            WHERE   [FRAMEWORKUSERNAME] = @FRAMEWORKUSERNAME
+                    AND [FRAMEWORKAPPNAME] = @FRAMEWORKAPPNAME
+                    AND [TABLEXREFNAME] = @TABLEXREFNAME
+                    AND [TABLEXREFID] = @TABLEXREFID
+        END
+
+
+
+    IF ISNULL(@FRAMEWORKUSERPROFILEID, -1) = -1
+        OR ISNULL(@FRAMEWORKUSERPROFILEID, 0) = 0 
+        BEGIN
+            SET @FRAMEWORKUSERPROFILEID = NULL
+            EXECUTE [dbo].[USP_FRAMEWORKUSERPROFILE_INS] @ERRORID OUTPUT,
+                @FRAMEWORKUSERPROFILEID OUTPUT, @FRAMEWORKUSERNAME,
+                @FRAMEWORKAPPNAME, @TABLEXREFNAME, @TABLEXREFID, @MODIFIEDBY,
+                @MODIFIED
+
+        END
+    ELSE 
+        BEGIN
+            EXECUTE [dbo].[USP_FRAMEWORKUSERPROFILE_UPD] @ERRORID OUTPUT,
+                @FRAMEWORKUSERPROFILEID, @FRAMEWORKUSERNAME, @FRAMEWORKAPPNAME,
+                @TABLEXREFNAME, @TABLEXREFID, @MODIFIEDBY, @MODIFIED
+        END
+
+
+END
+GO

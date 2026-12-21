@@ -1,0 +1,17 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.60 SQL SCRIPT
+--- TMT1160_Script2.sql
+---
+---  CREATED 04/01/2011  MB PCR 7331
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_EIMAGECOMMAND_DEL]
+(
+@EIMAGECOMMANDID [INTEGER]
+)
+AS
+BEGIN
+DELETE  FROM [dbo].[EIMAGECOMMAND]
+WHERE   [EIMAGECOMMANDID] = @EIMAGECOMMANDID
+END
+GO

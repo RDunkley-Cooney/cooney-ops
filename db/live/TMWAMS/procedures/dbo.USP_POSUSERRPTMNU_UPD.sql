@@ -1,0 +1,18 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSUSERRPTMNU_UPD]
+@ID       [INTEGER],
+@USERROLE [VARCHAR](20),
+@REPORTID [INTEGER],
+@USER     [INTEGER]
+AS
+UPDATE [dbo].[POSUSERRPTMNU]
+SET [USERROLE]   = @USERROLE,
+[REPORTID]   = @REPORTID
+WHERE [REPORTID] = @ID AND
+[USERROLE] = @USER
+GO

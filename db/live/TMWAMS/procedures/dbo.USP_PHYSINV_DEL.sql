@@ -1,0 +1,16 @@
+----------------------------------
+---       TRANSMAN / SQL
+--- CREATED 07/24/2013 MB PCR: XXXXX
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_PHYSINV_DEL] ( @PHYSINVNO [INTEGER] )
+AS
+BEGIN
+
+EXECUTE [dbo].[USP_PINVITEM_DEL] @PHYSINVNO, NULL, NULL
+
+
+DELETE  FROM [dbo].[PHYSINV]
+WHERE   [PHYSINVNO] = @PHYSINVNO
+
+END
+GO

@@ -1,0 +1,21 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 12/9/2013 SK (PCR: 9225)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_UNITLIC_DEL]
+(
+@ERRORID [INTEGER] OUTPUT
+,@UNITLICID [INTEGER]
+)
+AS
+BEGIN
+SET @ERRORID = 0
+SET @UNITLICID = ISNULL(@UNITLICID, -1)
+
+UPDATE  [dbo].[UNITLIC]
+SET     [EFFECTIVE] = GETDATE()
+WHERE   [UNITLICID] = @UNITLICID
+
+END
+GO

@@ -1,0 +1,16 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 6.00 SQL SCRIPT
+--- TMT600_Build4.sql
+--- 06/11/2003  MB
+----------------------------------
+CREATE PROCEDURE [DBO].[SP_EMPUNIT_DEL]
+(
+@EMPUNITID int
+)
+AS
+BEGIN
+DELETE FROM [DBO].[EMPUNIT] WITH (ROWLOCK)
+WHERE [EMPUNITID] = @EMPUNITID
+END
+GO
