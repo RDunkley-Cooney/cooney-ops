@@ -6,14 +6,19 @@ require_once __DIR__ . '/../../includes/functions.php';   // a direct request fo
  */
 function dc_tabs(string $on): void { }
 /**
- * dbo.vDataHealthCheckStatus counts every open item, cleared or not. Take off the ones cleared with a note (dbo.DataHealthNote), as Data Health does;
- * a check whose items are all cleared gets the status Cleared. Run it after the 90-second cache, so clearing an item shows at once.
+ * dbo.vDataHealthCheckStatus counts every open item: also the ones cleared with a note (dbo.DataHealthNote) and the old ones of a disabled check.
+ * Count them the way Data Health does: a disabled check has none, and a check whose items are all cleared gets the status Cleared.
+ * Run it after the 90-second cache, so clearing an item shows at once.
  */
 function dc_drop_cleared(PDO $pdo, array $checks): array {
     $clr = [];
-    try { foreach ($pdo->query("SELECT w.CheckID, COUNT(*) AS N FROM dbo.vDataHealthWorkList w WHERE EXISTS (SELECT 1 FROM dbo.DataHealthNote n WHERE n.CheckID = w.CheckID AND n.ItemType = w.ItemType AND n.ItemID = w.ItemID AND n.Message = w.Message) GROUP BY w.CheckID")->fetchAll(PDO::FETCH_ASSOC) as $r) $clr[(string)$r['CheckID']] = (int)$r['N']; }
-    catch (Throwable $e) { return $checks; }   // no notes table yet: count everything
-    foreach ($checks as $i => $c) { $n = $clr[(string)($c['CheckID'] ?? '')] ?? 0; if (!$n || (string)($c['Status'] ?? '') !== 'Fired') continue;
+    try {   // matched here, not in SQL, exactly as Data Health matches them
+        $note = []; foreach ($pdo->query("SELECT CheckID, ItemType, ItemID, Message FROM dbo.DataHealthNote")->fetchAll(PDO::FETCH_ASSOC) as $r) $note[$r['CheckID'] . '|' . $r['ItemType'] . '|' . $r['ItemID'] . '|' . $r['Message']] = true;
+        if ($note) foreach ($pdo->query("SELECT CheckID, ItemType, ItemID, Message FROM dbo.vDataHealthWorkList")->fetchAll(PDO::FETCH_ASSOC) as $r) if (isset($note[$r['CheckID'] . '|' . $r['ItemType'] . '|' . $r['ItemID'] . '|' . $r['Message']])) $clr[(string)$r['CheckID']] = ($clr[(string)$r['CheckID']] ?? 0) + 1;
+    } catch (Throwable $e) { $clr = []; error_log('dc_drop_cleared: ' . $e->getMessage()); }   // no notes: count everything
+    foreach ($checks as $i => $c) { $st = (string)($c['Status'] ?? ''); $n = $clr[(string)($c['CheckID'] ?? '')] ?? 0;
+        if ($st === 'Disabled') { $checks[$i]['OpenItems'] = 0; continue; }
+        if (!$n || $st !== 'Fired') continue;
         $checks[$i]['OpenItems'] = max(0, (int)($c['OpenItems'] ?? 0) - $n); if ($checks[$i]['OpenItems'] === 0) $checks[$i]['Status'] = 'Cleared'; }
     return $checks;
 }
