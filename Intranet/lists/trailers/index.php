@@ -52,6 +52,9 @@ lists_head('Trailers', $ctl, '');
 #vaTable { min-width: 1300px; }
 #vaTable .va-actions button { display: inline-block; width: auto; margin: 0 4px 0 0; }
 #vaTable .va-status-cell { overflow: visible; text-overflow: clip; }
+/* Number stays in view when the table is scrolled sideways (it is the only way to tell the rows apart) */
+#vaTable th.va-number, #vaTable td.va-number { position: sticky; left: 0; background: #fff; box-shadow: 1px 0 0 #d5dce6; z-index: 2; }
+#vaTable thead th.va-number { background: #e6edf6; z-index: 5; }
 #fStatus { display: inline-flex; border: 1px solid var(--line); }
 #fStatus button { border: 0; border-right: 1px solid var(--line); border-radius: 0; margin: 0; } #fStatus button:last-child { border-right: 0; }
 #fStatus button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
