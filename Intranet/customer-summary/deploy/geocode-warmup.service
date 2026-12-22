@@ -24,5 +24,4 @@ WorkingDirectory=/var/www/intranet/customer-summary
 EnvironmentFile=/etc/customer-summary.env
 Environment="HOME=/var/www/intranet/customer-summary"
 Environment="PYTHONUNBUFFERED=1"
-Environment="LOCATIONIQ_API_KEY=REPLACE_ME"
 ExecStart=/var/www/intranet/customer-summary/venv/bin/python geocode_warmup.py

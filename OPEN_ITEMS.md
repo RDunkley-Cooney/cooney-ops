@@ -37,8 +37,12 @@ Update this file when something is finished or started. Newest first within each
 - Code scan: `it/deliveries/status-run.php:34` is correct (raw message only used to recognise a case); mark accepted.
 
 ## Repo
-- Confirm the Intranet's shared `includes/*.php` against the conventions in CLAUDE.md (they were never seen by the
-  Intranet chat).
-- Confirm what `config/config.php` under the site is vs `/etc/ops-reports/config.php`.
-- Run `tools/Export-DbObjects.ps1` (DBA and TMWAMS) and commit `db/live`.
-- Rotate the LocationIQ key (it was in the customer-summary service files in plain text).
+- Done 2026-12-21: LocationIQ key rotated (new key, Forward Geocoding only, in `/etc/intranet/config.php` line 71;
+  old key deleted, removed from `server.py` and from the unit files on lamp). The Python `customer-summary` service
+  is inactive and disabled (and `/etc/customer-summary.env` does not exist): Customer Summary runs on the PHP pages.
+  Decide whether to remove the Python service and `server.py` / `geocode_warmup.py`.
+- Live Intranet config is `/etc/intranet/config.php` (functions.php reads it first). Check whether a stale
+  `/var/www/intranet/config/config.php` or `/etc/ops-reports/config.php` also exists, and delete it if unused.
+- `db/live` vs scripts: see `db/LIVE_VS_SCRIPTS_20261221.md` (30 scripts out of date, 107 objects with no script,
+  `vPMDueByUnit` and `vw_ImportDailySummary` scripted but not on the server).
+- Done 2026-12-21: shared includes checked and CLAUDE.md corrected; `db/live` exported (DBA 230, TMWAMS 2,951).
