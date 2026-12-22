@@ -39,7 +39,8 @@
 
     VERDICTS: dbo.vFeedLastSeen (script 06) is the single "is this feed OK", learned from each feed's own history.
     The schedule columns of FeedExpectation (Frequency, DueDays, DueTime, MinCount ...) and FeedDelivery / vFeedDelivery /
-    vFeedDeliveryStatus are RETIRED: still built for now so the old pages keep working, judged by nothing.
+    vFeedDeliveryStatus were retired, but count again since 2026-12-22: checks/data-health/sql/02_FeedOutstanding.sql makes a
+    feed Overdue when it misses its schedule, whatever its history. Run that script again after this one.
     Data Health's DELIVERY_MISSING reads vFeedLastSeen (script 06).
     replaces FEED_DOWN, which fired at 05:30 on feeds that only arrive later in the morning (SpeedGauge).
 */

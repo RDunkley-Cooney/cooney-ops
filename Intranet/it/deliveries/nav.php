@@ -25,31 +25,32 @@ function dc_drop_cleared(PDO $pdo, array $checks): array {
 /** Sources that only get a row when something happens (a fuel drop), so a gap is normal. Whether their report arrives is checked on Feed status. */
 function dc_event_source(string $feed): bool { $f = trim($feed); return strncasecmp($f, 'Tank delivery:', 14) === 0 || strcasecmp($f, 'Fuel: TankMonitor') === 0; }   // TankMonitor = the same drops in FuelTransaction
 /**
- * How many days old each data source may be before it is behind: [source name => days]. From the feed's own schedule (dbo.FeedExpectation, by the
- * source itself or by the file that fills it, dbo.FeedFileCoverSource), or how far behind it usually gets (dbo.vFeedLastSeen) when that is longer.
- * A source with no active expectation is not in the list: DC_SOURCE_DAYS applies.
+ * Is each data source late? [source name => ['late' => bool, 'why' => text]] from the verdict of its own feed and of the file that fills it
+ * (dbo.vFeedLastSeen: the agreed schedule plus the feed's history), so this page, Feed status and Data Health agree.
+ * A source with no active feed is not in the list: the page goes by DC_SOURCE_DAYS.
  */
 const DC_SOURCE_DAYS = 2;
-function dc_source_days(PDO $pdo): array {
+function dc_source_verdicts(PDO $pdo): array {
     $out = [];
     try {
-        $rows = $pdo->query("SELECT X.Match AS Feed, X.Kind, X.Frequency, X.IntervalDays, X.DueDays, L.UsualMaxDaysBehind, L.BehindSamples
-              FROM dbo.FeedExpectation X LEFT JOIN dbo.vFeedLastSeen L ON L.ExpectID = X.ExpectID WHERE X.Active = 1 AND X.Kind = 'Data'
+        $rows = $pdo->query("SELECT X.Match AS Feed, L.Health, L.Reason
+              FROM dbo.FeedExpectation X JOIN dbo.vFeedLastSeen L ON L.ExpectID = X.ExpectID WHERE X.Active = 1 AND X.Kind = 'Data'
             UNION ALL
-            SELECT C.Feed, X.Kind, X.Frequency, X.IntervalDays, X.DueDays, L.UsualMaxDaysBehind, L.BehindSamples
+            SELECT C.Feed, L.Health, L.Reason
               FROM dbo.FeedFileCoverSource C JOIN dbo.FeedExpectation X ON X.Kind = 'File' AND X.Match = C.FileMatch AND X.TaskNumber = C.TaskNumber
-              LEFT JOIN dbo.vFeedLastSeen L ON L.ExpectID = X.ExpectID WHERE X.Active = 1")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as $r) { $due = (int)$r['DueDays'];
-            switch ((string)$r['Frequency']) {
-                case 'Daily': $n = 1 + $due; break;
-                case 'Weekdays': $n = 3 + $due; break;
-                case 'Weekly': $n = 7 + $due; break;
-                case 'Monthly': $n = ($r['Kind'] === 'Data' ? 1 : 32) + $due; break;   // Data: DueDays counts from the 1st of the month the data is about; File: of the month it arrives in
-                default: $n = (int)$r['IntervalDays'] + $due; }
-            if ((int)$r['BehindSamples'] >= 14) $n = max($n, (int)$r['UsualMaxDaysBehind'] + 1);   // the same margin as usp_FeedLastSeenRefresh
-            $k = strtolower(trim((string)$r['Feed'])); $out[$k] = max($out[$k] ?? DC_SOURCE_DAYS, $n); }
-    } catch (Throwable $e) { error_log('dc_source_days: ' . $e->getMessage()); return []; }   // everything falls back to DC_SOURCE_DAYS
+              JOIN dbo.vFeedLastSeen L ON L.ExpectID = X.ExpectID WHERE X.Active = 1 AND C.Active = 1")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) { $k = strtolower(trim((string)$r['Feed'])); $late = in_array(trim((string)$r['Health']), ['Failed', 'Overdue', 'Behind'], true);
+            if (!isset($out[$k])) $out[$k] = ['late' => false, 'why' => ''];
+            if ($late) { $out[$k]['late'] = true; $out[$k]['why'] = trim($out[$k]['why'] . ' ' . (string)$r['Reason']); } }
+    } catch (Throwable $e) { error_log('dc_source_verdicts: ' . $e->getMessage()); return []; }   // everything falls back to DC_SOURCE_DAYS
     return $out;
+}
+/** The verdict for one source; $age = days since its last data day. */
+function dc_source_verdict(array $all, string $feed, ?int $age): array {
+    $v = $all[strtolower(trim($feed))] ?? null;
+    if ($v !== null) return $v;
+    if (dc_event_source($feed)) return ['late' => false, 'why' => 'Only gets a row when fuel is delivered, so a gap is normal'];
+    return ['late' => $age !== null && $age > DC_SOURCE_DAYS, 'why' => 'No schedule set up for this source: behind after ' . DC_SOURCE_DAYS . ' days'];
 }
 function dc_end(): void { if (!empty($GLOBALS['dc_open'])) {
     if (!empty($GLOBALS['dc_title'])) echo '<script>(function () { var c = document.querySelector(".dc-main header.ui-filters .controls"); if (!c || c.querySelector(".dc-title")) return; var h = document.createElement("h2"); h.className = "dc-title"; h.textContent = ' . json_encode($GLOBALS['dc_title']) . '; var w = document.createElement("div"); w.className = "dc-ttl"; c.insertBefore(w, c.firstChild); w.appendChild(h); var q = new URLSearchParams(location.search), ok = function (v) { return /^\\d{4}-\\d{2}-\\d{2}$/.test(v || "") ? new Date(v + "T12:00:00") : null; }, to = ok(q.get("to")) || ok(q.get("asof")) || new Date(), fr = ok(q.get("from")), f1 = function (d, y) { return d.toLocaleDateString("en-US", y ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" }); }, sm = document.createElement("small"); sm.className = "dc-date"; var upd = function () { var di = c.querySelectorAll("input[type=date]"), a = fr, b = to; if (di.length >= 2 && ok(di[0].value) && ok(di[1].value)) { a = ok(di[0].value); b = ok(di[1].value); } sm.textContent = a && a < b ? f1(a) + " to " + f1(b, 1) : b.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }); }; upd(); c.addEventListener("change", upd); window.addEventListener("load", upd); setTimeout(upd, 300); w.appendChild(sm); var gs = Array.prototype.slice.call(c.querySelectorAll(":scope > .control-group")), ds = gs.filter(function (g) { var l = g.querySelector(".control-group-label"); return g.querySelector("input[type=date]") || (l && /^(Period|From|Last file from|Date selections|Run history)$/i.test(l.textContent.trim())); }); ds.forEach(function (g) { g.classList.add("dc-dates"); }); (gs.filter(function (g) { return ds.indexOf(g) < 0; })[0] || ds[0] || w).classList.add("dc-right"); })();</script>';

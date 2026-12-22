@@ -248,12 +248,12 @@ $vChecks = []; $vSrc = []; $vOk = false;
 try { $vChecks = $vkept('checks', function () use ($pdo) { try { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus ORDER BY SortOrder, CheckID")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus")->fetchAll(PDO::FETCH_ASSOC); } });
     $vSrc = $vkept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource")->fetchAll(PDO::FETCH_ASSOC); }); $vOk = true; } catch (Throwable $e) { }
 require_once __DIR__ . '/nav.php'; $vChecks = dc_drop_cleared($pdo, $vChecks);   // cleared items don't count
-$vDays = dc_source_days($pdo);
+$vSrcV = dc_source_verdicts($pdo);
 $vBad = 0; $vOpen = 0; $vStale = 0; $vRealToday = date('Y-m-d');
 foreach ($vChecks as $c) { $st0 = strtolower(trim((string)$vgv($c, ['Status', 'CheckStatus', 'State']))); $op = (int)$vgv($c, ['OpenItems', 'Open', 'ItemCount', 'Items'], 0);
     if ($op > 0 || in_array($st0, ['fired', 'broken', 'error', 'failed'], true)) { $vBad++; $vOpen += $op; } }
-foreach ($vSrc as $r) { $l0 = $toTime($vgv($r, ['LastDate'])); if ($l0 && !dc_event_source((string)$vgv($r, ['Feed'])) && (int)floor((strtotime($vRealToday) - strtotime(date('Y-m-d', $l0))) / 86400) > ($vDays[strtolower(trim((string)$vgv($r, ['Feed'])))] ?? DC_SOURCE_DAYS)) $vStale++; }
-$mo[] = ['validation.php', 'Validation & reconciliation', !$vOk ? 'na' : ($vBad ? 'bad' : ($vStale ? 'warn' : 'ok')), !$vOk ? 'Open' : ($vBad ? $vBad . ' need' . ($vBad === 1 ? 's' : '') . ' attention' : ($vStale ? $vStale . ' behind' : '✓ All good')), $vOk ? [['Checks', count($vChecks)], ['Checks with open items', $vBad, 'bad'], ['Open items', $vOpen, 'bad'], ['Data sources', count($vSrc)], ['Sources behind', $vStale, 'warn']] : [], null];
+foreach ($vSrc as $r) { $l0 = $toTime($vgv($r, ['LastDate'])); $a0 = $l0 ? (int)floor((strtotime($vRealToday) - strtotime(date('Y-m-d', $l0))) / 86400) : null; if (dc_source_verdict($vSrcV, (string)$vgv($r, ['Feed']), $a0)['late']) $vStale++; }
+$mo[] = ['validation.php', 'Validation & reconciliation', !$vOk ? 'na' : ($vBad ? 'bad' : ($vStale ? 'warn' : 'ok')), !$vOk ? 'Open' : ($vBad ? $vBad . ' need' . ($vBad === 1 ? 's' : '') . ' attention' : ($vStale ? $vStale . ' late' : '✓ All good')), $vOk ? [['Checks', count($vChecks)], ['Checks with open items', $vBad, 'bad'], ['Open items', $vOpen, 'bad'], ['Data sources', count($vSrc)], ['Sources late', $vStale, 'warn']] : [], null];
 $rpD = ['c' => 0, 'e' => 0, 'f' => 0];
 try { $st = $pdo->prepare("SELECT * FROM dbo.vFeedDay WHERE [Day] >= :a AND [Day] <= :b"); $st->execute([':a' => $pF, ':b' => $today]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $q = array_change_key_case($r, CASE_LOWER); $e0 = trim((string)($q['expectid'] ?? '')); $i0 = $dbInfo[$e0] ?? null; if (!$i0 || !$i0['active']) continue; $d0 = substr((string)($q['day'] ?? ''), 0, 10);
