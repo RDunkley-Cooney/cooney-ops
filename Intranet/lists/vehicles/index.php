@@ -101,22 +101,15 @@ lists_head('Vehicles', $ctl, '');
 <?php if (!empty($tmwErr)): ?><div style="background:#fdecea;color:#b23a2e;padding:6px 10px;font-size:12px">Last TMW move could not be loaded: <?= h($tmwErr) ?></div><?php endif; ?>
 <div class="lx-scroll" id="vaTableWrap">
 <table class="report-table fp-table va-table dt" id="vaTable">
-    <colgroup>
-        <col style="width:7%">
-        <col style="width:13%">
-        <col style="width:13%">
-        <col style="width:7%">
-        <col style="width:9%">
-        <col style="width:12%">
-        <col style="width:10%">
-        <?php if ($hasTank): ?><col style="width:7%"><?php endif; ?>
-        <col style="width:9%">
-        <?php if ($hasDom): ?><col style="width:9%"><?php endif; ?>
-        <col style="width:14%">
-        <col style="width:9%">
+    <colgroup><?php /* one col per heading below, in the same order: a missing one squeezes Status and the buttons to nothing */ ?>
+        <col style="width:62px"><col style="width:95px"><col style="width:95px"><col style="width:80px"><col style="width:62px"><col style="width:100px"><col style="width:80px">
+        <?php if ($hasTank): ?><col style="width:70px"><?php endif; ?>
+        <col style="width:95px">
+        <?php if ($hasDom): ?><col style="width:100px"><?php endif; ?>
+        <col style="width:140px"><col style="width:92px">
+        <?php if ($hasTmwDates): ?><col style="width:96px"><col style="width:96px"><?php endif; ?>
         <?php if ($hasDates): ?><col style="width:130px"><col style="width:130px"><?php endif; ?>
-        <col style="width:8%">
-        <col style="width:12%">
+        <col style="width:105px"><col style="width:150px">
     </colgroup>
     <thead>
         <tr>
