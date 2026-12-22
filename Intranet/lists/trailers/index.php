@@ -13,6 +13,9 @@ $rows = $pdo->query("
     ORDER BY Active DESC, Number ASC
 ")->fetchAll();
 
+require_once __DIR__ . '/../../includes/tmw-last-move.php';
+$tmwAll = tmw_last_trailer_moves($pdo, array_column($rows, 'Number')); $tmwMove = $tmwAll['trailer']; $tmwErr = $tmwAll['err'] . (!$tmwMove && !$tmwAll['err'] ? 'No completed stops matched.' : '');   // last completed TMW stop per trailer
+
 $activeCount = 0;
 foreach ($rows as $r) { if ($r['Active']) { $activeCount++; } }
 $disabledCount = count($rows) - $activeCount;
@@ -46,7 +49,7 @@ lists_head('Trailers', $ctl, '');
 <style>
 #lxStats .stat { cursor: pointer; }
 /* tighter cells so every column's full value is visible; the table scrolls sideways inside its box when it is wider than the window. */
-#vaTable { min-width: 1200px; }
+#vaTable { min-width: 1300px; }
 #vaTable .va-actions button { display: inline-block; width: auto; margin: 0 4px 0 0; }
 #vaTable .va-status-cell { overflow: visible; text-overflow: clip; }
 #fStatus { display: inline-flex; border: 1px solid var(--line); }
@@ -71,9 +74,10 @@ lists_head('Trailers', $ctl, '');
 <?php if (count($rows) === 0): ?>
     <p class="empty">No trailers yet -- use "+ Add trailer" to add the first one.</p>
 <?php else: ?>
+<?php if (!empty($tmwErr)): ?><div style="background:#fdecea;color:#b23a2e;padding:6px 10px;font-size:12px">Last TMW move could not be loaded: <?= h($tmwErr) ?></div><?php endif; ?>
 <div class="lx-scroll" id="vaTableWrap">
 <table class="report-table fp-table va-table dt" id="vaTable">
-    <colgroup><col style="width:9%"><col style="width:12%"><col style="width:5%"><col style="width:10%"><col style="width:6%"><col style="width:19%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"></colgroup>
+    <colgroup><col style="width:8%"><col style="width:10%"><col style="width:5%"><col style="width:10%"><col style="width:6%"><col style="width:15%"><col style="width:11%"><col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:11%"></colgroup>
     <thead>
         <tr>
             <th class="va-number">Number</th>
@@ -84,6 +88,7 @@ lists_head('Trailers', $ctl, '');
             <th>Serial Number</th>
             <th>In Service</th>
             <th class="va-owned">Owned</th>
+            <th class="va-move" title="Latest completed pickup or drop on a TMW order with this trailer (last 3 years)">Last TMW move</th>
             <th class="va-status">Status</th>
             <th class="va-actions"></th>
         </tr>
@@ -109,6 +114,7 @@ lists_head('Trailers', $ctl, '');
             <td><input type="text" class="serialInput" maxlength="50" value="<?= h((string)$r['SerialNumber']) ?>"></td>
             <td><input type="date" class="inServiceInput" value="<?= h((string)$r['InService']) ?>"></td>
             <td class="va-owned"><input type="text" class="ownedInput" maxlength="20" list="ownedList" value="<?= h((string)$r['Owned']) ?>"></td>
+            <?php $mv = $tmwMove[strtoupper(trim((string)$r['Number']))] ?? ''; ?><td class="va-move ro" data-sort="<?= h($mv) ?>"><?= $mv !== '' ? h($mv) : '<span style="color:#9aa">&mdash;</span>' ?></td>
             <td class="va-status-cell">
                 <span class="pill <?= $r['Active'] ? 'pill-success' : 'pill-unknown' ?>">
                     <span class="pill-dot"></span><?= $r['Active'] ? 'Active' : 'Disabled' ?>
@@ -345,9 +351,9 @@ lists_head('Trailers', $ctl, '');
       table.className = "report-table fp-table va-table dt";
       table.id = "vaTable";
       table.innerHTML =
-        '<colgroup><col style="width:9%"><col style="width:12%"><col style="width:5%"><col style="width:10%"><col style="width:6%"><col style="width:19%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:11%"></colgroup>' +
+        '<colgroup><col style="width:8%"><col style="width:10%"><col style="width:5%"><col style="width:10%"><col style="width:6%"><col style="width:15%"><col style="width:11%"><col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:11%"></colgroup>' +
         '<thead><tr><th class="va-number">Number</th><th>Make</th><th class="va-year">Axles</th><th>Type</th><th class="va-year">Year</th>' +
-        '<th>Serial Number</th><th>In Service</th><th class="va-owned">Owned</th><th class="va-status">Status</th>' +
+        '<th>Serial Number</th><th>In Service</th><th class="va-owned">Owned</th><th class="va-move">Last TMW move</th><th class="va-status">Status</th>' +
         '<th class="va-actions"></th></tr></thead>' +
         '<tbody id="vaBody"></tbody>';
       tableWrap.appendChild(table);
@@ -365,6 +371,7 @@ lists_head('Trailers', $ctl, '');
       '<td><input type="text" class="serialInput" maxlength="50"></td>' +
       '<td><input type="date" class="inServiceInput"></td>' +
       '<td class="va-owned"><input type="text" class="ownedInput" maxlength="20" list="ownedList"></td>' +
+      '<td class="va-move ro" data-sort=""></td>' +
       '<td class="va-status-cell"><span class="pill pill-success"><span class="pill-dot"></span>Active</span></td>' +
       '<td class="va-actions"><button type="button" class="fp-toggle-btn">Disable</button><button type="button" class="fp-remove-btn">Remove</button></td>';
     tbody.insertBefore(tr, tbody.firstChild);
@@ -379,6 +386,7 @@ lists_head('Trailers', $ctl, '');
     var td = tr.children[idx];
     if (!td) return "";
     if (td.classList.contains("va-status-cell")) return tr.classList.contains("va-row-disabled") ? "1" : "0";
+    if (td.hasAttribute("data-sort")) return td.getAttribute("data-sort");   // a dash sorts as blank (last)
     var f = td.querySelector("input, select");
     return f ? String(f.value).trim() : td.textContent.trim();
   }

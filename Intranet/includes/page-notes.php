@@ -753,6 +753,7 @@ One row per trailer number. Number is the permanent identifier and can't be chan
 - Remove deletes the row permanently.
 ## Good to know
 Axles is entered by hand; the nightly load never changes it.
+- Last TMW move is the latest completed pickup or drop on a TMW order with that trailer, in the last 3 years. It is read only. Empty moves and yard moves with no order don't count, and a dash means no completed stop was found.
 
 === fuel-card-register | Fuel Cards | The fuel card register: who holds each card, which truck, its status, and what needs attention
 - One row per fuel card (PetroPass, Ultramar, Shell, Stinson, Esso). Only the last 6 digits of a card number are ever shown.
@@ -911,7 +912,7 @@ Gate companies :: Standard names for the companies seen in the gate log.
 Service driver IDs :: Matches the drivers on service invoices to their driver IDs.
 ## Assets
 Vehicles :: The tractor list. Filter by make, year, owner, domicile and Status (Active, Spare, Parked, Sold, Terminated or All; Spare is a truck still in service without a driver of its own, so it stays in the Active view; Terminated is for a broker truck whose contract has ended). A truck's Domicile follows its driver's terminal, and only a Spare truck's can be changed by hand. A Driver column shows who is on the truck (from the Drivers list). Last TMW move is the latest completed stop on a TMW order for that truck in the last 3 years (pickup stops use the pickup tractor, drops the delivery tractor). Change a truck's Status in its row; only Active trucks count as in service. To add a vehicle that is like an existing one, press Duplicate on that row: a new row opens with the make, model, type, year, engine, owner and domicile filled in, so only the Number has to be typed.
-Trailers :: The trailer list, with the same filters.
+Trailers :: The trailer list, with the same filters. Last TMW move is the latest completed pickup or drop on a TMW order with that trailer in the last 3 years.
 Missing assets :: Units that appear in the maintenance data but are not in the Vehicles or Trailers lists. Pending and Excluded units are hidden from the other Maintenance reports; Included units are shown.
 ## Payroll
 Codes :: What each pay and deduction code means.

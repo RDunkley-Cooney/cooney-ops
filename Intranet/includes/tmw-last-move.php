@@ -30,3 +30,30 @@ function tmw_last_moves(PDO $pdo, int $months = 36): array
     }
     return $out;
 }
+
+/**
+ * The same for trailers: the latest completed (DNE) pickup or drop with that trailer on the stop (dbo.OrderStops.[Trailer]).
+ * $numbers = the trailer list. TMW may say 208 where the list says 208TK: exact match first, else on the leading digits
+ * when only one trailer on the list has them (the rule the Data Health coverage checks use).
+ * Returns ['trailer' => [NUMBER => 'Y-m-d'], 'err' => ''].
+ */
+function tmw_last_trailer_moves(PDO $pdo, array $numbers, int $months = 36): array
+{
+    $out = ['trailer' => [], 'err' => ''];
+    $base = function (string $n): string { return preg_match('/^\d+/', $n, $m) ? $m[0] : $n; };
+    $known = []; $byBase = [];
+    foreach ($numbers as $n) { $n = strtoupper(trim((string)$n)); if ($n !== '' && !isset($known[$n])) { $known[$n] = true; $byBase[$base($n)][] = $n; } }
+    try {
+        $q = $pdo->query("SELECT UPPER(LTRIM(RTRIM(s.[Trailer]))) AS K, CONVERT(varchar(10), MAX(ISNULL(s.[Departure], s.[Arrival])), 120) AS D
+            FROM dbo.OrderStops s
+            WHERE s.[Stop Status] = 'DNE' AND s.[Stop Type] IN ('PUP', 'DRP') AND ISNULL(LTRIM(RTRIM(s.[Trailer])), '') <> ''
+              AND ISNULL(s.[Departure], s.[Arrival]) >= DATEADD(month, -" . (int)$months . ", GETDATE()) AND ISNULL(s.[Departure], s.[Arrival]) <= GETDATE()
+            GROUP BY UPPER(LTRIM(RTRIM(s.[Trailer])))");
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = trim((string)$r['K']); $d = (string)$r['D']; if ($k === '' || $d === '') continue;
+            if (!isset($known[$k])) { $m = $byBase[$base($k)] ?? []; if (count($m) !== 1) continue; $k = $m[0]; }
+            if ($d > ($out['trailer'][$k] ?? '')) $out['trailer'][$k] = $d;
+        }
+    } catch (Throwable $e) { $out['err'] = safe_err($e); }
+    return $out;
+}
