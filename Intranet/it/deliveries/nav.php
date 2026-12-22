@@ -78,6 +78,8 @@ function dc_css(): void {
 .dc-main [class$="-pane"] > h3 .dv-pill{display:inline-flex!important;align-items:center!important;height:18px!important;padding:0 8px!important;font-size:11px!important;line-height:1!important;white-space:nowrap!important;vertical-align:middle!important}
 .dc-main [class$="-pane"] > h3 [class$="-xb"],.dc-main .dbx-card > h3 [class$="-xb"]{display:inline-flex!important;align-items:center!important;height:20px!important;padding:0 8px!important;font-size:11px!important;line-height:1!important;float:none!important;margin-left:auto!important;box-sizing:border-box!important}
 .dc-main [class$="-pane"] table:not(.dv-grid) thead th{box-sizing:border-box!important;height:24px!important;padding:2px 8px!important;font-size:12.5px!important;line-height:1.2!important;white-space:nowrap!important;vertical-align:middle!important}
+/* every list in a box: the header row stays put while the rows scroll (not the small tables inside a row) */
+.dc-main .table-scroll > table > thead > tr > th{position:sticky!important;top:0;z-index:3;background:#eef2f9;box-shadow:0 1px 0 var(--ink-soft,#6b7686)}
 .dc-main .dc-title{margin:0!important;padding:0!important;border:0!important;font-size:18px!important;line-height:1.2!important;font-weight:700;white-space:nowrap}
 .dc-main [class*="-panes"] > [class*="-pane"]:last-child:nth-child(odd){grid-column:1 / -1}
 .dc-main .dc-ttl{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
