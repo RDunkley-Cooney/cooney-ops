@@ -102,12 +102,12 @@ lists_head('Vehicles', $ctl, '');
 <div class="lx-scroll" id="vaTableWrap">
 <table class="report-table fp-table va-table dt" id="vaTable">
     <colgroup><?php /* one col per heading below, in the same order: a missing one squeezes Status and the buttons to nothing */ ?>
-        <col style="width:62px"><col style="width:95px"><col style="width:95px"><col style="width:80px"><col style="width:62px"><col style="width:100px"><col style="width:80px">
-        <?php if ($hasTank): ?><col style="width:70px"><?php endif; ?>
+        <col style="width:62px"><col style="width:95px"><col style="width:95px"><col style="width:80px"><col style="width:62px"><col style="width:100px"><col style="width:95px">
+        <?php if ($hasTank): ?><col style="width:110px"><?php endif; ?>
         <col style="width:95px">
         <?php if ($hasDom): ?><col style="width:100px"><?php endif; ?>
-        <col style="width:140px"><col style="width:92px">
-        <?php if ($hasTmwDates): ?><col style="width:96px"><col style="width:96px"><?php endif; ?>
+        <col style="width:140px"><col style="width:115px">
+        <?php if ($hasTmwDates): ?><col style="width:125px"><col style="width:110px"><?php endif; ?>
         <?php if ($hasDates): ?><col style="width:130px"><col style="width:130px"><?php endif; ?>
         <col style="width:105px"><col style="width:150px">
     </colgroup>
