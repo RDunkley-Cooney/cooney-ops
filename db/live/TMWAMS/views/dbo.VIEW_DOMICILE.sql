@@ -1,0 +1,10 @@
+CREATE VIEW [dbo].[VIEW_DOMICILE]
+
+AS
+
+ (SELECT [SHOPID], [NAME]  
+
+  FROM [dbo].[SHOP] (NOLOCK)
+
+  WHERE [ACTIVECODE] = 'Y')
+GO

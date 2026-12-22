@@ -1,0 +1,28 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build2.sql
+---  CHANGED 08/02/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[LOCATORZIPAREA_SET]
+@ZIP char(5),
+@AREACODE char(3),
+@STATE char(2) ,
+@TIMEZONE char (3)
+AS
+
+IF EXISTS (
+SELECT [ZIP]
+FROM [dbo].[ZIPAREA]
+WHERE [ZIP]  =  @ZIP AND [STATE] = @STATE
+)
+BEGIN
+EXEC LOCATORZIPAREA_UPDATE @ZIP, @AREACODE, @STATE, @TIMEZONE
+END
+
+ELSE
+BEGIN
+EXEC LOCATORZIPAREA_INSERT @ZIP, @AREACODE, @STATE, @TIMEZONE
+END
+GO

@@ -1,0 +1,20 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSTBLLOGMAIN_INS]
+(
+@LOGLOGINID [VARCHAR](30),
+@LOGTYPEID  [VARCHAR](60),
+@DETAILS    [VARCHAR](1000)
+)
+AS
+INSERT INTO [dbo].[POSTBLLOGMAIN](     [LOGLOGINID],
+[LOGTYPEID],
+[DETAILS])
+VALUES (@LOGLOGINID,
+@LOGTYPEID,
+@DETAILS)
+GO

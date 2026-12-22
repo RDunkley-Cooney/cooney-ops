@@ -1,0 +1,387 @@
+/*******************************************************************************************************************
+-- PROVIDES USP_TMWSUITE_EXP_COMPLETED_SYNCH
+-- REQUIRES none
+-- MINVERSION 18.2.2
+
+
+Revision History:
+Date         Name             Jira        Description
+-----------  ---------------  ----------  ----------------------------------------
+10/15/2018   Skip kelley      AM-304017   Reworked for Suite records that are missing a TMT_EXP record but have an expiration records
+10/08/2018   Skip kelley      AM-300143   Fix Suite records not properly completed after USP_TMWSUITE_PROCESS job runs
+
+********************************************************************************************************************/
+CREATE PROCEDURE [dbo].[USP_TMWSUITE_EXP_COMPLETED_SYNCH]
+AS
+BEGIN
+DECLARE @DEBUG INT = 1
+DECLARE @SSTRING [VARCHAR](60)
+DECLARE @SERVER [VARCHAR](24)
+DECLARE @DATABASE [VARCHAR](24)
+DECLARE @INTEGRATIONID INT
+DECLARE @SQL [NVARCHAR](4000)
+DECLARE @E_CNT INT
+DECLARE @T_CNT INT
+DECLARE @minID INT
+DECLARE @maxID INT
+DECLARE @EXP_KEY INT
+DECLARE @CLOSED DATETIME
+DECLARE @ORDERID INT
+
+IF OBJECT_ID( 'TEMPDB..##SK_WORK' ) IS NOT NULL
+DROP TABLE ##SK_WORK
+
+IF OBJECT_ID( 'TEMPDB..##Expiration' ) IS NOT NULL
+DROP TABLE ##Expiration
+
+IF OBJECT_ID( 'TEMPDB..##TMT_Expirations' ) IS NOT NULL
+DROP TABLE ##TMT_Expirations
+
+IF OBJECT_ID( 'TEMPDB..#EXP_KEYS' ) IS NOT NULL
+DROP TABLE #EXP_KEYS
+
+SET @INTEGRATIONID = [dbo].[TMT_INTEGRATIONID]( 'TMWSUITE' )
+
+IF ISNULL(( [dbo].[TMT_INTEGRATION_INTVALUE]( @INTEGRATIONID, 'C', 'TMT', 'ENABLED' )), 'N' ) = 'Y'
+BEGIN -- Section code.
+SELECT @SERVER = ISNULL( [dbo].[TMT_INTEGRATION_INTVALUE]( @INTEGRATIONID, 'C', 'TMT', 'SERVER NAME' ), '' )
+
+SELECT @DATABASE = ISNULL( [dbo].[TMT_INTEGRATION_INTVALUE]( @INTEGRATIONID, 'C', 'TMT', 'DATABASE NAME' ), '' )
+
+SELECT @SSTRING = [dbo].[TMT_CREATE_SSTRING]( @SERVER, @DATABASE )
+
+IF @DEBUG = 1
+SELECT @SSTRING
+END
+
+CREATE TABLE ##SK_WORK
+(
+EOrderID  INT         NULL
+, TOrderID  INT         NULL
+, OOrderID  INT         NULL
+, OrderStat VARCHAR(50) NULL
+, SECStatus VARCHAR(50) NULL
+, SecCount  INT         NULL
+, T_exp_key INT         NULL
+, E_exp_key INT         NULL
+)
+
+CREATE TABLE #EXP_KEYS ( id INT IDENTITY(1, 1) NOT NULL, EXP_KEY INT NOT NULL, ORDERID INT NULL )
+
+SELECT @SQL =
+N' select *
+INTO   ##TMT_Expirations
+FROM   ' + @SSTRING
++ N'TMT_Expirations
+WHERE  EXP_COMPLETED          = ''N''
+AND EXP_CODE IN ( ''INSHOP'' )
+AND EXP_EXPIRATIONDATE >= getdate() - 90
+AND EXP_DESCRIPTION LIKE ''ORDER%'' '
+
+IF @DEBUG = 1
+SELECT @SQL
+
+EXEC sp_executesql @SQL
+
+SET @SQL =
+N' SELECT  SUBSTRING( exp_description, 9, ( CHARINDEX( '': Rep'', exp_description ) - 9 )) AS ORDERID_CHAR, 0 as ORDERID,*
+INTO   ##Expiration
+FROM   ' + @SSTRING
++ N'expiration
+WHERE  exp_completed          = ''N''
+AND exp_code IN ( ''INSHOP'' )
+AND exp_expirationdate >= getdate() - 90
+AND exp_description LIKE ''ORDER%'' '
+
+IF @DEBUG = 1
+SELECT @SQL
+
+EXEC sp_executesql @SQL
+
+UPDATE ##Expiration
+SET    ORDERID = CAST(ORDERID_CHAR AS INT)
+
+IF @DEBUG = 4
+BEGIN
+SELECT 'TMT' AS DB
+, *
+FROM   ##TMT_Expirations
+
+SELECT 'EXP' AS DB, * FROM ##Expiration
+END
+
+-- Get rid of any that don't have an order id or is -1
+DELETE ##TMT_Expirations
+WHERE  EXP_ORDERID <= 0
+
+DELETE ##Expiration WHERE ORDERID <= 0
+
+-- build work table
+INSERT INTO ##SK_WORK ( EOrderID, TOrderID, OOrderID, OrderStat, SECStatus, SecCount, T_exp_key, E_exp_key )
+SELECT          E.ORDERID             AS EOrderId
+, T.EXP_ORDERID         AS TOrderID
+, O.ORDERID             AS OOrderID
+, O.STATUS              AS OrderStat
+, OS.SECSTATUS          AS SECStatus
+, COUNT( OS.SECSTATUS ) AS SecCount
+, T.EXP_KEY             AS T_exp_key
+, E.EXP_KEY             AS E_exp_key
+FROM            ##Expiration      E
+LEFT OUTER JOIN ##TMT_Expirations T
+ON E.exp_key  = T.EXP_KEY
+LEFT OUTER JOIN dbo.ORDERS        O
+ON O.ORDERID  = E.ORDERID
+LEFT OUTER JOIN dbo.ORDERSEC      OS
+ON OS.ORDERID = E.ORDERID
+GROUP BY
+E.ORDERID
+, T.EXP_ORDERID
+, O.ORDERID
+, O.STATUS
+, OS.SECSTATUS
+, T.EXP_KEY
+, E.EXP_KEY
+ORDER BY
+O.ORDERID
+, O.STATUS
+, OS.SECSTATUS
+
+IF @DEBUG = 1
+SELECT '1' AS RUN, * FROM ##SK_WORK
+
+IF NOT EXISTS ( SELECT 1 FROM ##SK_WORK )
+GOTO ENDPROCESSING
+
+TRUNCATE TABLE #EXP_KEYS
+
+DBCC CHECKIDENT('#EXP_KEYS', RESEED, 1)
+
+INSERT INTO #EXP_KEYS ( EXP_KEY, ORDERID )
+SELECT E_exp_key
+, OOrderID
+FROM   ##SK_WORK
+WHERE  OOrderID IS NULL
+
+IF @DEBUG = 1
+SELECT '2' AS RUN, * FROM #EXP_KEYS
+
+--Process Expirations without an OrderID, that are not closed in suite
+-- build LOOP here
+SELECT @minID = 1
+
+SELECT @maxID = MAX( id ) FROM #EXP_KEYS
+
+SELECT @ORDERID = NULL
+
+SELECT @EXP_KEY = NULL
+
+WHILE @minID <= @maxID
+BEGIN
+SELECT @EXP_KEY = EXP_KEY
+-- , @ORDERID = ORDERID
+FROM   #EXP_KEYS
+WHERE  id = @minID
+
+SET @CLOSED = [dbo].[TMT_DATE_REMOVE_TIME]( GETDATE())
+SET @SQL = N' EXEC ' + @SSTRING + N'[EXPIRATION_COMPLETE_SP] @LOCALEXP_KEY, @LOCALCLOSED,@LOCALORDERID'
+
+IF @DEBUG = 2
+BEGIN
+SELECT 'Doing [EXPIRATION_COMPLETE_SP]'
+, @EXP_KEY AS EXP_KEY
+, @CLOSED  AS CLOSED
+--  , @ORDERID AS ORDERID
+
+SELECT @SQL
+END
+
+EXEC sp_executesql @SQL
+, N' @LOCALEXP_KEY [INTEGER],@LOCALCLOSED [DATETIME], @LOCALORDERID [INTEGER]'
+, @EXP_KEY
+, @CLOSED
+, NULL
+
+SET @minID = @minID + 1
+SET @ORDERID = NULL
+SET @EXP_KEY = NULL
+END
+
+DELETE ##SK_WORK
+WHERE  OOrderID IS NULL
+
+-- if 1 order and 1 section and is compete, set suite to 'Y'
+IF @DEBUG = 1
+SELECT '3' AS RUN
+, *
+FROM   ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK GROUP BY OOrderID HAVING COUNT( * ) = 1 )
+AND OrderStat IN ( 'CLOSED', 'COMPLETE', 'CANCELED' )
+AND SECStatus IN ( 'CLOSED', 'COMPLETE', 'CANCELED' )
+
+TRUNCATE TABLE #EXP_KEYS
+
+DBCC CHECKIDENT('#EXP_KEYS', RESEED, 1)
+
+INSERT INTO #EXP_KEYS ( EXP_KEY, ORDERID )
+SELECT E_exp_key
+, OOrderID
+FROM   ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK GROUP BY OOrderID HAVING COUNT( * ) = 1 )
+AND OrderStat IN ( 'CLOSED', 'COMPLETE', 'CANCELED' )
+AND SECStatus IN ( 'CLOSED', 'COMPLETE', 'CANCELED' )
+
+IF @DEBUG = 1
+SELECT '3' AS RUN, * FROM #EXP_KEYS
+
+--Orders that are complete and need to be set in  Suite
+-- build LOOP here
+SELECT @minID = 1
+
+SELECT @maxID = MAX( id ) FROM #EXP_KEYS
+
+SELECT @ORDERID = NULL
+
+SELECT @EXP_KEY = NULL
+
+WHILE @minID <= @maxID
+BEGIN
+SELECT @EXP_KEY = EXP_KEY
+, @ORDERID = ORDERID
+FROM   #EXP_KEYS
+WHERE  id = @minID
+
+SET @CLOSED = [dbo].[TMT_DATE_REMOVE_TIME]( GETDATE())
+SET @SQL = N' EXEC ' + @SSTRING + N'[EXPIRATION_COMPLETE_SP] @LOCALEXP_KEY, @LOCALCLOSED,@LOCALORDERID'
+
+IF @DEBUG = 2
+BEGIN
+SELECT 'Doing [EXPIRATION_COMPLETE_SP]'
+, @EXP_KEY AS EXP_KEY
+, @CLOSED  AS CLOSED
+, @ORDERID AS ORDERID
+
+SELECT @SQL
+END
+
+EXEC sp_executesql @SQL
+, N' @LOCALEXP_KEY [INTEGER],@LOCALCLOSED [DATETIME], @LOCALORDERID [INTEGER]'
+, @EXP_KEY
+, @CLOSED
+, @ORDERID
+
+SET @minID = @minID + 1
+SET @ORDERID = NULL
+SET @EXP_KEY = NULL
+END
+
+DELETE ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK GROUP BY OOrderID HAVING COUNT( * ) = 1 )
+AND OrderStat IN ( 'CLOSED', 'COMPLETE', 'CANCELED' )
+AND SECStatus IN ( 'CLOSED', 'COMPLETE', 'CANCELED' )
+
+IF @DEBUG = 1
+SELECT '4' AS RUN, * FROM ##SK_WORK
+
+IF NOT EXISTS ( SELECT 1 FROM ##SK_WORK )
+GOTO ENDPROCESSING
+
+--If have 1 section and 1 order and both are open, no change needed
+IF @DEBUG = 1
+SELECT '5' AS RUN
+, *
+FROM   ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK GROUP BY OOrderID HAVING COUNT( * ) = 1 )
+AND OrderStat = ( 'OPEN' )
+AND SECStatus = ( 'OPEN' )
+
+DELETE ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK GROUP BY OOrderID HAVING COUNT( * ) = 1 )
+AND OrderStat = ( 'OPEN' )
+AND SECStatus = ( 'OPEN' )
+
+IF @DEBUG = 1
+SELECT '6' AS RUN, * FROM ##SK_WORK
+
+IF NOT EXISTS ( SELECT 1 FROM ##SK_WORK )
+GOTO ENDPROCESSING
+
+-- Orders that have 1 open section need to be non-completed in suite
+IF @DEBUG = 1
+SELECT '7' AS RUN
+, *
+FROM   ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK WHERE SECStatus = 'OPEN' )
+
+DELETE ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK WHERE SECStatus = 'OPEN' )
+
+SELECT '8' AS RUN, * FROM ##SK_WORK
+
+TRUNCATE TABLE #EXP_KEYS
+
+DBCC CHECKIDENT('#EXP_KEYS', RESEED, 1)
+
+INSERT INTO #EXP_KEYS ( EXP_KEY, ORDERID )
+SELECT DISTINCT E_exp_key
+, OOrderID
+FROM   ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK )
+
+IF @DEBUG = 1
+SELECT '9' AS RUN, * FROM #EXP_KEYS
+
+-- Update Suite and set to 'Y' for thr remaining
+--update Suite tables here for ones that remain from  the above query
+-- build LOOP here
+SELECT @minID = 1
+
+SELECT @maxID = MAX( id ) FROM #EXP_KEYS
+
+SELECT @ORDERID = NULL
+
+SELECT @EXP_KEY = NULL
+
+WHILE @minID <= @maxID
+BEGIN
+SELECT @EXP_KEY = EXP_KEY
+, @ORDERID = ORDERID
+FROM   #EXP_KEYS
+WHERE  id = @minID
+
+SET @CLOSED = [dbo].[TMT_DATE_REMOVE_TIME]( GETDATE())
+SET @SQL = N' EXEC ' + @SSTRING + N'[EXPIRATION_COMPLETE_SP] @LOCALEXP_KEY, @LOCALCLOSED,@LOCALORDERID'
+
+IF @DEBUG = 2
+BEGIN
+SELECT 'Doing [EXPIRATION_COMPLETE_SP]'
+, @EXP_KEY AS EXP_KEY
+, @CLOSED  AS CLOSED
+, @ORDERID AS ORDERID
+
+SELECT @SQL
+END
+
+EXEC sp_executesql @SQL
+, N' @LOCALEXP_KEY [INTEGER],@LOCALCLOSED [DATETIME], @LOCALORDERID [INTEGER]'
+, @EXP_KEY
+, @CLOSED
+, @ORDERID
+
+SET @minID = @minID + 1
+SET @ORDERID = NULL
+SET @EXP_KEY = NULL
+END
+
+DELETE ##SK_WORK
+WHERE  OOrderID IN ( SELECT OOrderID FROM ##SK_WORK )
+
+IF @DEBUG = 1
+SELECT '10' AS RUN, * FROM ##SK_WORK
+
+ENDPROCESSING:
+DROP TABLE #EXP_KEYS
+DROP TABLE ##SK_WORK
+DROP TABLE ##Expiration
+DROP TABLE ##TMT_Expirations
+END
+GO

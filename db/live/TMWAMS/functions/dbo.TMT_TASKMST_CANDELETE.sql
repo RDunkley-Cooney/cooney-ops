@@ -1,0 +1,28 @@
+----------------------------------
+--- TRANSMAN/SQL
+--- VERSION 9.10.00 SQL SCRIPT
+--- TMT910_Script1.sql
+--- CHANGED 01/02/2008  MB
+--- CREATED 12/21/2007  NNP
+----------------------------------
+create FUNCTION TMT_TASKMST_CANDELETE (@TASKMSTID [INTEGER])
+RETURNS [TINYINT]
+AS
+BEGIN
+    DECLARE @CANDELETE [TINYINT]
+    SET @CANDELETE = 0
+    
+    IF EXISTS (SELECT TOP 1 [TASKMSTID] 
+               FROM [dbo].[TASKASSIGN] 
+               WHERE [TASKMSTID] = @TASKMSTID)
+    BEGIN
+      SET @CANDELETE = 1-- OK TO DELETE
+    END
+    ELSE
+    BEGIN
+      SET @CANDELETE = 0-- NO DELETE
+    END
+
+    RETURN @CANDELETE
+END
+GO

@@ -1,0 +1,23 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSTILL_PAY_INS]
+(
+@SESSIONID   [VARCHAR](50),
+@PAYINOUT    [CHAR](2),
+@DESCRIPTION [VARCHAR](200),
+@AMOUNT      [MONEY]
+)
+AS
+INSERT INTO [dbo].[POSTILL_PAY]([SESSIONID],
+[PAYINOUT],
+[DESCRIPTION],
+[AMOUNT])
+VALUES (@SESSIONID,
+@PAYINOUT,
+@DESCRIPTION,
+@AMOUNT)
+GO

@@ -1,0 +1,16 @@
+-------------------------------
+---  TRANSMAN FOR WINDOWS   ---
+---  VERSION 3.21 SQL SCRIPT---
+---  TMT400_STOREDPROCS.SQL ---
+---   CHANGED 07/12/2001 MB ---
+-------------------------------
+CREATE PROCEDURE [dbo].[SP_FUELORDER_DEL]
+(
+@ORDERID INT
+)
+AS
+BEGIN
+DELETE FROM [dbo].[FUELORDER] WITH (ROWLOCK)
+WHERE FUELORDER.ORDERID = @ORDERID
+END
+GO

@@ -1,0 +1,19 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+---  CREATED 02/12/2007 MB
+----------------------------------
+create FUNCTION TMT_ITEM_ACCTYPE (@ITEMID [INTEGER])
+RETURNS [VARCHAR](12)
+AS
+BEGIN
+DECLARE @ACCTTYPE [VARCHAR](12)
+
+SELECT @ACCTTYPE = [ACCTTYPE]
+FROM [dbo].[ITEM] (NOLOCK)
+WHERE [ITEMID] = @ITEMID
+
+RETURN @ACCTTYPE
+END
+GO

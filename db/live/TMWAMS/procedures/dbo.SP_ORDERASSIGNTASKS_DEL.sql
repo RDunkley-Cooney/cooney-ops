@@ -1,0 +1,14 @@
+----------------------------------  
+--- TRANSMAN / SQL   
+--- VERSION 8.10 SQL SCRIPT 
+--- TMT810_Script1.sql
+--- CHANGED 01/27/2006 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_ORDERASSIGNTASKS_DEL]
+(
+  @ORDERASSIGNTASKSID int
+)
+AS 
+DELETE FROM [dbo].[ORDERASSIGNTASKS]
+WHERE [ORDERASSIGNTASKSID] = @ORDERASSIGNTASKSID
+GO

@@ -1,0 +1,38 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- TMT900_Script11.sql
+---  Changed 04/06/2017 EB WE-206673 - Modified for bulk load for FCA
+---  Changed 06/04/2007 MB
+---  created 05/31/2007 MB
+----------------------------------
+CREATE TRIGGER [dbo].[TI_ITEM_PARTNOTES] ON [dbo].[ITEM]
+FOR INSERT
+AS
+BEGIN
+PRINT 'TI_ITEM_PARTNOTES'
+
+UPDATE  b
+SET     PARTNOTES = c.PARTNOTES
+FROM    inserted i
+INNER JOIN dbo.ITEMNOTES b
+ON      i.ITEMID = b.ITEMID
+INNER JOIN dbo.PARTSNOTES c
+ON      i.PARTID = c.PARTID
+WHERE   b.PARTNOTES <> c.PARTNOTES
+
+INSERT  dbo.ITEMNOTES
+( ITEMID
+, PARTNOTES )
+SELECT  i.ITEMID
+, b.PARTNOTES
+FROM    inserted i
+INNER JOIN dbo.PARTSNOTES b
+ON      i.PARTID = b.PARTID
+LEFT OUTER JOIN dbo.ITEMNOTES c
+ON      i.ITEMID = c.ITEMID
+WHERE   c.ITEMID IS NULL
+
+
+END
+GO

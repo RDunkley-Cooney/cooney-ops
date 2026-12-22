@@ -1,0 +1,11 @@
+--------------------------------
+-- TRANSMAN FOR WINDOWS    
+-- VERSION 4.00 SQL SCRIPT 
+--     TMT400_VIEWS.sql    
+--  CHANGED 06/06/2001 MB   
+--------------------------------
+CREATE VIEW VIEW_PROVINCE_CODES(CODEKEY,CODE,DESCRIP)
+AS
+SELECT CODEKEY, CODE, DESCRIP
+FROM PROVINCE
+GO

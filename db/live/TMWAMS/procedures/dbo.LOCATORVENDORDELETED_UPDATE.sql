@@ -1,0 +1,17 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build2.sql
+---  CHANGED 08/02/2004  MB
+----------------------------------
+CREATE PROCEDURE  [dbo].[LOCATORVENDORDELETED_UPDATE]
+@ACCOUNT int = NULL,
+@VENDORID int,
+@DELETED smalldatetime,
+@DELETEDBY UserID = NULL
+AS
+
+UPDATE LOCATORVENDORDELETED
+SET [ACCOUNT]= @ACCOUNT, [VENDORID] = @VENDORID, [DELETED] = @DELETED, [DELETEDBY] = @DELETEDBY
+GO

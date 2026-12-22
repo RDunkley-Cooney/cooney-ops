@@ -1,0 +1,28 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---  Changed 01/14/2016 SKK Change so if a Modified date is passed in, it is used
+---  Changed PTS 88782 3/28/2015 V15.20 - RA Allow ModifiedBy to be passed in
+--- CREATED 9/30/2011  MB PCR: 7473
+----------------------------------
+CREATE TRIGGER [dbo].[TU_ORDERLNTAX_MODIFIED] ON [dbo].[ORDERLNTAX]
+  FOR UPDATE
+AS
+  BEGIN
+    DECLARE @BLANK [CHAR](1);
+    SET @BLANK = CHAR(32);
+
+
+    UPDATE  [dbo].[ORDERLNTAX]
+    SET     [MODIFIED] = CASE NULLIF(I.[MODIFIED], @BLANK)
+                           WHEN NULL THEN CAST (GETDATE() AS [SMALLDATETIME])
+                           ELSE I.[MODIFIED]
+                         END, [MODIFIEDBY] = CASE NULLIF(I.[MODIFIEDBY], @BLANK)
+                                               WHEN NULL THEN SUSER_SNAME()
+                                               ELSE I.[MODIFIEDBY]
+                                             END
+    FROM    [dbo].[ORDERLNTAX] A
+    INNER JOIN INSERTED I
+            ON (A.[ORDERID] = I.[ORDERID]);
+
+  END;
+GO

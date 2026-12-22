@@ -1,0 +1,30 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 12.30 SQL SCRIPT
+--- TMT1230_Script02.sql
+---
+--- CHANGED 2/2/2012 MB (PCR: 8005)
+----------------------------------
+CREATE FUNCTION [dbo].[TMT_LABORCORRECTION_ONSECTION]
+(
+@ORDERID [INTEGER] ,
+@SECTION [INTEGER]
+)
+RETURNS VARCHAR(MAX)
+AS
+BEGIN
+
+
+DECLARE @listStr VARCHAR(8000)
+SELECT  @listStr = COALESCE(@listStr + ',', '')
++ [dbo].[TMT_TITLECASE]([dbo].[TMT_TRIM](ISNULL(CAST([dbo].[TMT_TRIM](CODE) AS VARCHAR(60)),
+'Repair Completed')))
+FROM    [dbo].[ORDERLNACT]-- AND E.EMPID IS NOT NULL
+WHERE   ORDERID = @ORDERID
+AND [SECTION] = @SECTION
+AND CODETYPE = 'CORRECTION'
+
+
+RETURN ISNULL(@listStr,'Repair Completed')
+END
+GO

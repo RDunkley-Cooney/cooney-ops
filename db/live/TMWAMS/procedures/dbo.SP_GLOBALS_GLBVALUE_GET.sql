@@ -1,0 +1,22 @@
+----------------------------------
+--- TRANSMAN / SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script9.sql
+--- CHANGED 10/31/2007 MB
+--- Create  04/25/2006 MB
+--- Created 03/29/2006 MB
+--------------------------------
+CREATE  PROCEDURE [dbo].[SP_GLOBALS_GLBVALUE_GET] (
+@GLBVALUE varchar(60) OUTPUT,
+@GLBMAPTYPE char(1) = NULL,
+@GLBMAPPING VARCHAR(12) = NULL,
+@GLBKEY VARCHAR(12)
+)
+AS
+BEGIN
+SELECT @GLBVALUE = [dbo].[TMT_GLOBALS_GLBVALUE]( ISNULL(@GLBMAPTYPE,'C'),
+ISNULL(@GLBMAPPING,'TMT'),
+@GLBKEY)
+
+END
+GO

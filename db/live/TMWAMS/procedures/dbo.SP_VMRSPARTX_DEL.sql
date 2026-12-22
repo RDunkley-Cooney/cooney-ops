@@ -1,0 +1,16 @@
+----------------------------------
+--- TRANSMAN FOR SQL
+--- VERSION 6.00 SQL SCRIPT
+---     TMT600_BUILD2.sql
+---  CHANGED 04012003-1 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_VMRSPARTX_DEL]
+(
+@VMRSPARTXID int
+)
+AS
+UPDATE [VMRSPARTX]-- (ROWLOCK)
+SET
+[ACTIVECODE] = 'N'
+WHERE [VMRSPARTXID] = @VMRSPARTXID
+GO

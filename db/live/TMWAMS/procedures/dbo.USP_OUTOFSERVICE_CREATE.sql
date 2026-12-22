@@ -1,0 +1,425 @@
+----------------------------------
+-- PROVIDES USP_OUTOFSERVICE_CREATE
+-- REQUIRES none
+-- MINVERSION 18.1
+
+--  TMT AMS from TMWSYSTEMS
+--
+--- CHANGED 02/75/2018 SK WE-213643 - Changed group by in new code
+--- CHANGED 02/05/2018 CR WE-213643 - Only set unit back into serivce if all Ro's, PO's, etc are complete
+--- CHANGED 07/01/2016 MA PTS - 102286 - Ensure unitid is non-null and exit if null.
+--- CHANGED 06/01/2016 MA PTS - 102216 - Ensure "in service" not marked twice for same order.
+--- CHANGED 11/17/2015 MA PTS - 92848 - Add missed NOLOCK remove stray SELECT.
+--- CHANGED 11/16/2015 MA PTS - 92848 - Add NOLOCKs to SELECT statements to fix locking problem when closing order
+--- CHANGED 10/06/2015 MA PTS - 92848 - Accept override as reason in order to set unit out of service explicitly
+--- CHANGED 9/2/2015  MA PTS - 92848 - Unit Dispatch Status Interface
+--- CREATED 08/03/2015 MA PTS - 92848 - Unit Dispatch Status Interface
+----------------------------------
+
+CREATE PROCEDURE [dbo].[USP_OUTOFSERVICE_CREATE]
+(
+@ERRORID              [INTEGER]       OUTPUT
+, @OUTOFSERVICEID       [INTEGER]       OUTPUT
+, @UNITID               [INTEGER]
+, @OUTOFSERVICE         [CHAR](1)       = NULL --Y/N, Y = creating order, call, inspection, N = closing it
+, @DATE                 [DATETIME]
+, @USER                 [VARCHAR](40)   = NULL
+, @COMMENT              [VARCHAR](2000) = NULL
+, @TABLE                [VARCHAR](50)   = NULL --DB table that implicitly identifies what was operated on (REPORDER, CALLMST, INSPRPT)
+, @TABLEID              [INTEGER]       = NULL --ID for table in previous column
+, @OUTOFSERVICEREASONID [INTEGER]       = NULL
+, @OVERRIDE             [CHAR](1)       = 'N'  --Y/N, if Y then puts unit back in service regardless of order status
+)
+AS
+BEGIN
+SET NOCOUNT ON
+
+--DECLARE @MODIFIED SMALLDATETIME
+--DECLARE @MODIFIEDBY [VARCHAR](40)
+DECLARE @OPENRECORDCOUNT INTEGER
+DECLARE @ISUNITOUTOFSERVICE [CHAR](1)
+DECLARE @OPTIONENABLED [CHAR](1)
+DECLARE @YES [CHAR](1)
+DECLARE @NO [CHAR](1)
+DECLARE @REASONDESCR [CHAR](12)
+
+DECLARE @TBLLINKEDRECORDS TABLE ( UNITOUTOFSERVICEID [INTEGER], TABLENAME [VARCHAR](50), ID [INTEGER] )
+
+SET @ERRORID = 0
+SET @YES = CHAR( 89 )
+SET @NO = CHAR( 78 )
+
+--Need these?
+--SET @MODIFIED = GETDATE()
+--SET @MODIFIEDBY = ISNULL(@MODIFIEDBY, SYSTEM_USER)
+
+--Trim strings, set to upper case and set nulls to default where appropriate.
+SET @USER = ISNULL( [dbo].[TMT_TRIM]( @USER ), SYSTEM_USER )
+SET @OUTOFSERVICE = UPPER( @OUTOFSERVICE )
+SET @TABLE = UPPER( [dbo].[TMT_TRIM]( @TABLE ))
+--	SET @OUTOFSERVICEREASON = UPPER([dbo].[TMT_TRIM](@OUTOFSERVICEREASON))
+SET @COMMENT = [dbo].[TMT_TRIM]( @COMMENT )
+SET @OVERRIDE = UPPER( @OVERRIDE )
+
+--Validate input parameters
+
+--Ensure that OutOfService is Y or N, but only if they are not overriding. Exit with error if not Y or N.
+IF ( @OUTOFSERVICE NOT IN ( @NO, @YES ))
+AND ( ISNULL( @OVERRIDE, 'N' ) = 'N' ) --no default??
+BEGIN
+SELECT @ERRORID = 874 --'OUTOFSERVICE must be Y/N'
+
+GOTO THEEXIT
+END
+
+--Ensure that Override is Y or N. Exit with error if not.
+IF ISNULL( @OVERRIDE, 'N' ) NOT IN ( @NO, @YES ) --no default??
+BEGIN
+SELECT @ERRORID = 875 --'OVERRIDE must be Y/N'
+
+GOTO THEEXIT
+END
+
+--Exit immediately if unitid is null
+IF ISNULL( @UNITID, -1 ) = -1
+BEGIN
+GOTO THEEXIT
+END
+
+--Get unit-level flag for whether in or out of service or excluded.
+SELECT @ISUNITOUTOFSERVICE = OUTOFSERVICE
+FROM   [dbo].[UNITS] WITH ( NOLOCK )
+WHERE  [UNITID] = @UNITID
+
+--Check if the input unit is excluded and exit without error if so.
+IF @ISUNITOUTOFSERVICE = 'E'
+BEGIN
+GOTO THEEXIT
+END
+
+--Create temp table that maps option to OOS reason code in order to check whether option is enabled
+--for incoming reason code. This only applies to the non-override case.
+SELECT @REASONDESCR = ISNULL( CODE, '' )
+FROM   dbo.[TMTCODES] WITH ( NOLOCK )
+WHERE  TMTCODEID = @OUTOFSERVICEREASONID
+
+--OVERRIDE = 'N' and reason = override bypass option check
+IF (( @OVERRIDE = 'N' ) AND ( @REASONDESCR <> 'USEROVERRIDE' ))
+BEGIN
+DECLARE @tblOOSReasons TABLE
+(
+--		OOSREASON char(12),
+OOSREASONID INTEGER
+, GLOBALKEY   CHAR(12)
+)
+
+--INSERT INTO @tblOOSReasons (OOSREASON, GLOBALKEY) VALUES ('INSPECTION', 'INSPCRITOOS')
+--INSERT INTO @tblOOSReasons (OOSREASON, GLOBALKEY) VALUES ('REPAIRORDER', 'ROOPENOOS')
+--INSERT INTO @tblOOSReasons (OOSREASON, GLOBALKEY) VALUES ('ROADCALL', 'ROADCALLOOS')
+--INSERT INTO @tblOOSReasons (OOSREASON, GLOBALKEY) VALUES ('EMPlOYEELOGI', 'IWSLOGONOOS')
+--INSERT INTO @tblOOSReasons (OOSREASON, GLOBALKEY) VALUES ('VENDORREPAIR', 'VROOPENOOS')
+--INSERT INTO @tblOOSReasons (OOSREASON, GLOBALKEY) VALUES ('ESTIMATE', 'ESTOPENOOS')
+INSERT INTO @tblOOSReasons
+SELECT TMTCODEID
+, 'INSPCRITOOS'
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'INSPECTION'
+
+INSERT INTO @tblOOSReasons
+SELECT TMTCODEID
+, 'ROOPENOOS'
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'REPAIRORDER'
+
+INSERT INTO @tblOOSReasons
+SELECT TMTCODEID
+, 'ROADCALLOOS'
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'ROADCALL'
+
+INSERT INTO @tblOOSReasons
+SELECT TMTCODEID
+, 'IWSLOGONOOS'
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'EMPlOYEELOGI'
+
+INSERT INTO @tblOOSReasons
+SELECT TMTCODEID
+, 'VROOPENOOS'
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'VENDORREPAIR'
+
+INSERT INTO @tblOOSReasons
+SELECT TMTCODEID
+, 'ESTOPENOOS'
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'ESTIMATE'
+
+--Ensure option is enabled for out of service reason passed in
+SELECT @OPTIONENABLED = GLBVALUE
+FROM   [dbo].[GLOBALS] WITH ( NOLOCK )
+WHERE  ( [GLBSECTION] = 'MISC' )
+AND ( [GLBKEY] =
+(
+SELECT TOP 1 GLOBALKEY
+FROM   @tblOOSReasons
+WHERE  OOSREASONID = @OUTOFSERVICEREASONID
+)
+)
+
+SELECT @OPTIONENABLED = ISNULL( @OPTIONENABLED, 'N' )
+
+--If option not enabled, just exit with no error.
+IF @OPTIONENABLED = 'N'
+BEGIN
+GOTO THEEXIT
+END
+END
+
+-- Main logic
+
+--If override is not set
+IF ( @OVERRIDE = 'N' )
+BEGIN
+--Get count of open records for this unit
+SELECT @OPENRECORDCOUNT = COUNT( * )
+FROM
+(
+SELECT COUNT( 1 ) AS C
+FROM   [dbo].[UNITOUTOFSERVICE] WITH ( NOLOCK )
+WHERE  [DATEOUTOFSERVICE] IS NOT NULL
+AND [DATEINSERVICE] IS NULL
+AND UNITID = @UNITID
+GROUP BY
+TABLEIDOUTOFSERVICE
+, TABLEOUTOFSERVICE
+) AS O
+
+-- SAIA CHANGE CTR as there can be multiple out of service records for the same RO, Inspection etc
+
+-- This code ensures that an action on an order that potentially
+-- can put a unit back in service (by updating the "in service" part of UNITOUTOFSERVICE)
+-- is not done twice for that order. Typical example is completing
+-- then closing an order.
+--
+IF ( @OPENRECORDCOUNT > 0 AND @OUTOFSERVICE = 'N' )
+BEGIN
+IF EXISTS
+(
+SELECT ( 1 )
+FROM   [dbo].[UNITOUTOFSERVICE]
+WHERE  TABLEIDINSERVICE   = @TABLEID
+AND TABLEINSERVICE = @TABLE
+AND UNITID         = @UNITID
+)
+BEGIN
+GOTO THEEXIT
+END
+END
+
+--This is the list of scenarios from the spec:
+
+-- 1) No open records exist
+--    Note: This handles scenario 6 (No Open Records exist and Mechanic logs into RO)
+IF @OPENRECORDCOUNT = 0
+BEGIN
+--New Estimate, RO, VRO, RC or Insp ticket created
+IF @OUTOFSERVICE = 'Y'
+BEGIN
+UPDATE [dbo].[UNITS] SET OUTOFSERVICE = 'Y' WHERE UNITID = @UNITID
+
+--Log out of service info
+INSERT INTO [dbo].[UNITOUTOFSERVICE] ( [UNITID]
+, [DATEOUTOFSERVICE]
+, [USEROUTOFSERVICE]
+, [COMMENTOUTOFSERVICE]
+, [TABLEOUTOFSERVICE]
+, [TABLEIDOUTOFSERVICE]
+, [OUTOFSERVICEREASONOUTID] )
+VALUES ( @UNITID, @DATE, @USER, @COMMENT, @TABLE, @TABLEID, @OUTOFSERVICEREASONID )
+
+--Get the identity value
+SELECT @OUTOFSERVICEID = SCOPE_IDENTITY()
+END
+END
+
+-- 2) Open record exists and unit is out of service
+IF ( @OPENRECORDCOUNT > 0 )
+AND ( @ISUNITOUTOFSERVICE = 'Y' )
+BEGIN
+--New Estimate, RO, VRO, RC or Insp ticket created
+IF @OUTOFSERVICE = 'Y'
+BEGIN
+--Note: we don't change outofservice flag
+
+--Create another outofservice record
+INSERT INTO [dbo].UNITOUTOFSERVICE ( [UNITID]
+, [DATEOUTOFSERVICE]
+, [USEROUTOFSERVICE]
+, [COMMENTOUTOFSERVICE]
+, [TABLEOUTOFSERVICE]
+, [TABLEIDOUTOFSERVICE]
+, [OUTOFSERVICEREASONOUTID] )
+VALUES ( @UNITID, @DATE, @USER, @COMMENT, @TABLE, @TABLEID, @OUTOFSERVICEREASONID )
+
+--Get the identity value
+SELECT @OUTOFSERVICEID = SCOPE_IDENTITY()
+END
+END
+
+-- 3) Open record exists and unit is in service (should not happen)
+IF ( @OPENRECORDCOUNT > 0 )
+AND ( @ISUNITOUTOFSERVICE = 'N' )
+BEGIN
+UPDATE [dbo].[UNITS] SET OUTOFSERVICE = 'Y' WHERE UNITID = @UNITID
+
+--Log out of service info
+INSERT INTO [dbo].UNITOUTOFSERVICE ( [UNITID]
+, [DATEOUTOFSERVICE]
+, [USEROUTOFSERVICE]
+, [COMMENTOUTOFSERVICE]
+, [TABLEOUTOFSERVICE]
+, [TABLEIDOUTOFSERVICE]
+, [OUTOFSERVICEREASONOUTID] )
+VALUES ( @UNITID, @DATE, @USER, @COMMENT, @TABLE, @TABLEID, @OUTOFSERVICEREASONID )
+
+--Get the identity value
+SELECT @OUTOFSERVICEID = SCOPE_IDENTITY()
+END
+
+-- 4) One open record exists and unit is out of service
+IF ( @OPENRECORDCOUNT = 1 )
+AND ( @ISUNITOUTOFSERVICE = 'Y' )
+BEGIN
+--User completes/closes RO or VRO, putting it back in service.
+IF @OUTOFSERVICE = 'N'
+BEGIN
+UPDATE [dbo].[UNITS] SET [OUTOFSERVICE] = 'N' WHERE [UNITID] = @UNITID
+
+--Close the open log record by setting "in service" section
+UPDATE [dbo].UNITOUTOFSERVICE
+SET    [DATEINSERVICE] = @DATE
+, [USERINSERVICE] = @USER
+, [COMMENTINSERVICE] = @COMMENT
+, [TABLEINSERVICE] = @TABLE
+, [TABLEIDINSERVICE] = @TABLEID
+, [OUTOFSERVICEREASONINID] = @OUTOFSERVICEREASONID
+WHERE  ( [DATEINSERVICE] IS NULL )
+AND ( UNITID = @UNITID )
+END
+END
+
+-- 5) Multiple open records exist and unit is out of service
+IF ( @OPENRECORDCOUNT > 1 )
+AND ( @ISUNITOUTOFSERVICE = 'Y' )
+BEGIN
+--User completes/closes RO or VRO, putting it back in service.
+IF @OUTOFSERVICE = 'N'
+BEGIN
+--See if there are any linked records to the RO. Match on input TableID but also ensure it is for REPORDER.
+--Check inspection tickets
+INSERT INTO @TBLLINKEDRECORDS
+SELECT UNITOUTOFSERVICEID
+, 'INSPRPT'
+, TABLEIDOUTOFSERVICE
+FROM   [dbo].UNITOUTOFSERVICE WITH ( NOLOCK )
+WHERE  TABLEIDOUTOFSERVICE IN (
+SELECT INSPRPTID --, orderid, ia.unitid
+FROM   INSPRPTATT WITH ( NOLOCK )
+WHERE  ORDERID = @TABLEID
+)
+
+--SELECT UNITOUTOFSERVICEID, 'REPORDER',INSPRPTID FROM [dbo].[INSPRPTATT]
+--INNER JOIN [dbo].[UNITOUTOFSERVICE] oos ON (oos.[UNITID] = @UNITID)
+--	AND (TABLEOUTOFSERVICE = 'INSPRPT') AND (TABLEIDOUTOFSERVICE = @TABLEID)
+--WHERE ORDERID = @TABLEID AND @TABLE = 'REPORDER'
+--Check road calls
+INSERT INTO @TBLLINKEDRECORDS
+SELECT UNITOUTOFSERVICEID
+, 'CALLMST'
+, TABLEIDOUTOFSERVICE
+FROM   [dbo].UNITOUTOFSERVICE WITH ( NOLOCK )
+WHERE  TABLEIDOUTOFSERVICE IN ( SELECT CALLID FROM CALLORDERS WITH ( NOLOCK ) WHERE ORDERID = @TABLEID )
+
+--SELECT UNITOUTOFSERVICEID, 'CALLMST', c.ORDERID FROM [dbo].[CALLORDERS] c INNER JOIN ORDERS o ON c.ORDERID = o.ORDERID
+--INNER JOIN [dbo].[UNITOUTOFSERVICE] oos ON (oos.UNITID = @UNITID)
+--	AND (TABLEOUTOFSERVICE = 'CALLMST') AND (TABLEIDOUTOFSERVICE = @TABLEID)
+--WHERE c.ORDERID = @TABLEID AND @TABLE = 'REPORDER'
+
+--Check estimates
+INSERT INTO @TBLLINKEDRECORDS
+SELECT     UNITOUTOFSERVICEID
+, 'ESTORDER'
+, e.ORDERID
+FROM       dbo.ESTORDER             e WITH ( NOLOCK )
+INNER JOIN dbo.ORDERS               o WITH ( NOLOCK )
+ON ( e.ORDERID               = o.REFORDERID )
+INNER JOIN [dbo].[UNITOUTOFSERVICE] oos WITH ( NOLOCK )
+ON ( oos.UNITID              = @UNITID )
+AND ( TABLEOUTOFSERVICE   = 'ESTORDER' )
+AND ( TABLEIDOUTOFSERVICE = @TABLEID )
+WHERE      e.ORDERID  = @TABLEID
+AND @TABLE = 'REPORDER'
+
+--If linked records were found, set unit to be in service (outofservice=N) and close linked records. Otherwise leave out of service.
+IF ( ( SELECT COUNT( 1 ) FROM @TBLLINKEDRECORDS ) > 0 )
+BEGIN
+UPDATE [dbo].[UNITS] SET OUTOFSERVICE = 'N' WHERE UNITID = @UNITID
+
+--Close the linked records by getting from the temp table.
+UPDATE [dbo].[UNITOUTOFSERVICE]
+SET    [DATEINSERVICE] = @DATE
+, [USERINSERVICE] = @USER
+, [COMMENTINSERVICE] = @COMMENT
+, [TABLEINSERVICE] = @TABLE
+, [TABLEIDINSERVICE] = @TABLEID
+, [OUTOFSERVICEREASONINID] = @OUTOFSERVICEREASONID
+WHERE  ( UNITID = @UNITID )
+AND UNITOUTOFSERVICEID IN ( SELECT UNITOUTOFSERVICEID FROM @TBLLINKEDRECORDS )
+END
+
+--Next close this record
+UPDATE [dbo].[UNITOUTOFSERVICE]
+SET    [DATEINSERVICE] = @DATE
+, [USERINSERVICE] = @USER
+, [COMMENTINSERVICE] = @COMMENT
+, [TABLEINSERVICE] = @TABLE
+, [TABLEIDINSERVICE] = @TABLEID
+, [OUTOFSERVICEREASONINID] = @OUTOFSERVICEREASONID
+WHERE  ( [DATEINSERVICE] IS NULL )
+AND ( UNITID              = @UNITID )
+AND [TABLEOUTOFSERVICE]   = @TABLE
+AND [TABLEIDOUTOFSERVICE] = @TABLEID
+END
+END
+END
+ELSE
+BEGIN
+--Override is set to 'Y'. Put unit back in service and close all open records.
+UPDATE [dbo].[UNITS] SET [OUTOFSERVICE] = 'N' WHERE [UNITID] = @UNITID
+
+UPDATE [dbo].[UNITOUTOFSERVICE]
+SET    [DATEINSERVICE] = @DATE
+, [USERINSERVICE] = @USER
+, [COMMENTINSERVICE] = @COMMENT
+, [OUTOFSERVICEREASONINID] =
+(
+SELECT TOP 1 TMTCODEID
+FROM   [dbo].TMTCODES WITH ( NOLOCK )
+WHERE  CODEKEY  = 'OUTOFSERVICE'
+AND CODE = 'USEROVERRIDE'
+)
+WHERE  ( [UNITID] = @UNITID )
+AND ( [DATEINSERVICE] IS NULL )
+--OOS reason should always be USEROVERIDE
+END
+
+THEEXIT:
+END
+GO

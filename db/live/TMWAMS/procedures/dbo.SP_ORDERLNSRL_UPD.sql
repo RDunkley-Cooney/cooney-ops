@@ -1,0 +1,26 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.30 SQL SCRIPT
+--- TMT1130_Script2.sql
+---  CHANGED 08/24/2010  MB (PCR: 6999)
+---  CHANGED 09/25/2008  MB
+---  CHANGED 08/18/2003  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_ORDERLNSRL_UPD]
+(
+@ORDERID         [INTEGER],
+@SECTION         [INTEGER],
+@LINEID          [INTEGER],
+@OLDSERIALNO     [VARCHAR](40) = NULL,
+@NEWSERIALNO     [VARCHAR](40)
+)
+AS
+BEGIN
+EXEC [dbo].[USP_ORDERLNSRL_UPD]   @ORDERID,
+@SECTION,
+@LINEID,
+@OLDSERIALNO,
+@NEWSERIALNO
+
+END
+GO

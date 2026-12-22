@@ -1,0 +1,19 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+---  CHANGED 04/15/2015 RA PTS 89432
+---  CHANGED 09/02/2003 DN
+---------------------------------
+CREATE PROCEDURE [dbo].[USP_FIXEDCOSTMST_DEL]
+    (
+      @FIXEDCSTMSTID INTEGER
+    )
+AS
+    BEGIN
+        DELETE  FROM FIXEDCOST
+        WHERE   FIXEDCOSTMSTID = @FIXEDCSTMSTID;
+
+        DELETE  FROM FIXEDCOSTMST
+        WHERE   FIXEDCSTMSTID = @FIXEDCSTMSTID;
+
+    END;
+GO

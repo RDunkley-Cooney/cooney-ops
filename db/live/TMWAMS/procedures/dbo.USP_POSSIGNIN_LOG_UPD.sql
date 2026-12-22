@@ -1,0 +1,18 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSSIGNIN_LOG_UPD]
+@ID               [INTEGER],
+@CLOSE_TIME       [DATETIME],
+@ENDOFSHIFTAMOUNT [MONEY],
+@USERSESSION      [VARCHAR](6)
+AS
+UPDATE [dbo].[POSSIGNIN_LOG]
+SET [CLOSE_TIME] = @CLOSE_TIME,
+[ENDOFSHIFTAMOUNT]=@ENDOFSHIFTAMOUNT,
+[USERSESSION]= @USERSESSION
+WHERE [ID] = @ID
+GO

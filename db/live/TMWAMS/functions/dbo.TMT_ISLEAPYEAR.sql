@@ -1,0 +1,27 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+---  CHANGED 11/28/2006  MB
+----------------------------------
+create FUNCTION TMT_ISLEAPYEAR (@DATETIME [DATETIME])
+RETURNS
+[CHAR](1)
+AS
+BEGIN
+DECLARE @ANSWER [CHAR](1)
+DECLARE @YEAR [INTEGER]
+DECLARE @VALUE [INTEGER]
+SET @ANSWER = 'N'
+SET @YEAR = YEAR(@DATETIME)
+
+IF  ((@YEAR % 4) = 0) AND
+(((@YEAR % 100) <> 0) OR
+((@YEAR % 400) = 0))
+BEGIN
+SET @ANSWER = 'Y'
+END
+
+RETURN @ANSWER
+END
+GO

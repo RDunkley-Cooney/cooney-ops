@@ -1,0 +1,21 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 12/9/2013 SK (PCR: 9225)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_USHIFTS_DEL]
+(
+@ERRORID [INTEGER] OUTPUT
+,@ASSIGNMENT [INTEGER]
+)
+AS
+BEGIN
+SET @ERRORID = 0
+SET @ASSIGNMENT = ISNULL(@ASSIGNMENT, -1)
+
+UPDATE  [dbo].[USHIFTS]
+SET     [EFFECTIVE] = GETDATE()
+WHERE   [ASSIGNMENT] = @ASSIGNMENT
+
+END
+GO

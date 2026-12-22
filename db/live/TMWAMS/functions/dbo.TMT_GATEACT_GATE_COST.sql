@@ -1,0 +1,71 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 9.40.00 SQL SCRIPT
+---    TMT940_Script2.sql
+---  CREATED 09/15/2008  BD
+----------------------------------
+create FUNCTION TMT_GATEACT_GATE_COST (@ACTIVITY_TYPE VARCHAR(24), @UNITTYPE CHAR(12), @SHOPID CHAR(12), @CUSTID INT) RETURNS [NUMERIC](16, 2)
+AS
+BEGIN
+-- Gets the gate activity cost from jobcodes.  @ACTIVITY_TYPE can be
+-- GATEIN, GATEOUT or HALF_GATE
+-- This is designed to get the cost based on a complete match of all
+-- parameters at this time, but this will probably not be the case in
+-- the final product.  So I am setting it up so that we can make some
+-- logic adjustments later, because I suspect the logic will change to
+-- allow a broader range of matching against the parameters.  Requirements
+-- are still coming in on this.
+
+DECLARE @RES NUMERIC(16, 2)
+DECLARE @TASK_SHOPID CHAR(12)
+DECLARE @TASK_UNITTYPE CHAR(12)
+DECLARE @FIXEDPRICEAMOUNT NUMERIC (16, 2)
+
+SELECT @RES = 0
+
+DECLARE TASKS CURSOR FOR
+SELECT
+SHOPID,
+UNITTYPE,
+FIXEDPRICEAMOUNT
+FROM
+TASKTIMES
+WHERE
+CUSTID = @CUSTID
+AND ACTIVECODE = 'Y'
+AND TASKASSIGNID IN (SELECT TASKASSIGNID
+FROM TASKASSIGN
+WHERE ACTIVECODE = 'Y' AND
+TASKMSTID IN (SELECT TASKMSTID
+FROM TASKMST
+WHERE DESCRIP LIKE @ACTIVITY_TYPE AND
+ACTIVECODE = 'Y'))
+
+OPEN TASKS
+
+FETCH NEXT FROM TASKS INTO
+@TASK_SHOPID,
+@TASK_UNITTYPE,
+@FIXEDPRICEAMOUNT
+
+WHILE @@FETCH_STATUS = 0
+BEGIN
+IF ISNULL(@SHOPID, '') = ISNULL(@TASK_SHOPID, '')
+AND @UNITTYPE = ISNULL(@TASK_UNITTYPE, '')
+BEGIN
+SELECT @RES = @FIXEDPRICEAMOUNT
+BREAK
+END
+
+FETCH NEXT FROM TASKS INTO
+@TASK_SHOPID,
+@TASK_UNITTYPE,
+@FIXEDPRICEAMOUNT
+END
+
+CLOSE TASKS
+DEALLOCATE TASKS
+
+RETURN @RES
+END
+GO

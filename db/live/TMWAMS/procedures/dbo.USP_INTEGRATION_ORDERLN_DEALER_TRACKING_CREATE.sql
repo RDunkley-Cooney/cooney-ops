@@ -1,0 +1,712 @@
+----------------------------------
+-- PROVIDES USP_INTEGRATION_ORDERLN_DEALER_TRACKING_CREATE
+-- REQUIRES none
+-- MINVERSION 18.2
+
+
+---  TMT AMS from TMWSYSTEMS
+---  CHANGED 06/08/2018 SK WE-216753 Removed code for ORDERLN_DEALER_TRACKING , not used anymore
+---	 CHANGED 01/27/2016  NPZ PTS:98518 - please do not use this SP. Instead use USP_INTEGRATION_ORDERLN_DEALER_TRACKING_SYNC that has all updated logic.
+---  CHANGED 06/24/2013  BP PCR:8897
+---  CHANGED 06/21/2013  BP PCR:8897
+---  CHANGED 06/13/2013  BP PCR:8897 limits to repair, indirect orders
+---  CHANGED 05/30/2013  BP PCR:8897
+---  CHANGED 06/18/2013  BP PCR:8897
+-------------------------------
+
+CREATE PROCEDURE [dbo].[USP_INTEGRATION_ORDERLN_DEALER_TRACKING_CREATE]
+(
+@ORDERID       INT
+, @SECTION       INT
+, @LINEID        INT
+, @CONDITION     NCHAR(24) --U,A, OR D
+, @CHANGEFIELD   NCHAR(24) --IGNORED IF A FULL UPDATE OR ADD
+, @ORIGINALVALUE VARCHAR(MAX)
+, @CHANGEVALUE   VARCHAR(MAX)
+, @SHOPID        VARCHAR(12)
+, @LINETYPE      VARCHAR(12)
+, @LINESTATUS    VARCHAR(12)
+)
+AS
+BEGIN
+
+RETURN
+--    --please do not use this SP! Instead use USP_INTEGRATION_ORDERLN_DEALER_TRACKING_SYNC that has all updated logic.
+--    IF NOT EXISTS
+--      (
+--        SELECT     1
+--        FROM       dbo.SHOP           S ( NOLOCK )
+--        INNER JOIN dbo.DEALERSHOP     DS ( NOLOCK )
+--          ON DS.SHOP_ID  = S.SHOP_ID
+--        INNER JOIN dbo.DEALER         D ( NOLOCK )
+--          ON D.DEALERID  = DS.DEALERID
+--        INNER JOIN dbo.DEALERPOS_XREF DX ( NOLOCK )
+--          ON DX.DEALERID = D.DEALERID
+--        WHERE      DS.[CURRENT] = 1
+--                   AND S.SHOPID = @SHOPID
+--      )
+--      BEGIN
+--        GOTO THEEXIT
+--      END
+
+--    IF ( SELECT ORDERTYPE FROM dbo.ORDERS ( NOLOCK ) WHERE ORDERID = @ORDERID ) NOT IN ( 'REPAIR' /*,'INDIRECT'*/ )
+--      BEGIN
+--        GOTO THEEXIT
+--      END
+
+--    DECLARE @MODE VARCHAR(25)
+--    DECLARE @ADDITTYPE CHAR(12)
+--    DECLARE @CHGAMT NUMERIC(15, 6)
+--    DECLARE @CHGCATEG CHAR(12)
+--    DECLARE @CHGUOM CHAR(12)
+--    DECLARE @COMPCODE CHAR(12)
+--    DECLARE @DESCRIP VARCHAR(120)
+--    DECLARE @HOURS NUMERIC(15, 6)
+--    DECLARE @ITEMID INT
+--    DECLARE @MECHANIC CHAR(12)
+--    DECLARE @MFGCODE CHAR(12)
+--    DECLARE @PARTNUMBER VARCHAR(24)
+--    DECLARE @QTYRCVD NUMERIC(15, 6)
+--    DECLARE @QTYREQD NUMERIC(15, 6)
+--    DECLARE @QTYUOM CHAR(12)
+--    DECLARE @VENDORITEMID INT
+--    DECLARE @VENDORLINE CHAR(1)
+
+--    SET @MODE = CASE WHEN @CONDITION = 'D'
+--                          AND @LINETYPE <> 'LABOR' THEN 'DELETE'
+--                     WHEN @CONDITION = 'D'
+--                          AND @LINETYPE = 'LABOR'
+--                          AND @LINESTATUS = 'CLOSED' THEN 'DELETE'
+--                     WHEN @CONDITION = 'A'
+--                          AND @LINETYPE <> 'LABOR' THEN 'FULLADD'
+--                     WHEN @CONDITION = 'A'
+--                          AND @LINETYPE = 'LABOR'
+--                          AND @LINESTATUS = 'CLOSED' THEN 'FULLADD'
+--                     /*WHEN @CONDITION = 'U'
+--AND @LINETYPE = 'LABOR'
+--AND @LINESTATUS = 'CLOSED' THEN 'FULLADD'*/
+--                     WHEN @CONDITION = 'U'
+--                          AND @LINETYPE <> 'LABOR' THEN 'UPDATE'
+--                     WHEN @CONDITION = 'U'
+--                          AND @LINETYPE = 'LABOR'
+--                          AND @LINESTATUS = 'CLOSED' THEN 'UPDATE'
+--                     WHEN @LINETYPE = 'LABOR'
+--                          AND @LINESTATUS <> 'CLOSED' THEN 'NOTHING'
+--                END
+
+--    IF @MODE = 'UPDATE'
+--      BEGIN
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , @CHANGEFIELD
+--             , @ORIGINALVALUE
+--             , @CHANGEVALUE
+--             , GETDATE()
+--      /*WHERE   @ORIGINALVALUE <> @CHANGEVALUE
+--OR ( @ORIGINALVALUE IS NULL
+--AND @CHANGEVALUE IS NOT NULL
+--)
+--OR ( @ORIGINALVALUE IS NOT NULL
+--AND @CHANGEVALUE IS NULL
+--)*/
+--      END
+
+--    IF @MODE = 'FULLADD'
+--      BEGIN
+--        SELECT @ADDITTYPE    = ADDITTYPE
+--             , @CHGAMT       = CHGAMT
+--             , @CHGCATEG     = CHGCATEG
+--             , @CHGUOM       = CHGUOM
+--             , @COMPCODE     = COMPCODE
+--             , @DESCRIP      = DESCRIP
+--             , @HOURS        = [HOURS]
+--             , @ITEMID       = ITEMID
+--             , @MECHANIC     = MECHANIC
+--             , @MFGCODE      = MFGCODE
+--             , @PARTNUMBER   = PARTNUMBER
+--             , @QTYRCVD      = QTYRCVD
+--             , @QTYREQD      = QTYREQD
+--             , @QTYUOM       = QTYUOM
+--             , @VENDORITEMID = VENDORITEMID
+--             , @VENDORLINE   = VENDORLINE
+--        FROM   dbo.ORDERLN
+--        WHERE  ORDERID     = @ORDERID
+--               AND SECTION = @SECTION
+--               AND LINEID  = @LINEID
+
+--        --ADDITTYPE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'ADDITTYPE'
+--             , NULL
+--             , @ADDITTYPE
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'ADDITTYPE'
+--                   AND CHANGEVALUE = @ADDITTYPE
+--          )
+
+--        --CHGAMT
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'CHGAMT'
+--             , NULL
+--             , @CHGAMT
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'CHGAMT'
+--                   AND CHANGEVALUE = @ADDITTYPE
+--          )
+
+--        --CHGCATEG
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'CHGCATEG'
+--             , NULL
+--             , @CHGCATEG
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'CHGCATEG'
+--                   AND CHANGEVALUE = @CHGCATEG
+--          )
+
+--        --CHGUOM
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'CHGUOM'
+--             , NULL
+--             , @CHGUOM
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'CHGUOM'
+--                   AND CHANGEVALUE = @CHGUOM
+--          )
+
+--        --COMPCODE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'COMPCODE'
+--             , NULL
+--             , @COMPCODE
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'COMPCODE'
+--                   AND CHANGEVALUE = @COMPCODE
+--          )
+
+--        --DESCRIP
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'DESCRIP'
+--             , NULL
+--             , @DESCRIP
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'DESCRIP'
+--                   AND CHANGEVALUE = @DESCRIP
+--          )
+
+--        --HOURS
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'HOURS'
+--             , NULL
+--             , @HOURS
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'HOURS'
+--                   AND CHANGEVALUE = @HOURS
+--          )
+
+--        --ITEMID
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'ITEMID'
+--             , NULL
+--             , @ITEMID
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'ITEMID'
+--                   AND CHANGEVALUE = @ITEMID
+--          )
+
+--        --LINETYPE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'LINETYPE'
+--             , NULL
+--             , @LINETYPE
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'LINETYPE'
+--                   AND CHANGEVALUE = @LINETYPE
+--          )
+
+--        --MECHANIC
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'MECHANIC'
+--             , NULL
+--             , @MECHANIC
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'MECHANIC'
+--                   AND CHANGEVALUE = @MECHANIC
+--          )
+
+--        --MFGCODE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'MFGCODE'
+--             , NULL
+--             , @MFGCODE
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'MFGCODE'
+--                   AND CHANGEVALUE = @MFGCODE
+--          )
+
+--        --PARTNUMBER
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'PARTNUMBER'
+--             , NULL
+--             , @PARTNUMBER
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'PARTNUMBER'
+--                   AND CHANGEVALUE = @PARTNUMBER
+--          )
+
+--        --QTYRCVD
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'QTYRCVD'
+--             , NULL
+--             , @QTYRCVD
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'QTYRCVD'
+--                   AND CHANGEVALUE = @QTYRCVD
+--          )
+
+--        --QTYREQD
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'QTYREQD'
+--             , NULL
+--             , @QTYREQD
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'QTYREQD'
+--                   AND CHANGEVALUE = @QTYREQD
+--          )
+
+--        --QTYUOM
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'QTYUOM'
+--             , NULL
+--             , @QTYUOM
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'QTYUOM'
+--                   AND CHANGEVALUE = @QTYUOM
+--          )
+
+--        --VENDORITEMID
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'VENDORITEMID'
+--             , NULL
+--             , @VENDORITEMID
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'VENDORITEMID'
+--                   AND CHANGEVALUE = @CHGCATEG
+--          )
+
+--        --VENDORLINE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'VENDORLINE'
+--             , NULL
+--             , @VENDORLINE
+--             , GETDATE()
+--        WHERE  NOT EXISTS
+--          (
+--            SELECT 1
+--            FROM   dbo.INTEGRATION_ORDERLN_DEALER_TRACKING
+--            WHERE  ORDERID         = @ORDERID
+--                   AND SECTION     = @SECTION
+--                   AND LINEID      = @LINEID
+--                   AND CHANGEFIELD = 'VENDORLINE'
+--                   AND CHANGEVALUE = @VENDORLINE
+--          )
+--      END
+
+--    IF @MODE = 'DELETE'
+--      BEGIN
+--        SELECT @ADDITTYPE    = ADDITTYPE
+--             , @CHGAMT       = CHGAMT
+--             , @CHGCATEG     = CHGCATEG
+--             , @CHGUOM       = CHGUOM
+--             , @COMPCODE     = COMPCODE
+--             , @DESCRIP      = DESCRIP
+--             , @HOURS        = [HOURS]
+--             , @ITEMID       = ITEMID
+--             , @MECHANIC     = MECHANIC
+--             , @MFGCODE      = MFGCODE
+--             , @PARTNUMBER   = PARTNUMBER
+--             , @QTYRCVD      = QTYRCVD
+--             , @QTYREQD      = QTYREQD
+--             , @QTYUOM       = QTYUOM
+--             , @VENDORITEMID = VENDORITEMID
+--             , @VENDORLINE   = VENDORLINE
+--        FROM   dbo.ORDERLN
+--        WHERE  ORDERID     = @ORDERID
+--               AND SECTION = @SECTION
+--               AND LINEID  = @LINEID
+
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'ADDITTYPE'
+--             , @ADDITTYPE
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --CHGAMT
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'CHGAMT'
+--             , @CHGAMT
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --CHGCATEG
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'CHGCATEG'
+--             , @CHGCATEG
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --CHGUOM
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'CHGUOM'
+--             , @CHGUOM
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --COMPCODE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'COMPCODE'
+--             , @COMPCODE
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --DESCRIP
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'DESCRIP'
+--             , @DESCRIP
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --HOURS
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'HOURS'
+--             , @HOURS
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --ITEMID
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'ITEMID'
+--             , @ITEMID
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --LINETYPE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'LINETYPE'
+--             , @LINETYPE
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --MECHANIC
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'MECHANIC'
+--             , @MECHANIC
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --MFGCODE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'MFGCODE'
+--             , @MFGCODE
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --PARTNUMBER
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'PARTNUMBER'
+--             , @PARTNUMBER
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --QTYRCVD
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'QTYRCVD'
+--             , @QTYRCVD
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --QTYREQD
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'QTYREQD'
+--             , @QTYREQD
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --QTYUOM
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'QTYUOM'
+--             , @QTYUOM
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --VENDORITEMID
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'VENDORITEMID'
+--             , @VENDORITEMID
+--             , 'DELETED'
+--             , GETDATE()
+
+--        --VENDORLINE
+--        INSERT INTO dbo.INTEGRATION_ORDERLN_DEALER_TRACKING ( ORDERID, SECTION, LINEID, CONDITION, CHANGEFIELD, ORIGINALVALUE, CHANGEVALUE, CHANGEDATE )
+--        SELECT @ORDERID
+--             , @SECTION
+--             , @LINEID
+--             , @CONDITION
+--             , 'VENDORLINE'
+--             , @VENDORLINE
+--             , 'DELETED'
+--             , GETDATE()
+--      END
+
+--    THEEXIT:
+
+--  --please do not use this SP! Instead use USP_INTEGRATION_ORDERLN_DEALER_TRACKING_SYNC that has all updated logic.
+END
+GO

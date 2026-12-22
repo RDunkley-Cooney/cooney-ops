@@ -1,0 +1,17 @@
+----------------------------------
+--- Transman/SQL
+--- created 07/01/2011 JA
+----------------------------------
+
+CREATE VIEW [dbo].[VIEW_INTERF_MAS500_TABLE]
+AS
+SELECT
+L.LOG_ID, AO.DOCID, AO.ORDERTYPE, AO.ORDERID
+FROM [dbo].[INTERF_MAS500_LOG] L (NOLOCK)
+JOIN [dbo].[INTERF_MAS500_EXPORT] E (NOLOCK) ON
+E.LOG_ID = L.LOG_ID
+JOIN [dbo].[ACCTTRANORDER] AO (NOLOCK) ON
+AO.DOCID = E.DOC_ID
+WHERE
+E.STATUS = 'TABLE'
+GO

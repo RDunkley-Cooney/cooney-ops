@@ -1,0 +1,164 @@
+----------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL Script
+--- TMT1230_GP_User_Procs.sql
+--- CHANGED 3/29/2012  MB Version Change
+--- created 07/01/2011
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_INTERF_GP_GETBATCHID]
+(
+@ACCT_TYPE VARCHAR(12) ,
+@TRANS_DATE SMALLDATETIME ,
+@BATCHID VARCHAR(15) OUTPUT ,
+@EXPORTED_DATE SMALLDATETIME
+)
+AS
+BEGIN
+
+--Great Plains requires that the batchid be Upper-case.
+--There is also a limit of 15 characters.
+
+DECLARE @ACCTYR INT
+DECLARE @ACCTPER INT
+DECLARE @ACCTPER_STR VARCHAR(3)
+
+DECLARE @DEF_BATCHID_GL VARCHAR(15)
+DECLARE @DEF_BATCHID_AP VARCHAR(15)
+DECLARE @DEF_BATCHID_AR VARCHAR(15)
+DECLARE @DATE_STR VARCHAR(10)
+DECLARE @BATCH VARCHAR(15)
+DECLARE @BATCH_SEQ INT
+DECLARE @SEQ_STR VARCHAR(4)
+DECLARE @EXIST_BATCHID VARCHAR(15)
+DECLARE @EXIST_BATCHSEQ INT
+DECLARE @RETURN INT
+DECLARE @ERRCODE INT
+
+SET @DEF_BATCHID_GL = 'TMTGL'
+SET @DEF_BATCHID_AP = 'TMTAP'
+SET @DEF_BATCHID_AR = 'TMTAR'
+SET @ACCTPER_STR = ''
+SET @RETURN = 0
+SET @BATCH = NULL
+SET @BATCHID = NULL
+SET @SEQ_STR = ''
+
+--group transactions into batches according to accounting period
+-- a transaction date of 12-22-2003 becomes  TMTAP-2003-12
+IF ISNULL(@TRANS_DATE, 0) <> 0
+BEGIN
+--get acct year and period
+SELECT  @ACCTYR = ACCTYR ,
+@ACCTPER = [PERIOD]
+FROM    [dbo].[ACCTPER] (NOLOCK)
+WHERE   ( @TRANS_DATE >= PERSTART )
+AND ( @TRANS_DATE <= PEREND )
+
+IF @ACCTPER < 10
+SET @ACCTPER_STR = '0'
+SET @ACCTPER_STR = @ACCTPER_STR + CONVERT(VARCHAR(3), @ACCTPER)
+SET @DATE_STR = ''
+IF ISNULL(@ACCTYR, 0) <> 0
+SET @DATE_STR = @DATE_STR + CONVERT(VARCHAR(4), @ACCTYR)
+IF ISNULL(@ACCTPER_STR, 0) <> 0
+SET @DATE_STR = @DATE_STR + @ACCTPER_STR
+END
+
+--just use today's date
+--if no date passed or
+--if acctyr and acctper are null
+IF ( ISNULL(@TRANS_DATE, 0) = 0 )
+OR ( ( ISNULL(@ACCTYR, 0) = 0 )
+AND ( ISNULL(@ACCTPER, 0) = 0 )
+)
+--get a formatted date '09-01-2003'
+SET @DATE_STR = CONVERT(VARCHAR(10), @EXPORTED_DATE, 110)
+
+--create the id
+IF UPPER(@ACCT_TYPE) = 'GL'
+SET @BATCH = @DEF_BATCHID_GL + @DATE_STR
+ELSE
+IF UPPER(@ACCT_TYPE) = 'AP'
+SET @BATCH = @DEF_BATCHID_AP + @DATE_STR
+ELSE
+IF UPPER(@ACCT_TYPE) = 'AR'
+SET @BATCH = @DEF_BATCHID_AR + @DATE_STR
+ELSE
+SET @BATCH = 'TMT' + @DATE_STR
+SET @BATCHID = @BATCH
+
+--New code to create unique batches for a period every time the export is run
+-- TMT + acct_type + year + period + sequence number
+-- will look like TMTGL200311-001, TMTGL200311-002
+--get existing batch from export table
+SELECT  @EXIST_BATCHID = BATCH_ID
+FROM    [dbo].[INTERF_GP_EXPORT_BATCH] (NOLOCK)
+WHERE   ( ACCT_TYPE = @ACCT_TYPE )
+AND ( BATCH = @BATCH )
+AND ( EXPORTED_DATE = @EXPORTED_DATE )
+
+--use the batch which was found
+IF ISNULL(@EXIST_BATCHID, '') <> ''
+SET @BATCHID = @EXIST_BATCHID
+--if batch not found for this datetime, then look for one with same batch
+ELSE
+BEGIN
+--get batch sequence from export table
+SELECT  @EXIST_BATCHSEQ = MAX(BATCH_SEQ)
+FROM    [dbo].[INTERF_GP_EXPORT_BATCH] (NOLOCK)
+WHERE   ( ACCT_TYPE = @ACCT_TYPE )
+AND ( BATCH = @BATCH )
+--not found so set first seq.
+IF ISNULL(@EXIST_BATCHSEQ, 0) = 0
+SET @BATCH_SEQ = 1
+--increment max seq.
+ELSE
+SET @BATCH_SEQ = @EXIST_BATCHSEQ + 1
+
+IF @BATCH_SEQ < 10
+SET @SEQ_STR = '-00' + CONVERT(VARCHAR(4), @BATCH_SEQ)
+ELSE
+IF @BATCH_SEQ < 100
+SET @SEQ_STR = '-0' + CONVERT(VARCHAR(4), @BATCH_SEQ)
+ELSE
+IF @BATCH_SEQ < 1000
+SET @SEQ_STR = '-'
++ CONVERT(VARCHAR(4), @BATCH_SEQ)
+ELSE
+IF @BATCH_SEQ < 10000
+SET @SEQ_STR = ''
++ CONVERT(VARCHAR(4), @BATCH_SEQ)
+
+SET @BATCHID = @BATCH + @SEQ_STR
+INSERT  INTO [dbo].[INTERF_GP_EXPORT_BATCH]
+( ACCT_TYPE ,
+BATCH ,
+BATCH_SEQ ,
+BATCH_ID ,
+EXPORTED_DATE
+)
+VALUES  ( @ACCT_TYPE ,
+@BATCH ,
+@BATCH_SEQ ,
+@BATCHID ,
+@EXPORTED_DATE
+)
+END
+
+--batchid must be uppercase
+--SET @BATCHID = UPPER(@BATCHID)
+
+SET @ERRCODE = @@ERROR
+IF @ERRCODE <> 0
+GOTO THEEXIT
+
+THEEXIT:
+SET @RETURN = @ERRCODE
+
+IF @ERRCODE > 13000
+RAISERROR(@ERRCODE,16,1)
+RETURN @RETURN
+
+END
+--SP_INTERF_GP_GETBATCHID
+GO

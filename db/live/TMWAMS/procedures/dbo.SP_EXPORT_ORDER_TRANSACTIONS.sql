@@ -1,0 +1,25 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.30 SQL SCRIPT
+--- TMT1130_Script2.sql
+---
+--- CHANGED 02/07/2008 MB
+--- Changed 10/31/2006  JA
+--- Created 02/15/2006  JA
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_EXPORT_ORDER_TRANSACTIONS] (
+@ORDERID        [INT],
+@ORDERTYPE      [VARCHAR](12),  --'INVENTRY ADJ' OR NULL
+@SECTION        [INT], --PO section or null
+@LOG_ID         [INT] OUTPUT,
+@ERROR_CODE     [INT] OUTPUT
+)
+AS
+BEGIN
+EXEC  [dbo].[USP_EXPORT_ORDER_TRANSACTIONS] @LOG_ID OUTPUT,
+@ERROR_CODE OUTPUT,
+@ORDERID,
+@ORDERTYPE,
+@SECTION
+END
+GO

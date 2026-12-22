@@ -1,0 +1,17 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 8.00.00 SQL SCRIPT
+---     TMT800_Script1.sql
+---     11/01/2005  MB
+---------------------------------- 
+CREATE TRIGGER [TU_TA_INV_MASTER] ON [dbo].[TA_INV_MASTER]
+FOR UPDATE
+AS
+-- CASCADE DELETES
+IF @@ROWCOUNT = 0
+RETURN
+UPDATE [dbo].[TA_INV_DETAIL]
+SET   [dbo].[TA_INV_DETAIL].[TA_INV_MASTERID] = I.[TA_INV_MASTERID]
+FROM  [dbo].[TA_INV_DETAIL] A, INSERTED I, DELETED D
+WHERE  A.[TA_INV_MASTERID] = D.[TA_INV_MASTERID]
+GO

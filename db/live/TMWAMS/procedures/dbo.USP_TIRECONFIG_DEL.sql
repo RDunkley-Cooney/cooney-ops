@@ -1,0 +1,18 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 12.10 SQL SCRIPT
+--- TMT1210_Script1.sql
+---
+--- CHANGED 1/17/2012  MB PCR:
+---  CREATED 1/5/2012 MB (PCR: <PCR>)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_TIRECONFIG_DEL]
+(
+@TIRECONFIGID [INTEGER]
+)
+AS
+BEGIN
+DELETE FROM TIRECONFIG
+WHERE TIRECONFIGID = @TIRECONFIGID
+END
+GO

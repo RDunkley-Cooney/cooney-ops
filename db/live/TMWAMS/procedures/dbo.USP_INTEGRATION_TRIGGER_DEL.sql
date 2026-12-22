@@ -1,0 +1,31 @@
+-----------------------------------------
+--- TMT AMS from TMWSYSTEMS
+--	CREATED 7/22/2015  <NP> Verify rows are not deleted indistinctly
+--	Delete from INTEGRATION_AUDIT
+-----------------------------------------
+
+CREATE PROCEDURE [dbo].[USP_INTEGRATION_TRIGGER_DEL]
+(
+@INTEGRATION_TRIGGERID INT = 0,
+@INTEGRATION_RULESID INT = 0
+)
+AS
+BEGIN
+
+--verify the SP is not deleting rows indistinctly
+IF @INTEGRATION_TRIGGERID > 0
+BEGIN
+
+DELETE FROM [dbo].[INTEGRATION_TRIGGER]
+WHERE INTEGRATION_TRIGGERID = @INTEGRATION_TRIGGERID
+
+End
+IF @INTEGRATION_RULESID > 0
+Begin
+
+DELETE FROM [dbo].[INTEGRATION_TRIGGER]
+WHERE INTEGRATION_RULESID = @INTEGRATION_RULESID
+
+END
+END
+GO

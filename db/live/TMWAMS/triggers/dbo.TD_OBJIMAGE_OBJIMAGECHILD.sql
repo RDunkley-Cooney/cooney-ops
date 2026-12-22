@@ -1,0 +1,60 @@
+/*******************************************************************************************************************
+-- PROVIDES TD_OBJIMAGE_OBJIMAGECHILD
+-- REQUIRES none
+-- MINVERSION 18.2
+
+
+Revision History:
+Date         Name             Jira        Description
+-----------  ---------------  ----------  ----------------------------------------
+07/09/2018   Skip Kelley      WE-216159   Change to handle multiple images pointing to 1 child image
+05/21/2018   Josh Peck        WE-216159   Created
+
+********************************************************************************************************************/
+CREATE TRIGGER [dbo].[TD_OBJIMAGE_OBJIMAGECHILD]
+ON [dbo].[OBJIMAGE]
+FOR DELETE
+AS
+BEGIN
+IF @@ROWCOUNT = 0
+RETURN
+
+PRINT 'TD_OBJIMAGE_OBJIMAGECHILD'
+
+DECLARE @tempids TABLE ( OBJCHILDID INT, CNT INT )
+
+INSERT INTO @tempids ( OBJCHILDID, CNT )
+SELECT   OBJCHILDID
+, COUNT( * )
+FROM     OBJIMAGE
+WHERE    OBJCHILDID IN ( SELECT OBJCHILDID FROM Deleted )
+GROUP BY OBJCHILDID
+HAVING   COUNT( * ) = 1
+
+-- UPDATE THE OBJIMAGE BEING DELETED TO CLEAR THE OBJIMAGE CHILD REFERENCE
+UPDATE OBJIMAGE
+SET OBJCHILDID = NULL
+WHERE OBJIMAGEID IN (SELECT OBJIMAGEID FROM Deleted)
+
+-- DELETE THE IMAGE CHILD IF NO OTHER REFERENCES EXIST (CAUSING AN ORPHAN)
+DELETE FROM OBJIMAGECHILD
+WHERE OBJCHILDID IN (
+SELECT T.OBJCHILDID
+FROM @tempids T
+LEFT OUTER JOIN OBJIMAGE O
+ON O.OBJCHILDID = T.OBJCHILDID
+WHERE ISNULL(O.OBJIMAGEID, 0)=0
+)
+
+-- DELETE THE ORPHANED OBJIMAGECHILD RECORDS
+DELETE FROM OBJIMAGECHILD
+WHERE OBJCHILDID IN
+(
+SELECT          OC.OBJCHILDID
+FROM            OBJIMAGECHILD OC
+LEFT OUTER JOIN OBJIMAGE      O
+ON OC.OBJCHILDID = O.OBJCHILDID
+WHERE           O.OBJIMAGEID IS NULL
+)
+END
+GO

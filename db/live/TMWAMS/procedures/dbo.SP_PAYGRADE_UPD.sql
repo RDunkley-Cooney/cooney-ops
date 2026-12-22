@@ -1,0 +1,67 @@
+----------------------------------  
+--- TRANSMAN FOR WINDOWS    
+--- VERSION 7.10 SQL SCRIPT 
+---     TMT710_Script6.sql
+--- Created 06/16/2005 BD
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_PAYGRADE_UPD]
+@PAYGRADEID CHAR(12),
+@SHOPID CHAR(12),
+@DESCRIP CHAR(60),
+@HOURLYBASE numeric (15, 6),
+@OVRTRATE numeric (15, 6),
+@WKENDRATE numeric (15, 6),
+@HOLRATE numeric (15, 6),
+@BURDRATE numeric (15, 6),
+@BURDOVRT numeric (15, 6),
+@BURDWKEND numeric (15, 6),
+@BURDHOL numeric (15, 6),
+@RESULT int OUTPUT
+AS
+  SET NOCOUNT ON
+  SELECT @RESULT = 0
+
+  -- PAYGRADEID MUST BE PROVIDED
+  IF ISNULL(@PAYGRADEID, '') = '' 
+  OR (LTRIM(@PAYGRADEID) = '')
+    SELECT @RESULT = 4
+
+  IF NOT EXISTS(SELECT [PAYGRADEID] FROM [dbo].[PAYGRADE] (NOLOCK) WHERE [PAYGRADEID] = @PAYGRADEID)
+    SELECT @RESULT = 6
+
+  -- IF SHOPID PROVIDED, BUT DOES NOT EXIST...
+  IF NOT ISNULL(@SHOPID, '') = ''
+  AND NOT EXISTS(SELECT [SHOPID] FROM [dbo].[SHOP] (NOLOCK)
+                 WHERE [SHOPID] = @SHOPID AND [ACTIVECODE] = 'Y')
+    SELECT @RESULT = 5
+
+  IF @RESULT = 0
+  BEGIN
+    UPDATE 
+      [dbo].[PAYGRADE]
+    SET
+      [DESCRIP] = @DESCRIP
+    WHERE 
+      [PAYGRADEID] = @PAYGRADEID
+
+    UPDATE 
+      [dbo].[PAYGRADEDTL]
+    SET
+      [SHOPID] = @SHOPID,
+      [HOURLYBASE] = @HOURLYBASE,
+      [OVRTRATE] = @OVRTRATE, 
+      [WKENDRATE] = @WKENDRATE, 
+      [HOLRATE] = @HOLRATE, 
+      [BURDRATE] = @BURDRATE, 
+      [BURDOVRT] = @BURDOVRT, 
+      [BURDWKEND] = @BURDWKEND, 
+      [BURDHOL] = @BURDHOL
+    WHERE
+      [PAYGRADEID] = @PAYGRADEID
+      AND ISNULL([SHOPID], '') = ISNULL(@SHOPID, '')
+ 
+    SELECT @RESULT = 2
+  END
+
+  RETURN @RESULT
+GO

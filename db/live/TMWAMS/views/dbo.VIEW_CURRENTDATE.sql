@@ -1,0 +1,10 @@
+CREATE VIEW [dbo].[VIEW_CURRENTDATE]
+AS
+----------------------------------
+--- TMT AMS FROM TMWSYSTEMS
+--- VERSION 11.30.00 SQL SCRIPT
+---    TMT1130_SCRIPTx.SQL
+--- CREATED 07/10/2010  JP
+----------------------------------
+SELECT GETDATE() AS GETCURRENTDATE
+GO

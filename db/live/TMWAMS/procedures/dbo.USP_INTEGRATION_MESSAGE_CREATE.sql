@@ -1,0 +1,262 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- CHANGED 06/11/2015 BH PTS 89297 AND 89298 CHANGED MESSAGEXML AND MODIFIEDBY TO NVARCHAR TO FIX UNICODE ERROR IN SSIS PACKAGE
+--- CHANGED 06/11/2015 BH PTS 89297 AND 89298 CHANGED MESSAGEXML TO VARCHAR TO FIX ISSUE WITH SSIS NOT HAVING XML DATA TYPE.
+---		NOTE: I FOUND OUT THAT THIS AN ACTUAL BUG IN SSIS
+--- CHANGED 06/09/2015 MB Merged the code for PTS 89297 and PTS: 88912 
+--- CHANGED 06/04/2015 BH PTS 89297 AND 89298 ADDED MESSAGEXML FIELD
+--- CHANGED 04/02/2015 RA PTS: 88912 
+--- CHANGED 11/07/2013 MB PCR:9316  add  FIELDNAME2, FIELDVALUE2 and allow for update based on @INTMESSAGEID
+--- CHANGED 11/04/2013 MB PCR:9316  add CUSTID, FIELDNAME1, FIELDVALUE1
+--- CREATED 02/08/2012 JP
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_INTEGRATION_MESSAGE_CREATE]
+(
+		@INTMESSAGEID [INTEGER] OUTPUT ,
+		@ERRORID [INTEGER] OUTPUT ,
+		@INTEGRATIONID [INTEGER] ,
+		@MESSAGESTATUS [VARCHAR](12) ,
+		@MESSAGESTR [VARCHAR](MAX) ,
+		@MESSAGEDATE [DATETIME] ,
+		@PROCESSED [SMALLINT] = 0 ,
+		@USERSID [INTEGER] = NULL ,
+		@EMPDRVID [INTEGER] = NULL ,
+		@UNITID [INTEGER] = NULL ,
+		@ORDERID [INTEGER] = NULL ,
+		@CALLID [INTEGER] = NULL ,
+		@INSPRPTID [INTEGER] = NULL ,
+		@SHOPID [VARCHAR](12) = NULL ,
+		@CUSTID [INTEGER] = NULL ,
+		@FIELDNAME1 [VARCHAR](50) = NULL ,
+		@FIELDVALUE1 [VARCHAR](50) = NULL ,
+		@FIELDNAME2 [VARCHAR](50) = NULL ,
+		@FIELDVALUE2 [VARCHAR](50) = NULL ,
+		@MODIFIEDBY [VARCHAR](40) = NULL ,
+		@BATCHID [INTEGER] = NULL ,
+		@MESSAGETYPE [VARCHAR](12) = NULL ,
+		@MESSAGEEDITOR [VARCHAR](MAX) = NULL ,
+		@MESSAGEXML [NVARCHAR](MAX) = NULL
+)
+AS 
+	BEGIN
+		DECLARE @MODIFIED [SMALLDATETIME]      
+		SET @MODIFIED = GETDATE()
+		SET @MODIFIEDBY = ISNULL(@MODIFIEDBY, SUSER_SNAME())               
+ 		-- Test for valid integration
+		IF (
+				 SELECT COUNT(1)
+					FROM INTEGRATION
+					WHERE INTEGRATIONID = @INTEGRATIONID
+			 ) < 1 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 648 -- Invalid IntegrationID
+				GOTO THEEND
+			END
+
+
+-- Test for valid user
+		IF ( ISNULL(@USERSID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM USERS
+								WHERE USERSID = @USERSID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 645 -- Invalid Usersid
+				GOTO THEEND
+			END
+
+-- Test for valid empid
+		IF ( ISNULL(@EMPDRVID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM EMPLOYEE
+								WHERE EMPDRVID = @EMPDRVID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 564 -- Invalid DRIVER
+				GOTO THEEND
+			END
+
+-- Test for valid UNITID
+		IF ( ISNULL(@UNITID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM UNITS
+								WHERE UNITID = @UNITID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 517 -- Invalid UNIT
+				GOTO THEEND
+			END
+
+-- Test for valid ORDERID
+		IF ( ISNULL(@ORDERID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM ORDERS
+								WHERE ORDERID = @ORDERID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 539 -- Invalid ORDERID
+				GOTO THEEND
+			END
+
+-- Test for valid CALLID
+		IF ( ISNULL(@CALLID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM CALLMST
+								WHERE CALLID = @CALLID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 646 -- Invalid CALLID
+				GOTO THEEND
+			END
+
+-- Test for valid INSPRPTID
+		IF ( ISNULL(@INSPRPTID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM INSPRPT
+								WHERE INSPRPTID = @INSPRPTID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 647 -- Invalid INSPRPTID
+				GOTO THEEND
+			END
+
+-- Test for valid SHOPID
+		IF ( ISNULL(@SHOPID, '') <> '' )
+			AND ( (
+							SELECT COUNT(1)
+								FROM SHOP
+								WHERE SHOPID = @SHOPID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 512 -- Invalid SHOPID
+				GOTO THEEND
+			END
+
+		IF ( ISNULL(@CUSTID, -1) <> -1 )
+			AND ( (
+							SELECT COUNT(1)
+								FROM [dbo].[CUSTOMERS]
+								WHERE [CUSTID] = @CUSTID
+						) < 1 ) 
+			BEGIN
+				SET @INTMESSAGEID = -1
+				SET @ERRORID = 563 -- Invalid CUSTID
+				GOTO THEEND
+			END               
+
+
+
+		IF ISNULL(@INTMESSAGEID, -1) < 1 
+			BEGIN
+				INSERT INTO [dbo].[INTEGRATION_MESSAGE]
+						( [INTEGRATIONID] ,
+							[MESSAGESTATUS] ,
+							[MESSAGESTR] ,
+							[USERSID] ,
+							[EMPDRVID] ,
+							[UNITID] ,
+							[ORDERID] ,
+							[CALLID] ,
+							[INSPRPTID] ,
+							[SHOPID] ,
+							[MESSAGEDATE] ,
+							[PROCESSED] ,
+							[CUSTID] ,
+							[FIELDNAME1] ,
+							[FIELDVALUE1] ,
+							[FIELDNAME2] ,
+							[FIELDVALUE2] ,
+							[MODIFIEDBY] ,
+							[MODIFIED] ,
+							[BATCHID] ,
+							[MESSAGETYPE] ,
+							[MESSAGEEDITOR] ,
+							[MESSAGEXML]
+
+)
+					VALUES
+						( @INTEGRATIONID ,
+							@MESSAGESTATUS ,
+							@MESSAGESTR ,
+							@USERSID ,
+							@EMPDRVID ,
+							@UNITID ,
+							@ORDERID ,
+							@CALLID ,
+							@INSPRPTID ,
+							@SHOPID ,
+							@MESSAGEDATE ,
+							@PROCESSED ,
+							@CUSTID ,
+							@FIELDNAME1 ,
+							@FIELDVALUE1 ,
+							@FIELDNAME2 ,
+							@FIELDVALUE2 ,
+							@MODIFIEDBY ,
+							@MODIFIED ,
+							@BATCHID ,
+							@MESSAGETYPE ,
+							@MESSAGEEDITOR ,
+							@MESSAGEXML
+
+
+						)
+
+
+				SET @INTMESSAGEID = SCOPE_IDENTITY()
+			END
+		ELSE 
+			BEGIN
+				UPDATE [dbo].[INTEGRATION_MESSAGE]
+					SET	[INTEGRATIONID] = @INTEGRATIONID ,
+							[MESSAGESTATUS] = @MESSAGESTATUS ,
+							[MESSAGESTR] = @MESSAGESTR ,
+							[USERSID] = @USERSID ,
+							[EMPDRVID] = @EMPDRVID ,
+							[UNITID] = @UNITID ,
+							[ORDERID] = @ORDERID ,
+							[CALLID] = @CALLID ,
+							[INSPRPTID] = @INSPRPTID ,
+							[SHOPID] = @SHOPID ,
+							[MESSAGEDATE] = @MESSAGEDATE ,
+							[PROCESSED] = @PROCESSED ,
+							[MODIFIEDBY] = @MODIFIEDBY ,
+							[MODIFIED] = @MODIFIED ,
+							[CUSTID] = @CUSTID ,
+							[FIELDNAME1] = @FIELDNAME1 ,
+							[FIELDVALUE1] = @FIELDVALUE1 ,
+							[FIELDNAME2] = @FIELDNAME2 ,
+							[FIELDVALUE2] = @FIELDVALUE2 ,
+							[BATCHID] = @BATCHID ,
+							[MESSAGETYPE] = @MESSAGETYPE ,
+							[MESSAGEEDITOR] = @MESSAGEEDITOR ,
+							[MESSAGEXML] = @MESSAGEXML
+					WHERE [INTMESSAGEID] = @INTMESSAGEID
+
+
+
+
+
+			END
+
+
+
+		SET @ERRORID = 0
+
+		THEEND:
+	END
+GO

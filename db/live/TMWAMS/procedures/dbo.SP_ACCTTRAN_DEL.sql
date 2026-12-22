@@ -1,0 +1,21 @@
+-------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script9.sql
+---
+---   CHANGED 04/01/2007 MB ---
+---   CHANGED 06/15/2001 MB ---
+-------------------------------
+CREATE  PROCEDURE [dbo].[SP_ACCTTRAN_DEL]
+(
+@TRANSID  [INTEGER],
+@OLD_MODIFIED [SMALLDATETIME] = NULL
+)
+AS
+BEGIN
+EXEC [dbo].[SP_ATRANDET_DEL] @TRANSID, NULL, NULL
+
+DELETE FROM [dbo].[ACCTTRAN] WITH (ROWLOCK)
+WHERE [TRANSID] = @TRANSID
+END
+GO

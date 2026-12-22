@@ -1,0 +1,19 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- TMT900_Script10.sql
+---  CHANGED 11/22/2006  BD
+---  CHANGED 06/11/2004  MB
+----------------------------------
+CREATE  PROCEDURE [dbo].[SP_PARTUNITXREF_DEL]
+(
+@XREFID [INTEGER],
+@PARTID [INTEGER]
+)
+AS
+BEGIN
+DELETE FROM [dbo].[PARTUNITXREF] WITH (ROWLOCK)
+WHERE [XREFID] = @XREFID AND
+[PARTID] = @PARTID
+END
+GO

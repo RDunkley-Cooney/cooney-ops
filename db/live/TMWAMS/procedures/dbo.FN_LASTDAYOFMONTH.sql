@@ -1,0 +1,14 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script9.sql
+---  CHANGED 06/06/2006  MB
+---  CHANGED 06/08/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[FN_LASTDAYOFMONTH] (@DATE [DATETIME],@LASTDAYOFMONTH [DATETIME] OUTPUT)
+AS
+BEGIN
+SET @LASTDAYOFMONTH = [dbo].[TMT_LASTDAYOFMONTH] (@DATE)
+END
+GO

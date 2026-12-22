@@ -1,0 +1,34 @@
+----------------------------------
+--- Transman/SQL
+--- CHANGED 4/1/2012  MB Build
+--- created 07/01/2011  JA
+----------------------------------
+
+CREATE PROCEDURE [dbo].[SP_INTERF_QB_EXPORT_UPD]
+(
+@LOG_ID INT,
+@DOC_ID INT,
+@SECTION_ID INT,
+@OLD_STATUS VARCHAR(12),
+@NEW_STATUS VARCHAR(12)
+)
+AS
+BEGIN
+--update all headers for logid
+IF ISNULL(@DOC_ID,0) = 0
+UPDATE [dbo].[INTERF_QB_EXPORT] WITH (ROWLOCK)
+SET STATUS = @NEW_STATUS
+WHERE
+LOG_ID = @LOG_ID AND
+STATUS = @OLD_STATUS
+ELSE
+--update one header
+UPDATE [dbo].[INTERF_QB_EXPORT] WITH (ROWLOCK)
+SET STATUS = @NEW_STATUS
+WHERE
+LOG_ID = @LOG_ID AND
+DOC_ID = @DOC_ID AND
+SECTION_ID = @SECTION_ID AND
+STATUS = @OLD_STATUS
+END --
+GO

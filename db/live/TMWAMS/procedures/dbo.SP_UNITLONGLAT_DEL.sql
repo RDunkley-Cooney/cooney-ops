@@ -1,0 +1,16 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build6.sql
+---  CHANGED 09/29/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_UNITLONGLAT_DEL]
+(
+@UNITLONGLATID int
+)
+AS
+BEGIN
+DELETE FROM [dbo].[UNITLONGLAT] WITH (ROWLOCK)
+WHERE [UNITLONGLATID] = @UNITLONGLATID
+END
+GO

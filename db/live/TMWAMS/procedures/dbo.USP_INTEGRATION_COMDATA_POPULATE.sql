@@ -1,0 +1,1400 @@
+/*******************************************************************************************************************
+-- PROVIDES USP_INTEGRATION_COMDATA_POPULATE
+-- REQUIRES none
+-- MINVERSION 18.1
+Object Description: ATA Updater Data correction
+
+Revision History:
+Date         Name             Label/PTS    Description
+-----------  ---------------  ----------  ----------------------------------------
+02/26/2018   Skip Kelley      WE-214339    Removed hardcoded US$ to get value from Globals, SHOPCURRENCY
+03/01/2016   Skip Kelley      PTS 100906  Changed vend0r_address to VENDOR_ADDRESS
+08/26/2015   CJ Bowles        PTS 93522   Add the EC02 population code
+06/30/2015   CJ Bowles        PTS 91881   CREATED
+********************************************************************************************************************/
+CREATE PROCEDURE [dbo].[USP_INTEGRATION_COMDATA_POPULATE]
+AS
+BEGIN
+SET NOCOUNT ON;
+
+DECLARE @ID INT
+DECLARE @DEFAULT_CURRENCY VARCHAR(12)
+
+SET @DEFAULT_CURRENCY = ( SELECT TOP 1 CURRENCUOM FROM dbo.COMPANY WHERE COMPANYID = 'TMT' )
+
+--This populates the IMPORT file with an ID and an import date
+IF ( SELECT COUNT( * ) FROM dbo.INTEGRATION_COMDATA ) = 0
+SET @ID = 1
+ELSE
+SET @ID = ( SELECT ISNULL( MAX( IMPORTGROUP ), 0 ) + 1 FROM dbo.INTEGRATION_COMDATA )
+
+UPDATE dbo.INTEGRATION_COMDATA_IMPORT
+SET    IMPORTGROUP = @ID
+, IMPORTDATE = GETDATE()
+WHERE  IMPORTGROUP IS NULL
+AND IMPORTDATE IS NULL;
+
+/*
+Below is the data for importing the express check data into the INTEGRATION_COMDATA table
+This contains the import for both the EC02 and the AC29 information
+It selects which to run by looking at the header record of the import file
+*/
+
+--This is for importing the EC02 data
+IF ( SELECT TOP 1 SUBSTRING( [DATA], 1, 2 ) FROM dbo.INTEGRATION_COMDATA_IMPORT ) = 'E0'
+BEGIN
+WITH
+[E0_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'EC02'
+)
+) AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Customer_ID_Number'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Customer_ID_Number'
+AND FILETYPE     = 'EC02'
+)
+) AS Customer_Account_Code
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Customer_Account_Number'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Customer_Account_Number'
+AND FILETYPE     = 'EC02'
+)
+) AS Account_Name
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Report_Process_Date'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Report_Process_Date'
+AND FILETYPE     = 'EC02'
+)
+) AS Process_Date
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Invoice_Date'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E0_Header_Record'
+AND COMDATA_DESC = 'Invoice_Date'
+AND FILETYPE     = 'EC02'
+)
+) AS Post_Date
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 2 ) = 'E0' )
+,
+[E1_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'EC02'
+)
+) AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Transcation_Activity_Date'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Transcation_Activity_Date'
+AND FILETYPE     = 'EC02'
+)
+) AS Comdata_Transaction_Date
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Activity_Time'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Activity_Time'
+AND FILETYPE     = 'EC02'
+)
+) AS Comdata_Transaction_Time
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_Location_Code'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_Location_Code'
+AND FILETYPE     = 'EC02'
+)
+) AS Vendor_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_Name'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_Name'
+AND FILETYPE     = 'EC02'
+)
+) AS Vendor_Name
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_City'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_City'
+AND FILETYPE     = 'EC02'
+)
+) AS Vendor_City
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_State'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Service_Center_State'
+AND FILETYPE     = 'EC02'
+)
+) AS Vendor_State
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Reference_Number'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E1_Detail_Record'
+AND COMDATA_DESC = 'Reference_Number'
+AND FILETYPE     = 'EC02'
+)
+) AS Transaction_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Purpose_Code'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Purpose_Code'
+AND FILETYPE     = 'EC02'
+)
+) AS PO_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Unit_Number'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Unit_Number'
+AND FILETYPE     = 'EC02'
+)
+) AS Unit_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Driver_Number'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Driver_Number'
+AND FILETYPE     = 'EC02'
+)
+) AS Driver_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Driver_Name'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Driver_Name'
+AND FILETYPE     = 'EC02'
+)
+) AS Driver_Name
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Net_Amount'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Net_Amount'
+AND FILETYPE     = 'EC02'
+)
+) AS Amount
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Charge'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Charge'
+AND FILETYPE     = 'EC02'
+)
+) AS Transaction_Charge
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Invoice_Amount'
+AND FILETYPE     = 'EC02'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  RECORDTYPE       = 'E2_Detail_Record'
+AND COMDATA_DESC = 'Transaction_Invoice_Amount'
+AND FILETYPE     = 'EC02'
+)
+) AS Comdata_Total_Amount
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 2 ) = 'E1' )
+INSERT INTO dbo.INTEGRATION_COMDATA ( IMPORTID
+, IMPORTDATE
+, INTEGRATIONID
+, PROCESS_DATE
+, ERROR_FLAG
+, RECORD_TYPE
+, CUSTOMER_ACCOUNT_NAME
+, ACCOUNT_NAME
+, POST_DATE
+, COMDATA_TRANSACTION_COUNT
+, TRANSACTION_IDENTIFIER
+, COMDATA_TRANSACTION_DATE
+, COMDATA_TRANSACTION_TIME
+, TRANSACTION_NUMBER
+, CONTROL_NUMBER
+, PO_NUMBER
+, INVOICE_NUMBER
+, UNIT_NUMBER
+, METER_READING
+, DRIVER_NUMBER
+, DRIVER_FIRST_NAME
+, DRIVER_LAST_NAME
+, CARD_NUMBER
+, VENDOR_NUMBER
+, VENDOR_NAME
+, VENDOR_ADDRESS
+, VENDOR_CITY
+, VENDOR_STATE
+, VENDOR_ZIPCODE
+, CURRENCY
+, AMOUNT
+, [CREDIT/DEBIT]
+, COMDATA_TOTAL_AMOUNT
+, TRANSACTION_CHARGES )
+SELECT --B.IMPORTGROUP,
+(
+SELECT MAX( INTERADTID )
+FROM   dbo.INTEGRATION_AUDIT
+WHERE  CREATEDBY = 'EC02Import'
+)
+, B.IMPORTDATE
+, (
+SELECT DISTINCT INTEGRATIONID
+FROM   dbo.INTEGRATION
+WHERE  INTNAME = 'EC02Comdata'
+)                                                                                                                            AS INTEGRATIONID
+, B.Process_Date
+, 0                                                                                                                            AS Error_Flag
+, 'EC02'                                                                                                                       AS Record_Type
+, B.Customer_Account_Code
+, B.Account_Name
+, B.Post_Date
+, (
+SELECT COUNT( * )
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 2 ) = 'E1'
+)                                                                                                                            AS Transaction_Count
+, A.Transaction_Identifier
+, A.Comdata_Transaction_Date
+, A.Comdata_Transaction_Time
+, NULL                                                                                                                         AS Transaction_Number
+, NULL                                                                                                                         AS Control_Number
+, A.PO_Number
+, NULL                                                                                                                         AS Invoice_Number
+, A.Unit_Number
+, NULL                                                                                                                         AS Meter_Reading
+, A.Driver_Number
+, CAST(SUBSTRING( A.Driver_Name, CHARINDEX( ' ', A.Driver_Name ) + 1, 8000 ) AS CHAR(16))                                      AS Driver_First_Name
+, CAST(SUBSTRING( A.Driver_Name, 1, CHARINDEX( ' ', A.Driver_Name ) - 1 ) AS CHAR(30))                                         AS Driver_Last_Name
+, NULL                                                                                                                         AS Card_Number
+, A.Vendor_Number
+, A.Vendor_Name
+, NULL                                                                                                                         AS Vendor_Address
+, A.Vendor_City
+, A.Vendor_State
+, NULL                                                                                                                         AS Vendor_Zipcode
+, NULL                                                                                                                         AS Currency
+, REVERSE( SUBSTRING( REVERSE( A.Amount ), 0, 3 ) + '.' + SUBSTRING( REVERSE( A.Amount ), 3, 38 ))                             AS Amount
+, 'E'                                                                                                                          AS [Credit/Debit]
+, REVERSE( SUBSTRING( REVERSE( A.Comdata_Total_Amount ), 0, 3 ) + '.' + SUBSTRING( REVERSE( A.Comdata_Total_Amount ), 3, 38 )) AS Comdata_Total_Amount
+, REVERSE( SUBSTRING( REVERSE( A.Transaction_Charge ), 0, 3 ) + '.' + SUBSTRING( REVERSE( A.Transaction_Charge ), 3, 38 ))     AS Transaction_Charge
+FROM  [E1_CTE] A ( NOLOCK )
+JOIN  [E0_CTE] B ( NOLOCK )
+ON B.IMPORTDATE      = A.IMPORTDATE
+AND B.IMPORTGROUP = A.IMPORTGROUP
+WHERE NOT EXISTS
+(
+SELECT DISTINCT X.INTEGRATIONID
+, X.COMDATA_TRANSACTION_DATE
+, X.TRANSACTION_IDENTIFIER
+FROM   dbo.INTEGRATION_COMDATA X ( NOLOCK )
+WHERE  X.COMDATA_TRANSACTION_DATE   = A.Comdata_Transaction_Date
+AND X.TRANSACTION_IDENTIFIER = A.Transaction_Identifier
+)
+END
+
+--this is for importing the AC02 data
+ELSE IF ( SELECT TOP 1 SUBSTRING( [DATA], 1, 4 ) FROM dbo.INTEGRATION_COMDATA_IMPORT ) = 1000
+BEGIN
+WITH
+[1000_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Customer_Account_Code'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Customer_Account_Code'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Customer_Account_Code
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Account_Name'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Account_Name'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Account_Name
+, CAST(SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Process_Date'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Process_Date'
+AND FILETYPE     = 'AC29'
+)
+) AS DATETIME) AS Process_Date
+, CAST(SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Post_Date'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Post_Date'
+AND FILETYPE     = 'AC29'
+)
+) AS DATETIME) AS Post_Date
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'File_Type'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'File_Type'
+AND FILETYPE     = 'AC29'
+)
+)                   AS File_Type
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '1000' )
+,
+[1001_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Transaction_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'System_Network_Processed_Transaction'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'System_Network_Processed_Transaction'
+AND FILETYPE     = 'AC29'
+)
+)                   AS System_Network_Processed_Transaction
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Customer_Account_Code'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Customer_Account_Code'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Customer_Account_Code
+, CAST(SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Date'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Date'
+AND FILETYPE     = 'AC29'
+)
+) AS DATETIME) AS COMDATA_TRANSACTION_Date
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Time'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Time'
+AND FILETYPE     = 'AC29'
+)
+)                   AS COMDATA_TRANSACTION_Time
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Internal_Transaction_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Internal_Transaction_Number'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Transaction_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Comdata_Control_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Comdata_Control_Number'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Control_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Customer_PO_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Customer_PO_Number'
+AND FILETYPE     = 'AC29'
+)
+)                   AS PO_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Customer_ID_or_Sub_Account_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Customer_ID_or_Sub_Account_Number'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Driver_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Merchant_Invoice_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Merchant_Invoice_Number'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Invoice_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Comdata_Issued_Card_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Comdata_Issued_Card_Number'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Card_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Credit_or_Debit'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1001_Summary_Record'
+AND COMDATA_DESC = 'Credit_or_Debit'
+AND FILETYPE     = 'AC29'
+)
+)                   AS [Credit/Debit]
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '1001' )
+,
+[1002_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Transaction_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Code'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Code'
+AND FILETYPE     = 'AC29'
+)
+) AS Vendor_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Name'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Name'
+AND FILETYPE     = 'AC29'
+)
+) AS Vendor_Name
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Address1'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Address1'
+AND FILETYPE     = 'AC29'
+)
+) AS Vendor_Address
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_City'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_City'
+AND FILETYPE     = 'AC29'
+)
+) AS Vendor_City
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_State_or_Province'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_State_or_Province'
+AND FILETYPE     = 'AC29'
+)
+) AS Vendor_State
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Postal_Code'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Postal_Code'
+AND FILETYPE     = 'AC29'
+)
+) AS Vendor_Zipcode
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Country_Currenty_Code'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1002_Merchant'
+AND COMDATA_DESC = 'Merchant_Country_Currenty_Code'
+AND FILETYPE     = 'AC29'
+)
+) AS Currency
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '1002' )
+,
+[1003_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Transaction_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Merchant_Invoice_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Merchant_Invoice_Number'
+AND FILETYPE     = 'AC29'
+)
+) AS Invoice_Number
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Card_Assigned_First_Name'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Card_Assigned_First_Name'
+AND FILETYPE     = 'AC29'
+)
+) AS Driver_First_Name
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Card_Assigned_Last_Name'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Card_Assigned_Last_Name'
+AND FILETYPE     = 'AC29'
+)
+) AS Driver_Last_Name
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Vehicle_Number'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1003_Card_Vehicle'
+AND COMDATA_DESC = 'Vehicle_Number'
+AND FILETYPE     = 'AC29'
+)
+) AS Unit_Number
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '1003' )
+,
+[1006_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1006_Product_Detail'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1006_Product_Detail'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1006_Product_Detail'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1006_Product_Detail'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Transaction_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1006_Product_Detail'
+AND COMDATA_DESC = 'Odometer_Reading'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1006_Product_Detail'
+AND COMDATA_DESC = 'Odometer_Reading'
+AND FILETYPE     = 'AC29'
+)
+) AS Meter_Reading
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '1006' )
+,
+[2001_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '2001_Summary_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '2001_Summary_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '2001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '2001_Summary_Record'
+AND COMDATA_DESC = 'Transaction_Identifier'
+AND FILETYPE     = 'AC29'
+)
+) AS Transaction_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '2001_Summary_Record'
+AND COMDATA_DESC = 'Gross_Transaction_Amount'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '2001_Summary_Record'
+AND COMDATA_DESC = 'Gross_Transaction_Amount'
+AND FILETYPE     = 'AC29'
+)
+) AS Amount
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '2001' )
+,
+[9999_CTE]
+AS ( SELECT IMPORTGROUP
+, IMPORTDATE
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Record_Identifier'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Record_Identifier
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Customer_Account_Code'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Customer_Account_Code'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Customer_Account_Code
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Account_Name'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Account_Name'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Account_Name
+, CAST(SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Process_Date'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Process_Date'
+AND FILETYPE     = 'AC29'
+)
+) AS DATETIME) AS Process_Date
+, CAST(SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Post_Date'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'Post_Date'
+AND FILETYPE     = 'AC29'
+)
+) AS DATETIME) AS Post_Date
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'File_Type'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '1000_Header_Record'
+AND COMDATA_DESC = 'File_Type'
+AND FILETYPE     = 'AC29'
+)
+)                   AS File_Type
+, CAST(SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '9999_Trailer'
+AND COMDATA_DESC = 'Transaction_Count'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '9999_Trailer'
+AND COMDATA_DESC = 'Transaction_Count'
+AND FILETYPE     = 'AC29'
+)
+) AS INT)      AS Transaction_Count
+, SUBSTRING( [DATA]
+, (
+SELECT DISTINCT START
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '9999_Trailer'
+AND COMDATA_DESC = 'USD_Spending'
+AND FILETYPE     = 'AC29'
+)
+, (
+SELECT DISTINCT [LENGTH]
+FROM   dbo.INTEGRATION_COMDATA_RECORDS
+WHERE  [RECORDTYPE]     = '9999_Trailer'
+AND COMDATA_DESC = 'USD_Spending'
+AND FILETYPE     = 'AC29'
+)
+)                   AS Total_Due
+FROM   dbo.INTEGRATION_COMDATA_IMPORT
+WHERE  SUBSTRING( [DATA], 1, 4 ) = '9999' )
+INSERT INTO dbo.INTEGRATION_COMDATA ( IMPORTID
+, IMPORTDATE
+, INTEGRATIONID
+, PROCESS_DATE
+, ERROR_FLAG
+, RECORD_TYPE
+, CUSTOMER_ACCOUNT_NAME
+, ACCOUNT_NAME
+, POST_DATE
+, COMDATA_TRANSACTION_COUNT
+, TRANSACTION_IDENTIFIER
+, COMDATA_TRANSACTION_DATE
+, COMDATA_TRANSACTION_TIME
+, TRANSACTION_NUMBER
+, CONTROL_NUMBER
+, PO_NUMBER
+, INVOICE_NUMBER
+, UNIT_NUMBER
+, METER_READING
+, DRIVER_NUMBER
+, DRIVER_FIRST_NAME
+, DRIVER_LAST_NAME
+, CARD_NUMBER
+, VENDOR_NUMBER
+, VENDOR_NAME
+, VENDOR_ADDRESS
+, VENDOR_CITY
+, VENDOR_STATE
+, VENDOR_ZIPCODE
+, CURRENCY
+, AMOUNT
+, [CREDIT/DEBIT]
+, COMDATA_TOTAL_AMOUNT
+, TRANSACTION_CHARGES )
+SELECT --A.IMPORTGROUP,
+( SELECT MAX( INTERADTID ) FROM INTEGRATION_AUDIT WHERE CREATEDBY = 'AC29Import' )
+, A.IMPORTDATE
+, (
+SELECT DISTINCT INTEGRATIONID
+FROM   dbo.INTEGRATION
+WHERE  INTNAME = 'AC29COMDATA'
+)                                                                                                      AS INTEGRATIONID
+, A.Process_Date
+, 0                                                                                                      AS Error_Flag
+, 'AC29'                                                                                                 AS Record_Type
+, B.Customer_Account_Code
+, A.Account_Name
+, A.Post_Date
+, G.Transaction_Count
+, B.Transaction_Identifier
+, B.COMDATA_TRANSACTION_Date
+, B.COMDATA_TRANSACTION_Time
+, B.Transaction_Number
+, B.Control_Number
+, B.PO_Number
+, D.Invoice_Number
+, D.Unit_Number
+, E.Meter_Reading
+, B.Driver_Number
+, D.Driver_First_Name
+, D.Driver_Last_Name
+, B.Card_Number
+, C.Vendor_Number
+, C.Vendor_Name
+, C.Vendor_Address
+, C.Vendor_City
+, C.Vendor_State
+, C.Vendor_Zipcode
+, CASE WHEN C.Currency = 840 THEN @DEFAULT_CURRENCY
+WHEN C.Currency = 124 THEN 'CA$'
+END                                                                                                    AS Currency
+, REVERSE( SUBSTRING( REVERSE( F.Amount ), 0, 6 ) + '.' + SUBSTRING( REVERSE( F.Amount ), 6, 38 ))       AS Amount
+, B.[Credit/Debit]
+, REVERSE( SUBSTRING( REVERSE( G.Total_Due ), 0, 3 ) + '.' + SUBSTRING( REVERSE( G.Total_Due ), 3, 38 )) AS Total_Due
+, NULL                                                                                                   AS Transaction_Charges
+FROM      [1001_CTE] B ( NOLOCK )
+LEFT JOIN [1000_CTE] A ( NOLOCK )
+ON A.IMPORTGROUP                = B.IMPORTGROUP
+AND A.IMPORTDATE             = B.IMPORTDATE
+LEFT JOIN [1002_CTE] C ( NOLOCK )
+ON C.IMPORTGROUP                = B.IMPORTGROUP
+AND C.IMPORTDATE             = B.IMPORTDATE
+AND C.Transaction_Identifier = B.Transaction_Identifier
+LEFT JOIN [1003_CTE] D ( NOLOCK )
+ON D.IMPORTGROUP                = B.IMPORTGROUP
+AND D.IMPORTDATE             = B.IMPORTDATE
+AND D.Transaction_Identifier = B.Transaction_Identifier
+LEFT JOIN [1006_CTE] E ( NOLOCK )
+ON E.IMPORTGROUP                = B.IMPORTGROUP
+AND E.IMPORTDATE             = B.IMPORTDATE
+AND E.Transaction_Identifier = B.Transaction_Identifier
+LEFT JOIN [2001_CTE] F ( NOLOCK )
+ON F.IMPORTGROUP                = B.IMPORTGROUP
+AND F.IMPORTDATE             = B.IMPORTDATE
+AND F.Transaction_Identifier = B.Transaction_Identifier
+LEFT JOIN [9999_CTE] G ( NOLOCK )
+ON G.IMPORTGROUP                = A.IMPORTGROUP
+AND G.Customer_Account_Code  = A.Customer_Account_Code
+AND G.Process_Date           = A.Process_Date
+WHERE     NOT EXISTS
+(
+SELECT DISTINCT dbo.INTEGRATION_COMDATA.COMDATA_TRANSACTION_DATE
+, dbo.INTEGRATION_COMDATA.CONTROL_NUMBER
+, dbo.INTEGRATION_COMDATA.TRANSACTION_IDENTIFIER
+FROM   dbo.INTEGRATION_COMDATA
+WHERE  dbo.INTEGRATION_COMDATA.COMDATA_TRANSACTION_DATE   = B.COMDATA_TRANSACTION_Date
+AND dbo.INTEGRATION_COMDATA.CONTROL_NUMBER         = B.Control_Number
+AND dbo.INTEGRATION_COMDATA.TRANSACTION_IDENTIFIER = B.Transaction_Identifier
+AND dbo.INTEGRATION_COMDATA.CUSTOMER_ACCOUNT_NAME  = B.Customer_Account_Code
+)
+--AND  B.Customer_Account_Code = (SELECT DISTINCT INTVALUE FROM dbo.INTEGRATION_CONF WHERE INTSECTION = 'AC29COMDATA' AND INTKEY = 'CUSTOMERID')
+END
+END
+GO

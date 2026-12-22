@@ -1,0 +1,66 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- CHANGED 1/20/2015  MB TASK:238  mass update to correct parts out of balance
+--- CREATED 05/28/2010  JP
+----------------------------------
+CREATE  PROCEDURE [dbo].[TMTEXT_INVENTORY_OUTOFBAL_ZERO]
+		(
+			@SHOPID [VARCHAR](12) = NULL ,
+			@ITEMNUM [VARCHAR](24) = NULL ,
+			@MFGCODE [VARCHAR](12) = NULL
+		)
+AS 
+		BEGIN
+				DECLARE	@ITEMID [INTEGER]
+				DECLARE	@QTY [INTEGER]
+
+				SET @QTY = 0
+
+  --TEST IF SHOPID WAS SUPPLIED
+				IF ( ISNULL(@SHOPID, '') = '' ) 
+						BEGIN
+								SELECT	'SHOPID CANNOT BE BLANK'  
+								GOTO THEEXIT
+						END
+
+  --TEST IF ITEMNUM WAS SUPPLIED
+				IF ( ISNULL(@ITEMNUM, '') = '' ) 
+						BEGIN
+								SELECT	'PART NUMBER CANNOT BE BLANK'  
+								GOTO THEEXIT
+						END
+
+  --TEST IF MFGCODE WAS SUPPLIED
+				IF ( ISNULL(@SHOPID, '') = '' ) 
+						BEGIN
+								SELECT	'MFGCODE CANNOT BE BLANK'  
+								GOTO THEEXIT
+						END	
+
+	--GET ITEMID
+				IF ( ISNULL(@ITEMID, -1) = -1 ) 
+						BEGIN
+								SELECT	@ITEMID = ITEMID
+								FROM		ITEM
+								WHERE		PARTNUMBER = @ITEMNUM
+												AND SHOPID = @SHOPID
+												AND MFGCODE = @MFGCODE
+												AND ACTIVECODE = 'Y'
+						END
+
+				IF ( ISNULL(@ITEMID, -1) <> -1 ) 
+						BEGIN
+				--CALL INVENTORY OUT OF BALANCE SP USING THE ITEMID(INTEGER) AND QTY(NUMERIC), DEFAULTS TO 0
+				--  IF NOTHING SUPPLIED
+								EXEC [dbo].USP_INVENTORY_OUTOFBAL_UPD @ITEMID, @QTY
+
+				--PRINTS NEW LINE THEN FINISHED
+								SELECT	'FINISHED'
+						END
+				ELSE 
+						BEGIN
+								SELECT	'INVALID SHOP/PART/MFGCODE COMBINATION'
+						END
+				THEEXIT:
+		END
+GO

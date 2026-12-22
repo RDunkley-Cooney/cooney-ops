@@ -1,0 +1,34 @@
+/*
+
+
+DECLARE @p5 FLOAT
+SET @p5 = 95
+EXEC USP_WARRANTY_POTENTIAL_TOTAL  @TOTAL = @p5 OUTPUT, @WARRTYPE = 'OEM', @ORDERID = 41, @SECTION = 31, @LINENO = NULL
+SELECT  @p5
+
+
+
+*/
+
+
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- 
+--- PORT OF SP_POTENTIALWARRANTYTOTAL
+---  CHANGED 1/17/2013 MB (PCR: 8095)
+---  CHANGED 02.14.01-2 MB 
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_WARRANTY_POTENTIAL_TOTAL]
+       @TOTAL [NUMERIC](15, 6) OUTPUT
+      ,@WARRTYPE [VARCHAR](12)
+      ,@ORDERID [INTEGER]
+      ,@SECTION [INTEGER]
+AS 
+       BEGIN
+             SELECT @TOTAL = ( ISNULL(SUM([HOURS] * [CHGAMT]), 0) + ISNULL(SUM([QTYREQD] * [CHGAMT]), 0) )
+             FROM   dbo.[ORDERLN] WITH ( NOLOCK )
+             WHERE  ( [SECTION] = @SECTION )
+                    AND ( [ORDERID] = @ORDERID )
+
+       END
+GO

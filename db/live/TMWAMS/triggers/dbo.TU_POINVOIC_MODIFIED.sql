@@ -1,0 +1,25 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- TMT900_Script11.sql
+---  CHANGED 05/16/2007 MB
+---  CHANGED 12/12/2006 MB
+---  CHANGED 06/28/2001 MB
+----------------------------------
+CREATE TRIGGER [dbo].[TU_POINVOIC_MODIFIED] ON [dbo].[POINVOIC]
+	FOR UPDATE
+AS
+	BEGIN
+		IF @@ROWCOUNT = 0 
+			RETURN
+
+		UPDATE [dbo].[POINVOIC]
+			SET	[MODIFIED] = CAST(GETDATE() AS [SMALLDATETIME]) ,
+					[MODIFIEDBY] = SUSER_SNAME()
+			FROM [dbo].[POINVOIC] A ,
+				INSERTED I
+			WHERE A.[ORDERID] = I.[ORDERID]
+				AND A.[INVOICENO] = I.[INVOICENO]
+
+	END
+GO

@@ -1,0 +1,18 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- NATC Service Locator Subset
+--- VERSION 7.00 SQL SCRIPT
+---   TMT700_Build2.sql
+---  CHANGED 08/02/2004  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[STATES_INSERT]
+@STATE char(2),
+@STATENAME varchar(25),
+@COUNTRY char(2),
+@TIMEZONE char(3) = NULL ,
+@BORDERINGSTATES varchar(25) = NULL
+AS
+
+INSERT INTO STATES ([STATE], [STATENAME], [COUNTRY], [TIMEZONE], [BORDERINGSTATES])
+VALUES(@STATE, @STATENAME, @COUNTRY, @TIMEZONE, @BORDERINGSTATES)
+GO

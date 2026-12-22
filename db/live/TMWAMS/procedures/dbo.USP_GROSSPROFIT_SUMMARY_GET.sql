@@ -1,0 +1,146 @@
+/*
+exec USP_GROSSPROFIT_SUMMARY_GET '01/01/2010','01/01/2013',null,null,null
+*/
+
+----------------------------
+--- TMT AMS from TMWSYSTEMS
+--- 12/26/2012 BGP PCR 8498
+--- 03/11/2013 BGP PCR 8498
+--- 03/29/2013 BGP PCR 8498 addl logic for when costs are not in repair
+--- 04/11/2013 BGP PCR 8498 added LINETYPE "SERVICES" to CostOther.
+----------------------------
+
+CREATE PROCEDURE [dbo].[USP_GROSSPROFIT_SUMMARY_GET]
+(
+@StartDate DATETIME,
+@EndDate DATETIME,
+@Shop VARCHAR(250),
+@UnitType VARCHAR(250),
+@Customer VARCHAR(250)
+)
+AS
+
+SET NOCOUNT ON
+
+SET @StartDate=COALESCE(@StartDate,'1/1/1950')
+SET @ENDDate=COALESCE(@EndDate,GetDate())
+SET @Shop = ',' + ISNULL(@Shop, '') + ','
+SET @UnitType = ',' + ISNULL(@UnitType, '') + ','
+SET @Customer = ',' + ISNULL(@Customer, '') + ','
+
+DECLARE @Results TABLE
+(
+CustomerName varchar(60),
+SalesLabor numeric (15,2) DEFAULT 0,
+SalesParts numeric (15,2) DEFAULT 0,
+SalesOther numeric (15,2) DEFAULT 0,
+SalesTotal numeric (15,2) DEFAULT 0,
+CostLabor numeric (15,2) DEFAULT 0,
+CostParts numeric (15,2) DEFAULT 0,
+CostOther numeric (15,2) DEFAULT 0,
+CostTotal numeric (15,2) DEFAULT 0,
+GrossProfitLabor numeric (15,2) DEFAULT 0,
+GrossProfitParts numeric (15,2) DEFAULT 0,
+GrossProfitOther numeric (15,2) DEFAULT 0,
+GrossProfitTotal numeric (15,2) DEFAULT 0,
+GrossProfitPercent numeric (15,2) DEFAULT 0
+)
+
+INSERT INTO @Results(CustomerName,SalesLabor,SalesParts,SalesOther,CostLabor,CostParts,CostOther)
+SELECT SALESSIDE.CUSTOMERNAME, SUM(SALESSIDE.SALESLABOR), SUM(SALESSIDE.SALESPARTS), SUM(SALESSIDE.SALESOTHER), SUM(COSTSIDE.COSTLABOR), SUM(COSTSIDE.COSTPARTS), SUM(COSTSIDE.COSTOTHER)
+FROM
+(SELECT C.CUSTOMERNAME 'CUSTOMERNAME', O.ORDERID 'ORDERID', O.REFORDERID,
+SUM(CASE L.LINETYPE
+WHEN 'LABOR' THEN L.LINETOTAL
+ELSE 0
+END) 'SALESLABOR',
+SUM(CASE L.LINETYPE
+WHEN 'PART' THEN L.LINETOTAL
+ELSE 0
+END) 'SALESPARTS',
+SUM(CASE L.LINETYPE
+WHEN 'FEE' THEN L.LINETOTAL
+WHEN 'TAX' THEN L.LINETOTAL
+WHEN 'DISCOUNT' THEN L.LINETOTAL
+WHEN 'SERVICES' THEN L.LINETOTAL
+ELSE 0
+END) 'SALESOTHER'
+FROM
+[dbo].[CUSTOMERS] C ( NOLOCK )
+INNER JOIN [dbo].[ORDERS] O ( NOLOCK ) ON C.[CUSTID] = O.[CUSTID]
+INNER JOIN [dbo].[ORDERLN] L ( NOLOCK ) ON O.[ORDERID] = L.[ORDERID] AND O.[ORDERTYPE] = 'INVOICE'
+INNER JOIN [dbo].[INVORDER] INVO (NOLOCK) ON INVO.ORDERID=O.ORDERID
+INNER JOIN [dbo].[ORDERSEC] OS (NOLOCK) ON OS.ORDERID=O.ORDERID AND OS.SECTION=L.SECTION
+LEFT JOIN UNITS U (NOLOCK)ON U.UNITID=O.UNITID
+WHERE
+O.CLOSED >= [DBO].[TMT_DATE_REMOVE_TIME](@StartDate)
+AND O.CLOSED < [DBO].[TMT_DATE_REMOVE_TIME](@EndDate) + 1
+AND ( @Shop = ',,' OR CHARINDEX(',' + RTRIM(O.SHOPID) + ',',@Shop) > 0)
+AND ( @UnitType = ',,' OR CHARINDEX(',' + RTRIM(U.[TYPE]) + ',',@UnitType) > 0)
+AND ( @Customer = ',,' OR CHARINDEX(',' + RTRIM(C.CUSTOMERNAME) + ',',@Customer) > 0)
+AND INVO.INVTYPE NOT IN ('DIRECTISSUE','CREDITISSUE')
+AND O.[STATUS]='CLOSED'
+AND O.ORDERTYPE='INVOICE'
+AND OS.BILLABLE='Y'
+GROUP BY C.CUSTOMERNAME,O.ORDERID, O.REFORDERID) SALESSIDE
+LEFT JOIN
+(
+SELECT O.ORDERID,
+SUM(CASE L.LINETYPE
+WHEN 'LABOR' THEN L.LINETOTAL
+ELSE 0
+END) 'COSTLABOR',
+SUM(CASE L.LINETYPE
+WHEN 'PART' THEN L.LINETOTAL
+ELSE 0
+END) 'COSTPARTS',
+SUM(CASE L.LINETYPE
+WHEN 'FEE' THEN L.LINETOTAL
+WHEN 'TAX' THEN L.LINETOTAL
+WHEN 'DISCOUNT' THEN L.LINETOTAL
+WHEN 'SERVICES' THEN L.LINETOTAL
+ELSE 0
+END) 'COSTOTHER'
+FROM
+[dbo].[CUSTOMERS] C ( NOLOCK )
+INNER JOIN [dbo].[ORDERS] O ( NOLOCK ) ON C.[CUSTID] = O.[CUSTID]
+INNER JOIN [dbo].[ORDERLN] L ( NOLOCK ) ON O.[ORDERID] = L.[ORDERID]
+INNER JOIN [dbo].[ORDERSEC] OS (NOLOCK) ON OS.ORDERID=O.ORDERID AND OS.SECTION=L.SECTION
+LEFT JOIN UNITS U (NOLOCK)ON U.UNITID=O.UNITID
+AND OS.BILLABLE='Y'
+WHERE
+O.[STATUS]='CLOSED'
+AND O.ORDERTYPE IN ('REPAIR', 'INVOICE')
+GROUP BY O.ORDERID
+) COSTSIDE ON COSTSIDE.ORDERID=SALESSIDE.REFORDERID
+GROUP BY SALESSIDE.CUSTOMERNAME
+
+UPDATE @Results
+SET SalesTotal=SalesLabor+SalesParts+SalesOther,
+CostTotal=CostLabor+CostParts+CostOther,
+GrossProfitLabor=SalesLabor-CostLabor,
+GrossProfitParts=SalesParts-CostParts,
+GrossProfitOther=SalesOther-CostOther,
+GrossProfitTotal=SalesLabor+SalesParts+SalesOther-CostLabor-CostParts-CostOther,
+GrossProfitPercent=
+CASE (SalesLabor+SalesParts+SalesOther)
+WHEN 0 THEN 0
+ELSE ((SalesLabor+SalesParts+SalesOther)-(CostLabor+CostParts+CostOther))/(SalesLabor+SalesParts+SalesOther)*100
+END
+
+SELECT  [CustomerName]
+,[SalesLabor]
+,[SalesParts]
+,[SalesOther]
+,[SalesTotal]
+,[CostLabor]
+,[CostParts]
+,[CostOther]
+,[CostTotal]
+,[GrossProfitLabor]
+,[GrossProfitParts]
+,[GrossProfitOther]
+,[GrossProfitTotal]
+,[GrossProfitPercent]
+FROM @Results
+GO

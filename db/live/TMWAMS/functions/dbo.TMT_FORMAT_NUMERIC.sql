@@ -1,0 +1,16 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 9.50.01 SQL SCRIPT
+--- TMT950_Script1.sql
+---  CREATED 10/17/2008  BD
+----------------------------------
+create FUNCTION TMT_FORMAT_NUMERIC (@N NUMERIC(15, 2), @ZERO_PAD_LEN INT) RETURNS VARCHAR(24)
+AS
+BEGIN
+DECLARE @RES VARCHAR(24)
+
+SET @RES = CONVERT(VARCHAR(24), @N)
+
+RETURN REPLICATE('0', @ZERO_PAD_LEN - LEN(@RES)) + @RES
+END
+GO

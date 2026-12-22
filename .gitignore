@@ -3,8 +3,8 @@
 *.env
 env
 /etc/
-intranet/config/config.php
-intranet/**/config.local.php
+[Ii]ntranet/config/config.php
+[Ii]ntranet/**/config.local.php
 **/secrets*
 # working files
 *.bak

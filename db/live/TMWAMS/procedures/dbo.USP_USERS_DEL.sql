@@ -1,0 +1,20 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 10.00.01 SQL SCRIPT
+--- TMT1000_Script2.sql
+---  CREATED 02/24/2009  MB
+---  CHANGED 01/20/2009  MB
+---  CHANGED 09/14/2007  MB
+---  CHANGED 07/11/2007  RA
+----------------------------------
+CREATE  PROCEDURE [dbo].[USP_USERS_DEL]
+(
+@USERSID [INTEGER]
+)
+AS
+BEGIN
+UPDATE [dbo].[USERS]
+SET ACTIVECODE = 'N'
+WHERE [USERSID] = @USERSID
+END
+GO

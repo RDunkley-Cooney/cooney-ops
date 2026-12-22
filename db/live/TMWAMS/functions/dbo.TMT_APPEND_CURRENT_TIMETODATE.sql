@@ -1,0 +1,43 @@
+----------------------------------
+--- TRANSMAN/SQL
+--- VERSION 9.10.00 SQL SCRIPT
+--- TMT910_Script1.sql
+---  CHANGED 01/03/2008 MB
+---  CHANGED 11/02/2006 MB
+----------------------------------
+create FUNCTION TMT_APPEND_CURRENT_TIMETODATE
+(@DATEIN          [DATETIME], 
+ @CURRENTDATETIME [DATETIME])
+RETURNS
+DATETIME
+AS
+BEGIN
+    DECLARE @HOLDDATE  [DATETIME]
+    DECLARE @RETURN    [DATETIME]
+    DECLARE @HOURS     [INT]
+    DECLARE @MIN       [INT]
+    DECLARE @SEC       [INT]
+    DECLARE @CHARINDEX [INT]
+
+
+    -- Add current time to EstDateIn if no time is given
+    IF PATINDEX ( '%12:00AM' ,  CAST(@DATEIN AS VARCHAR) ) > 0
+      BEGIN
+        SET @HOURS = DATEDIFF( hh , @DATEIN , @CURRENTDATETIME ) 
+        SET @MIN = DATEDIFF( n , @DATEIN , @CURRENTDATETIME ) 
+        SET @SEC = DATEDIFF( s , @DATEIN , @CURRENTDATETIME ) 
+
+        SET @HOLDDATE =  DATEADD(hh,@HOURS ,@DATEIN)
+        SET @HOLDDATE =  DATEADD(n,@MIN ,@DATEIN)
+        SET @HOLDDATE =  DATEADD(ss,@SEC ,@DATEIN)    
+
+        SELECT @CHARINDEX = CHARINDEX ( ':' , @DATEIN )   - 2 
+        SELECT @RETURN = CAST(SUBSTRING( CAST(@DATEIN AS VARCHAR) , 0 , @CHARINDEX )+
+                             SUBSTRING( CAST(@HOLDDATE AS VARCHAR) , @CHARINDEX , len(CAST(@HOLDDATE AS VARCHAR)) ) AS [DATETIME])
+      END
+
+
+    RETURN @RETURN
+
+END
+GO

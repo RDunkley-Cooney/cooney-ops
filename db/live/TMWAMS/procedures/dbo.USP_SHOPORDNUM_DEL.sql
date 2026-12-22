@@ -1,0 +1,22 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 12.10 SQL SCRIPT
+--- TMT1210_Script5.sql
+---
+---  CREATED 6/30/2011 MB (PCR: 7374)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_SHOPORDNUM_DEL]
+(
+@ERRORID      [INTEGER] OUTPUT,
+@SHOPID       [VARCHAR](12),
+@ORDERTYPE    [VARCHAR](12)
+)
+AS
+BEGIN
+
+DELETE FROM [dbo].[SHOPORDNUM]
+WHERE [SHOPID]    = @SHOPID AND
+[ORDERTYPE] = @ORDERTYPE
+
+END
+GO

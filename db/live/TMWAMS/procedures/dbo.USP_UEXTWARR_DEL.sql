@@ -1,0 +1,20 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 12/9/2013 SK (PCR: 9225)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_UEXTWARR_DEL]
+(
+@ERRORID [INTEGER] OUTPUT
+,@UEXTWARRID [INTEGER]
+)
+AS
+BEGIN
+SET @ERRORID = 0
+SET @UEXTWARRID = ISNULL(@UEXTWARRID, -1)
+
+DELETE  FROM [dbo].[UEXTWARR]
+WHERE   [UEXTWARRID] = @UEXTWARRID
+
+END
+GO

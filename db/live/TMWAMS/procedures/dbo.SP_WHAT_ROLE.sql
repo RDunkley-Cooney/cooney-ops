@@ -1,0 +1,18 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script9.sql
+--- CHANGED 06/06/2006 MB
+--- CREATED 02/01/2005 NNP
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_WHAT_ROLE]
+( @USERNAME [VARCHAR](12) = NULL,
+@ROLENAME [VARCHAR](12) = NULL,
+@BOOLEAN [CHAR](1) OUTPUT
+)
+AS
+BEGIN
+SET @BOOLEAN = [dbo].[TMT_WHAT_ROLE] (@USERNAME,
+@ROLENAME)
+END
+GO

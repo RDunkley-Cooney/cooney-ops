@@ -1,0 +1,14 @@
+CREATE VIEW [dbo].[VIEW_ORDERASSMT_ESTTIME_SUM]
+([ORDERID]
+,[JOBCODEID]
+,[ESTTIME]
+)
+AS
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- CREATED - RA - Sum ESTTIME.OrderAssmt by Distinct JobcodeID
+----------------------------------
+SELECT   DISTINCT ORDERID, JOBCODEID, ISNULL(SUM(DISTINCT ESTTIME),0)
+FROM    ORDERASSMT ET WITH ( NOLOCK )
+GROUP BY  ORDERID,JOBCODEID
+GO

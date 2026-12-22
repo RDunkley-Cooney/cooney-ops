@@ -1,0 +1,21 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 12/7/2013 SK (PCR: 9225)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_UFLUIDS_DEL]
+(
+@ERRORID [INTEGER] OUTPUT
+,@UFLUIDSID  [INTEGER]
+)
+AS
+BEGIN
+SET @ERRORID = 0
+
+DELETE FROM
+[dbo].[UFLUIDS]
+WHERE
+[UFLUIDSID] = @UFLUIDSID
+
+END
+GO

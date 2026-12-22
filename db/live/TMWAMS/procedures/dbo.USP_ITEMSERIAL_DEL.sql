@@ -1,0 +1,16 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.30 SQL SCRIPT
+--- TMT1130_Script2.sql
+---  CREATED 08/24/2010 MB : PCR 6999
+---------------------------------
+CREATE PROCEDURE [dbo].[USP_ITEMSERIAL_DEL]
+(
+@ITEMSERIALID [INTEGER]
+)
+AS
+BEGIN
+DELETE FROM [dbo].[ITEMSERIAL]
+WHERE [ITEMSERIALID] = @ITEMSERIALID
+END
+GO

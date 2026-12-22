@@ -1,0 +1,14 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSREPORTMENU_INS]
+(
+@REPORTSECTIONNAME [VARCHAR](100)
+)
+AS
+INSERT INTO [dbo].[POSREPORTMENU] ([REPORTSECTIONNAME])
+VALUES (@REPORTSECTIONNAME)
+GO

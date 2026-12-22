@@ -1,0 +1,16 @@
+----------------------------------
+---  TMT AMS from TMWSYSTEMS
+--- VERSION 11.30.03 SQL SCRIPT
+--- TMT1130_Script2.sql
+---  CREATED 07/20/2010  MB
+---------------------------------
+CREATE PROCEDURE [dbo].[USP_ORDERAPPROVAL_DEL]
+(
+@ORDERAPPROVALID     [INTEGER]
+)
+AS
+BEGIN
+DELETE FROM [dbo].[ORDERAPPROVAL]
+WHERE [ORDERAPPROVALID] = @ORDERAPPROVALID
+END
+GO

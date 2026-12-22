@@ -1,0 +1,20 @@
+----------------------------------
+--- Transman/SQL
+--- VERSION 9.00 SQL SCRIPT
+--- TMT900_Script19.SQL
+--- Created 09/11/2007  CS
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_POSREPORTS_INS]
+(
+@SECTIONID  [INTEGER],
+@REPORTNAME [VARCHAR](100),
+@REPORT     [IMAGE]
+)
+AS
+INSERT INTO [dbo].[POSREPORTS]( [SECTIONID],
+[REPORTNAME],
+[REPORT])
+VALUES (@SECTIONID,
+@REPORTNAME,
+@REPORT)
+GO

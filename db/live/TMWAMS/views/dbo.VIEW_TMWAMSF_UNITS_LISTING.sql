@@ -1,0 +1,74 @@
+CREATE VIEW [dbo].[VIEW_TMWAMSF_UNITS_LISTING]
+AS
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---  CREATED 8/28/2015 RA PTS : 88308 
+---  SELECT * FROM VIEW_TMWAMSF_UNITS_LISTING
+----------------------------------
+
+SELECT  UNITNUMBER ,
+        U.DESCRIP ,
+        DOMICILE ,
+        COSTCTCODE ,
+        DEPTCODE ,
+        ACTIVCODE ,
+        DIVISIONCD ,
+        [STATUS] AS [UNITSTATUS],
+        [TYPE] AS [UNITTYPE],
+        MAKE ,
+        MODEL ,
+        MODELYEAR ,
+        LICENSE ,
+        SERIALNO ,
+        TITLE ,
+        ENGINE ,
+        CAPACITY ,
+        WHEELBASE ,
+        INSERVICE ,
+        WARRLIFE1 ,
+        M1.METERTYPE AS [METERTYPE1],
+        WARRLIFE2 ,
+        M2.METERTYPE AS [METERTYPE2],
+        WARRLIFE3 ,
+        M3.METERTYPE AS [METERTYPE3],
+        PURCHFROM ,
+        PURCHPRICE ,
+        PURCHUOM ,
+        DEPRBASE ,
+        MONTHDEPR ,
+        YEARDEPR ,
+        TOTALDEPR ,
+        U.ACTIVECODE ,
+        DEPPERIOD ,
+        VENDOR ,
+        COMPANYUNIT ,
+        PHYLOCATION ,
+        PHYSHOPLOCATION ,
+        LOANERUNIT ,
+        UNITUSERFLD1 ,
+        UNITUSERFLD2 ,
+        UNITUSERFLD3 ,
+        UNITUSERFLD4 ,
+        UNITUSERFLD5 ,
+        UNITUSERFLD6 ,
+        UNITUSERFLD7 ,
+        UNITUSERFLD8 ,
+        ASSETNUM ,
+        UNITPREFIX ,
+        DED_UNITNUMBER ,
+        UNITWEIGHT ,
+        PARKFACILITY ,
+        PARKFACILITYNAME ,
+        PARKSLOT ,
+        COLOR ,
+        SALVAGEVALUE ,
+        C.CUSTOMERNAME ,
+        U.CREATEDON ,
+        U.CREATEDBY ,
+        UNITID
+FROM    dbo.UNITS U
+        LEFT OUTER JOIN dbo.CUSTOMERS C ON ( U.CUSTID = C.CUSTID )
+        LEFT OUTER JOIN dbo.METERDEF M1 ON ( U.METERDEF1 = M1.METERDEFID )
+        LEFT OUTER JOIN dbo.METERDEF M2 ON ( U.METERDEF2 = M2.METERDEFID )
+        LEFT OUTER JOIN dbo.METERDEF M3 ON ( U.METERDEF3 = M3.METERDEFID )
+GO

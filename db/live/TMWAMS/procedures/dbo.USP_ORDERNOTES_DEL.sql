@@ -1,0 +1,17 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.30.02 SQL SCRIPT
+---    TMT1130_Script6.sql
+---
+--- CREATED 12/02/2010
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_ORDERNOTES_DEL]
+(
+@ORDERNOTESID [INTEGER]
+)
+AS
+BEGIN
+DELETE FROM [dbo].[ORDERNOTES]
+WHERE [ORDERNOTESID] = @ORDERNOTESID
+END
+GO

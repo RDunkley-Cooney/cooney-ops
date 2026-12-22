@@ -1,0 +1,28 @@
+----------------------------------
+--- TRANSMAN / SQL
+--- VERSION 8.20 SQL SCRIPT
+--- TMT810_Script2.sql
+--- CHANGED 11/09/2010 JP - PCR7079 - Added @MODIFIEDBY
+--- CREATED 10/03/2006 MB
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_USERCODE_UPD]
+(
+@USERCODEID        [INT],
+@CODEKEY           [CHAR](12),
+@CODE              [CHAR](12),
+@DESCRIP           [VARCHAR](60),
+@TYPE              [CHAR](1),
+@ACTIVECODE        [CHAR](1),
+@MODIFIEDBY        [VARCHAR](40)  = NULL
+)
+AS
+BEGIN
+UPDATE [dbo].[USERCODE]
+SET [CODEKEY]=@CODEKEY,
+[CODE]=@CODE,
+[DESCRIP]=@DESCRIP,
+[TYPE]=@TYPE,
+[ACTIVECODE]=@ACTIVECODE
+WHERE [USERCODEID]=@USERCODEID
+END
+GO

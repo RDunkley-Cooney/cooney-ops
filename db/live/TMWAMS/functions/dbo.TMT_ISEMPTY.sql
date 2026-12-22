@@ -1,0 +1,21 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+--- CREATED 08/03/2006 MB
+----------------------------------
+create FUNCTION TMT_ISEMPTY (@VALUE [VARCHAR](7000))
+RETURNS [CHAR](1)
+AS
+BEGIN
+DECLARE @RETURNVALUE [CHAR](1)
+SET @VALUE = [dbo].[TMT_TRIM](@VALUE)
+IF ISNULL(@VALUE,'')= ''
+BEGIN
+SET @RETURNVALUE = 'Y'
+END
+ELSE SET @RETURNVALUE = 'N'
+
+RETURN @RETURNVALUE
+END
+GO

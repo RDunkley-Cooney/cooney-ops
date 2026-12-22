@@ -1,0 +1,19 @@
+-------------------------------
+---       TRANSMAN/SQL
+---
+---  CHABGED 9/1/2014 RA - USP version of the SP
+---  CHANGED 11/06/2007 NP
+---  CHANGED 10/29/2007 MB
+---  CHANGED 05/29/2007 MB
+---  CHANGED 02/14/2001-2 MB
+-------------------------------
+CREATE PROCEDURE [dbo].[SP_DELETE_SECTION_AND_ORDER]
+(
+@ORDERID INTEGER ,
+@SECTION INTEGER
+)
+AS
+BEGIN
+EXEC [dbo].[USP_DELETE_SECTION_AND_ORDER] @ORDERID, @SECTION
+END
+GO

@@ -1,0 +1,19 @@
+----------------------------------
+---       TRANSMAN/SQL
+---  CREATED 01/07/2013 SK (PCR 7817)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_STICKYNOTES_DEL]
+(
+@ERRORID			[INT] OUTPUT,
+@STICKYNOTESID		[INT]
+)
+AS
+BEGIN
+
+SET @ERRORID = 0
+
+DELETE FROM [dbo].[STICKYNOTES]
+WHERE [STICKYNOTESID] = @STICKYNOTESID
+
+END
+GO

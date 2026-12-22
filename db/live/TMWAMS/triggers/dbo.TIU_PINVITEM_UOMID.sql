@@ -1,0 +1,59 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 7.00.03 SQL SCRIPT
+---     TMT700_Build3.sql
+---  CHANGED 07/19/2004 MB
+----------------------------------
+CREATE TRIGGER [dbo].[TIU_PINVITEM_UOMID] ON [dbo].[PINVITEM]
+	FOR INSERT, UPDATE
+AS
+	IF @@ROWCOUNT = 0 
+		RETURN
+
+	IF UPDATE(UOMID) 
+		BEGIN
+			DECLARE @CHILD VARCHAR(30)
+			DECLARE @KEYID VARCHAR(30)
+			DECLARE @PARENT VARCHAR(50)
+			DECLARE @TRIGGER VARCHAR(50)
+			DECLARE @UOMID VARCHAR(12)
+
+
+			DECLARE TIU_PINVITEM_UOMID_Cursor CURSOR FAST_FORWARD
+			FOR
+				SELECT ACCTTYPE
+					FROM INSERTED
+
+			OPEN TIU_PINVITEM_UOMID_Cursor -- open the cursor
+			FETCH NEXT FROM TIU_PINVITEM_UOMID_Cursor INTO @UOMID
+
+
+			WHILE @@FETCH_STATUS = 0 
+				BEGIN
+					IF ( ISNULL(@UOMID, '') = '' ) 
+						BEGIN
+							IF ( NOT EXISTS ( SELECT UOMID
+																	FROM UOM  (NOLOCK)
+																	WHERE UOMID = @UOMID
+																		AND ( CATEGORY <> 'CURRENCY' ) )
+								 ) 
+								BEGIN
+									SET @CHILD = 'PINVITEM'
+									SET @KEYID = 'UOMID'
+									SET @PARENT = 'UOM'
+									SET @TRIGGER = 'TIU_PINVITEM_UOMID'
+									RAISERROR(53123,16,1,@CHILD,@KEYID,@KEYID,@PARENT,@TRIGGER)
+									IF @@TRANCOUNT <= 1 
+										BEGIN
+											ROLLBACK TRANSACTION
+										END
+									RETURN
+								END -- end if not exists
+						END -- end is null
+
+					FETCH NEXT FROM TIU_PINVITEM_UOMID_Cursor INTO @UOMID
+				END  -- end while
+			DEALLOCATE TIU_PINVITEM_UOMID_Cursor
+
+		END
+GO

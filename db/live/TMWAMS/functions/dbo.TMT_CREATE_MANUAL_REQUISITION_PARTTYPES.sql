@@ -1,0 +1,196 @@
+/*******************************************************************************************************************
+-- PROVIDES TMT_CREATE_MANUAL_REQUISITION_PARTTYPES
+-- REQUIRES none
+-- MINVERSION 18.2
+
+Object Description: Returns Manual requisitions for multiple PartTypes
+
+Revision History:
+Date         Name             Label/PTS   Description
+-----------  ---------------  ----------  ----------------------------------------
+10/17/2016   Swathi G         WE-202792   Added DELIMITED function in PartTypes Params
+10/17/2016   Swathi G         WE-202792   Created
+12/08/2016   TEJA GOGINENI:   WE-200544 - Changed shop id to accept a list
+02/07/2017   TEJA GOGINENI:   WE-204835 - changed shop id and partid to accept multiple, all or none
+05/30/2018   Kavitha R		  WE-216046   Added Paramenters Start/End and null check for the same
+08/24/2018   Radhika R        WE-218174   Reverted changes to Start/End that was added in WE-216046 and added
+logic to get MFGCODE, SECTIONNUM and SERIALPART
+********************************************************************************************************************/
+--- <param name="@"> </param>
+--- <returns> </returns>
+--- <remarks> </remarks>
+---  CREATED 10/17/2016 GS (JIRA: 202792)
+
+
+CREATE FUNCTION [dbo].[TMT_CREATE_MANUAL_REQUISITION_PARTTYPES]
+(
+@SHOPID [VARCHAR](8000)
+, @VENDORID [CHAR](12)
+, @PARTTYPES [VARCHAR](8000)
+)
+RETURNS @REQUISITIONS TABLE
+(
+[REQUISITIONSID] [INT] NOT NULL
+, -- ITEMREQID
+[VENDORID] [CHAR](12)
+, [SHOPID] [CHAR](12)
+, [ITEMID] [INT]
+, [REQTYPE] [VARCHAR](12)
+, [QTY] [NUMERIC](15, 6)
+, [QTYUOM] [CHAR](12)
+, [ORDERID] [INT]
+, [ORDERNUM] [CHAR](12)
+, [SECTION] [INT]
+, [MODIFIEDBY] [VARCHAR](40)
+, [ITEMTYPE] [CHAR](12)
+, -- PARTTYPE
+[DESCRIP] [VARCHAR](120)
+, [LASTCOST] [NUMERIC](15, 6)
+, [CURRENCUOM] VARCHAR(12)
+, [ONHAND] [NUMERIC](15, 6)
+, [ONORDER] [NUMERIC](15, 6)
+, [PARTUSERFLD1] [CHAR](12)
+, [PARTUSERFLD2] [CHAR](12)
+, [TARGET] [NUMERIC](15, 6)
+, -- MINQTY
+[BIDENDDATE] [DATETIME]
+, [BIDREFNUM] [VARCHAR](24)
+, [BIDPONUM] [CHAR](12)
+, [BINID] [CHAR](12)
+, [PURCHPART] [CHAR](1)
+, [BIDPRICE] [NUMERIC](15, 6)
+, [MFGPARTID] [VARCHAR](24)
+, [UNITID] [INT] NULL
+, [UNITNUMBER] [VARCHAR](24) NULL
+, [PARTNUMBER] [VARCHAR](24)
+, [COST] [NUMERIC](15, 6)
+, [MFGCODE]        [VARCHAR](12)
+, [SECTIONNUM]     [SMALLINT]
+, [SERIALPART]     [CHAR](1) DEFAULT 'N'
+, [ACTIVECODE]     [CHAR](1)
+)
+AS
+BEGIN
+DECLARE @ON_HAND_BASED CHAR(1)
+DECLARE @USE_BID_PRICE CHAR(1)
+
+SELECT  @ON_HAND_BASED = [dbo].[TMT_GLOBALS_SEC_GLBVALUE]('S', @SHOPID, 'INVENTORY', 'ONHANDBASED')
+SELECT  @USE_BID_PRICE = [dbo].[TMT_GLOBALS_SEC_GLBVALUE]('S', @SHOPID, 'PO', 'USEBIDPRICE')
+IF @SHOPID IS NULL
+BEGIN
+SET @SHOPID=''
+END
+
+INSERT  INTO @REQUISITIONS
+([VENDORID]
+, [REQUISITIONSID]
+, [SHOPID]
+, [ITEMID]
+, [REQTYPE]
+, [QTY]
+, [QTYUOM]
+, [ORDERID]
+, [ORDERNUM]
+, [SECTION]
+, [MODIFIEDBY]
+, [ITEMTYPE]
+, [DESCRIP]
+, [LASTCOST]
+, [CURRENCUOM]
+, [ONHAND]
+, [ONORDER]
+, [PARTUSERFLD1]
+, [PARTUSERFLD2]
+, [TARGET]
+, [BIDENDDATE]
+, [BIDREFNUM]
+, [BIDPONUM]
+, [BINID]
+, [PURCHPART]
+, [BIDPRICE]
+, [MFGPARTID]
+, [UNITID]
+, [UNITNUMBER]
+, [PARTNUMBER]
+, [MFGCODE]
+, [SECTIONNUM]
+, [SERIALPART]
+, [ACTIVECODE])
+SELECT  [M].[VENDORID]
+, [M].[ITEMREQID]
+, [M].[SHOPID]
+, [M].[ITEMID]
+, [M].[REQTYPE]
+, [M].[QTY]
+, [M].[QTYUOM]
+, [M].[ORDERID]
+, [OR].[ORDERNUM]
+, [M].[SECTION]
+, [M].[MODIFIEDBY]
+, [I].[ITEMTYPE] AS [PARTTYPE]
+, [I].[DESCRIP]
+, [I].[LASTCOST]
+, [SH].CURRENCUOM --PTS:91848 added Currency column from Shop Table
+, [I].[ONHAND]
+, [I].[ONORDER]
+, [I].[PARTUSERFLD1]
+, [I].[PARTUSERFLD2]
+, [S].[MINQTY] AS [TARGET]
+, [S].[BIDENDDATE]
+, [S].[BIDREFNUM]
+, [S].[BIDPONUM]
+, [B].[BINID]
+, [M].[PURCHPART]
+, [S].[BIDPRICE]
+, [I].[MFGPARTID]
+, [OR].[UNITID]
+, [dbo].[TMT_UNITNUMBER]([OR].[UNITID]) AS [UNITNUMBER]
+, [dbo].[TMT_PARTNUMBER](NULL, [I].[ITEMID], 'N') AS [PARTNUMBER]
+, [I].[MFGCODE]
+, [OS].[SECTIONNUM]
+, [dbo].[TMT_SERIALPART]( [I].[ITEMID]) AS [SERIALPART]
+, [I].[ACTIVECODE]
+FROM    (([ITEMREQ] [M] WITH (NOLOCK)
+LEFT OUTER JOIN [ITEMSUPL] [S] WITH (NOLOCK)
+ON [M].[ITEMID] = [S].[ITEMID]
+AND [M].[VENDORID] = [S].[VENDORID]
+AND ((( LEN(@SHOPID)=0)
+and 1=1) OR (( LEN(@SHOPID)>0) and M.[SHOPID] IN (SELECT  VALUE
+FROM    dbo.TMT_DELIMITED_STRINGTOTABLE(@SHOPID, ',', 'N'))))--[M].[SHOPID] IN (SELECT VALUE
+--FROM   dbo.TMT_DELIMITED_STRINGTOTABLE(@SHOPID, ',', 'N'))
+)
+JOIN [ITEM] [I] WITH (NOLOCK)
+ON [I].[ITEMID] = [M].[ITEMID]
+LEFT JOIN [SHOP] SH
+ON SH.SHOPID = I.SHOPID --PTS:91848 Joined Shop table to Item table on ShopId tp get currency of the item
+)
+JOIN    [ITEMINV] [B] (NOLOCK)
+ON [B].[ITEMID] = [M].[ITEMID]
+LEFT OUTER JOIN [ORDERS] [OR] (NOLOCK)
+ON [OR].[ORDERID] = [M].[ORDERID]
+LEFT OUTER JOIN [ORDERSEC] [OS] (NOLOCK) ON OS.ORDERID = M.ORDERID AND OS.SECTION=M.SECTION
+WHERE   [B].[PICKORDER] = 0
+AND (([REQTYPE] = 'MANUAL')
+OR ([PURCHPART] = 'Y'))
+AND ((( LEN(@SHOPID)=0)
+and 1=1) OR (( LEN(@SHOPID)>0) and M.[SHOPID] IN (SELECT  VALUE
+FROM    dbo.TMT_DELIMITED_STRINGTOTABLE(@SHOPID, ',', 'N'))))
+--[M].[SHOPID] IN (SELECT VALUE
+--FROM   dbo.TMT_DELIMITED_STRINGTOTABLE(@SHOPID, ',', 'N'))
+ORDER BY [M].[VENDORID]
+, [PARTNUMBER]
+, [I].[DESCRIP]
+
+
+IF ISNULL(@PARTTYPES, '') <> ''
+DELETE  FROM @REQUISITIONS
+WHERE   [ITEMTYPE] NOT IN (SELECT VALUE
+FROM   dbo.TMT_DELIMITED_STRINGTOTABLE(@PARTTYPES, ',', 'N'))
+
+IF ISNULL(@VENDORID, '') <> ''
+DELETE  FROM @REQUISITIONS
+WHERE   ISNULL([VENDORID], '') <> @VENDORID
+
+RETURN
+END
+GO

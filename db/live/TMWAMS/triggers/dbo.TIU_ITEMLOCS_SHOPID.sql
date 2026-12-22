@@ -1,0 +1,38 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+---  CHANGED 06/13/2001 MB
+---  CHANGED 03/30/2017 ERB - WE-203803 -Added functionality to support multi row updates/inserts
+---                           Removed unnecessary checks related to tran count and return
+----------------------------------
+CREATE TRIGGER [dbo].[TIU_ITEMLOCS_SHOPID] ON [dbo].[ITEMLOCS]
+FOR INSERT, UPDATE
+AS
+IF NOT EXISTS ( SELECT  1
+FROM    INSERTED )
+BEGIN
+RETURN
+END;
+
+IF UPDATE(SHOPID)
+BEGIN
+IF EXISTS ( SELECT  1
+FROM    INSERTED
+WHERE   SHOPID IS NOT NULL
+AND SHOPID <> ''
+AND SHOPID NOT IN ( SELECT  SHOPID
+FROM    SHOP WITH ( NOLOCK ) ) )
+BEGIN
+DECLARE @CHILD VARCHAR(30)
+, @KEYID VARCHAR(30)
+, @PARENT VARCHAR(50)
+, @TRIGGER VARCHAR(50);
+
+SET @CHILD = 'ITEMLOCS';
+SET @KEYID = 'SHOPID';
+SET @PARENT = 'SHOP';
+SET @TRIGGER = 'TIU_ITEMLOCS_SHOPID';
+RAISERROR(53123 , 16 , 1 , @CHILD , @KEYID , @KEYID , @PARENT , @TRIGGER);
+ROLLBACK TRANSACTION;
+END;
+END;
+GO

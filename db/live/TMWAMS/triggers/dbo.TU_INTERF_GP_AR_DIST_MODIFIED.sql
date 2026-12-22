@@ -1,0 +1,29 @@
+---------------------------------
+--- Transman/SQL
+--- Version 12.30 SQL Script
+--- TMT1230_GP_Tables.sql
+--- CHANGED 3/29/2012  MB Version Change
+--- created 07/01/2011
+----------------------------------
+CREATE TRIGGER [dbo].[TU_INTERF_GP_AR_DIST_MODIFIED] ON [dbo].[INTERF_GP_AR_DIST]
+FOR UPDATE
+AS
+BEGIN
+IF @@ROWCOUNT = 0
+RETURN
+
+UPDATE  [dbo].[INTERF_GP_AR_DIST]
+SET     [MODIFIED] = CAST(GETDATE() AS SMALLDATETIME) ,
+[MODIFIEDBY] = SUSER_SNAME()
+FROM    [dbo].[INTERF_GP_AR_DIST] A ,
+[INSERTED] I
+WHERE   A.[ENTRYID] = I.[ENTRYID]
+AND A.[ACCOUNT] = I.[ACCOUNT]
+/*  ERRORS HANDLING  */
+IF ( @@ERROR <> 0 )
+BEGIN
+RAISERROR( 53022,16,1)
+RETURN
+END
+END
+GO

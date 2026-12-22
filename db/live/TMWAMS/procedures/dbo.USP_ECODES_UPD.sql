@@ -1,0 +1,32 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 9.40.00 SQL SCRIPT
+---    TMT940_Script1.sql
+--- Changed 09/03/2008 NNP
+--- CREATED 08/29/2008 NNP
+----------------------------------
+CREATE    PROCEDURE [dbo].[USP_ECODES_UPD]( @ECODESID   [INTEGER],
+@EFIELDSID  [INTEGER],
+@CODEKEY    [CHAR](12),
+@CODE       [CHAR](12),
+@DESCRIP    [VARCHAR](60),
+@TYPE       [CHAR](1),
+@ATACODE    [CHAR](1),
+@ACTIVECODE [CHAR](1)
+)
+AS
+BEGIN
+UPDATE [dbo].[ECODES]
+SET  [EFIELDSID]  = @EFIELDSID,
+[CODEKEY]    = @CODEKEY,
+[CODE]       = @CODE,
+[DESCRIP]    = @DESCRIP,
+[TYPE]       = @TYPE,
+[ATACODE]    = @ATACODE,
+[ACTIVECODE] = @ACTIVECODE
+WHERE [ECODESID] = @ECODESID
+
+UPDATE [dbo].[EFIELDS] SET [VALIDATE] = 'Y'
+WHERE [EFIELDSID] = @EFIELDSID
+END
+GO

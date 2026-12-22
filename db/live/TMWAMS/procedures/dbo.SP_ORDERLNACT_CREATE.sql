@@ -1,0 +1,34 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 11.30.00 SQL SCRIPT
+--- TMT1130_Script3.sql
+---  CHANGED 01/02/2008 MB
+---  CHANGED 12/05/2007 MB
+---  CHANGED 11/26/2007 BD
+---  CHANGED 11/17/2003 MB
+----------------------------------
+CREATE  PROCEDURE [dbo].[SP_ORDERLNACT_CREATE]
+(
+@ORDERID        [INTEGER],
+@SECTION        [INTEGER],
+@LINEID         [INTEGER],
+@CODETYPE       [VARCHAR](12),
+@CODE           [VARCHAR](12),
+@QTY            [NUMERIC](15,6) = NULL,
+@QTYUOM         [VARCHAR](12)   = NULL,
+@JOBCODEID      [INTEGER] = NULL,
+@JOBSFLTID      [INTEGER] = NULL
+)
+AS
+BEGIN
+EXEC [dbo].[USP_ORDERLNACT_CREATE]  @ORDERID,
+@SECTION,
+@LINEID,
+@CODETYPE,
+@CODE,
+@QTY,
+@QTYUOM,
+@JOBCODEID,
+@JOBSFLTID
+END
+GO

@@ -1,0 +1,23 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+--- VERSION 12.30 SQL SCRIPT
+--- TMT1230_Script02.sql
+---
+--- CHANGED 2/2/2012 MB (PCR: 8005)
+--- Created 02/05/2009 MB
+----------------------------------
+CREATE FUNCTION [dbo].[TMT_RIPOUTSPACE]
+(
+@INPUTSTRING [VARCHAR](MAX)
+)
+RETURNS VARCHAR(MAX)
+AS
+BEGIN
+DECLARE @DELIMITER [CHAR](1)
+SET @DELIMITER = CHAR(32)
+
+
+RETURN  [dbo].[TMT_RIPOUTVALUE] (@INPUTSTRING,@DELIMITER)
+
+END
+GO

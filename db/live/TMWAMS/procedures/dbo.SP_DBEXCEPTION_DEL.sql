@@ -1,0 +1,16 @@
+----------------------------------  
+--- TRANSMAN FOR SQL
+--- VERSION 5.00 SQL SCRIPT
+---     TMT500_BUILD1.sql   
+---  CHANGED 082802-2 MB  
+----------------------------------
+CREATE PROCEDURE [DBO].[SP_DBEXCEPTION_DEL]
+ (
+  @DBEXPID INT
+ )
+ AS
+BEGIN
+DELETE FROM DBEXCEPTION 
+ WHERE DBEXPID = @DBEXPID
+END;
+GO

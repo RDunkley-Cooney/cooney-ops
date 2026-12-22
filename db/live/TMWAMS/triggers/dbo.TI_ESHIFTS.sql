@@ -1,0 +1,29 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+
+---  CHANGED 06/13/2001 MB
+----------------------------------
+CREATE TRIGGER dbo.TI_ESHIFTS ON [dbo].[ESHIFTS]
+FOR INSERT
+AS
+IF @@rowcount = 0
+RETURN
+PRINT 'TI_ESHIFTS'
+UPDATE ESHIFTS
+SET    PRIMSHIFT = 'B'
+,UNTIL = CONVERT(VARCHAR(15), GETDATE(), 101)
+,MODIFIED = GETDATE()
+,MODIFIEDBY = USER
+FROM   ESHIFTS a
+,INSERTED i
+,deleted d
+WHERE  ( a.EMPID = d.EMPID )
+AND ( ( a.PRIMSHIFT = 'A' )
+OR ( a.PRIMSHIFT IS NULL )
+)
+
+IF @@Error <> 0
+BEGIN
+RAISERROR(53121,16,1)
+END
+GO

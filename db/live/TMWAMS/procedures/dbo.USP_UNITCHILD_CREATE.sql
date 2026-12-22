@@ -1,0 +1,213 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---  CHANGED 3/3/2015  MB PCR: 569 update errorid to 871 and 872 so they exist in error system.
+---  CHANGED 04/15/2011  MB PCR 7516
+---  CHANGED 10/25/2010  MB
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_UNITCHILD_CREATE]
+		(
+			@ERRORID [INTEGER] OUTPUT ,
+			@UNITCHILDID [INTEGER] OUTPUT ,
+			@UNITID [INTEGER] ,
+			@CHILDUNITID [INTEGER] = NULL ,
+			@OLDCHILDUNITID [INTEGER] = NULL ,
+			@EFFECTIVE [DATETIME] ,
+			@UNTIL [DATETIME] = NULL ,
+			@CHILDTYPE [VARCHAR](12) ,
+			@CREATEDBY [VARCHAR](40) = NULL ,
+			@MODIFIEDBY [VARCHAR](40) = NULL
+		)
+AS 
+		BEGIN
+				DECLARE	@OLDEFFECTIVE [DATETIME]
+				DECLARE	@EFFECTIVEHOLD [DATETIME]
+				DECLARE	@EFFECTIVENULL [CHAR](1)
+				DECLARE	@UNITCOUNT [INTEGER]
+				DECLARE	@UNITCHILDCOUNT [INTEGER]
+				DECLARE	@UNITUPDATECOUNT [INTEGER]
+				
+-- DECLARE @OLDCHILDUNITID [INTEGER]
+				SET @ERRORID = 0
+				SET @MODIFIEDBY = ISNULL(@MODIFIEDBY, SUSER_SNAME())
+				SELECT	@EFFECTIVE = ISNULL(@EFFECTIVE, '01/02/1901 00:00:00')
+
+
+				SELECT	@OLDCHILDUNITID = ISNULL(@OLDCHILDUNITID, [CHILDUNITID])
+				FROM		UNITCHILD
+				WHERE		[UNITID] = @UNITID
+								AND [CHILDUNITID] = @CHILDUNITID
+								AND [UNTIL] IS NULL
+
+
+
+
+
+				IF ( @EFFECTIVE = '01/02/1901 00:00:00' ) 
+						BEGIN
+								SET @EFFECTIVENULL = 'Y'
+						END
+				ELSE 
+						BEGIN
+								SET @EFFECTIVENULL = 'N'
+								SET @EFFECTIVEHOLD = @EFFECTIVE
+						END
+
+--IF @EFFECTIVE > ISNULL(@UNTIL,@EFFECTIVE)
+--BEGIN
+--GOTO THEEXIT
+--END
+
+
+				IF ( ISNULL(@UNITID, -1) <> -1 )
+						OR ( ISNULL(@UNITID, -1) = -1 ) 
+						BEGIN
+								IF ( SELECT	COUNT(1)
+										 FROM		[dbo].[UNITS] WITH ( NOLOCK )
+										 WHERE	[UNITID] = @UNITID
+									 ) = 0 
+										BEGIN
+												SELECT	@ERRORID = 541 -- UNIT NOT IN UNITS TABLE
+												GOTO THEEXIT
+										END
+						END
+
+				IF ( ISNULL(@CHILDUNITID, -1) <> -1 ) 
+						BEGIN
+								IF ( SELECT	COUNT(1)
+										 FROM		[dbo].[UNITS] WITH ( NOLOCK )
+										 WHERE	[UNITID] = @CHILDUNITID
+									 ) = 0 
+										BEGIN
+												SELECT	@ERRORID = 541 -- UNIT NOT IN UNITS TABLE
+												GOTO THEEXIT
+										END
+						END
+
+
+
+				IF ( ISNULL(@OLDCHILDUNITID, -1) <> -1 ) 
+						BEGIN
+								IF ( SELECT	COUNT(1)
+										 FROM		[dbo].[UNITS] WITH ( NOLOCK )
+										 WHERE	[UNITID] = @OLDCHILDUNITID
+									 ) = 0 
+										BEGIN
+												SELECT	@ERRORID = 541 -- UNIT NOT IN UNITS TABLE
+												GOTO THEEXIT
+										END
+						END
+
+
+
+
+				IF ( ISNULL(@OLDCHILDUNITID, -1) = -1 )
+						AND ( ISNULL(@CHILDUNITID, -1) = -1 ) 
+						BEGIN
+								SELECT	@ERRORID = 872 -- both units cannot be null
+								GOTO THEEXIT
+						END
+
+
+				IF ( ISNULL(@CHILDUNITID, -1) <> -1 ) 
+						BEGIN
+								IF ( SELECT	COUNT(1)
+										 FROM		[dbo].[UNITCHILD] WITH ( NOLOCK )
+										 WHERE	[CHILDUNITID] = @CHILDUNITID
+														AND [UNITID] <> @UNITID
+														AND [UNTIL] IS NULL
+									 ) > 0 
+										BEGIN
+												SELECT	@ERRORID = 871 -- Unit Is already a child of another unit
+												GOTO THEEXIT
+										END
+						END
+
+
+				SELECT	@OLDEFFECTIVE = [EFFECTIVE]
+				FROM		[dbo].[UNITCHILD] WITH ( NOLOCK )
+				WHERE		[CHILDUNITID] = @CHILDUNITID
+
+				IF ( @EFFECTIVE <> '01/02/1901 00:00:00'
+						 AND ISNULL(@UNITID, -1) > 0
+						 AND ISNULL(@OLDCHILDUNITID, -1) > 0
+					 )
+						AND ISNULL(@OLDEFFECTIVE, '01/02/1901 00:00:00') <> '01/02/1901 00:00:00' 
+						BEGIN
+								IF ( ISNULL(@OLDEFFECTIVE, '01/02/1901 00:00:00') <> '01/02/1901 00:00:00' ) 
+										SET @EFFECTIVE = @OLDEFFECTIVE
+						END
+
+
+				IF ( @EFFECTIVE < @UNTIL )
+						AND ( @OLDEFFECTIVE < @EFFECTIVE ) 
+						BEGIN
+								SET @UNTIL = @EFFECTIVE
+						END
+
+
+
+
+				SELECT	@UNITCOUNT = COUNT(1)
+				FROM		[dbo].[UNITCHILD]
+				WHERE		[CHILDUNITID] = ISNULL(@CHILDUNITID, 0)
+								AND [UNITID] = @UNITID
+								AND UNTIL IS  NULL
+
+				SELECT	@UNITCHILDCOUNT = COUNT(1)
+				FROM		UNITCHILD
+				WHERE		[UNITID] = @UNITID
+								AND [CHILDUNITID] = ISNULL(@CHILDUNITID, 0)
+								AND [UNTIL] IS NULL
+
+
+				SELECT	@UNITUPDATECOUNT = COUNT(1)
+				FROM		[dbo].[UNITCHILD]
+				WHERE		[CHILDUNITID] = ISNULL(@OLDCHILDUNITID, 0)
+								AND UNTIL IS  NULL
+
+
+
+				IF @UNITCOUNT = 0
+						AND ( @UNITCHILDCOUNT = 0
+									OR @OLDCHILDUNITID = 0
+								)
+						AND @UNTIL IS NULL 
+						BEGIN
+								PRINT 'INSERT'
+								EXEC [dbo].[USP_UNITCHILD_INS] @ERRORID OUTPUT,
+										@UNITCHILDID OUTPUT, @UNITID, @CHILDUNITID, @EFFECTIVE,
+										NULL, @CHILDTYPE, @CREATEDBY, @MODIFIEDBY
+						END
+				ELSE 
+						IF ( ( @UNITUPDATECOUNT > 0 )
+								 AND ( @UNITCHILDCOUNT > 0
+											 OR ISNULL(@OLDCHILDUNITID, 0) > 0
+										 )
+							 ) 
+								BEGIN
+										IF @EFFECTIVE = '01/02/1901 00:00:00' 
+												BEGIN
+														SELECT	@EFFECTIVE = [EFFECTIVE]
+														FROM		[dbo].[UNITCHILD] WITH ( NOLOCK )
+														WHERE		[CHILDUNITID] = ISNULL(@OLDCHILDUNITID, -1)
+																		AND [UNITID] = @UNITID
+
+												END
+
+										SELECT	@UNITCHILDID = ISNULL(@UNITCHILDID, [UNITCHILDID])
+										FROM		[dbo].[UNITCHILD] WITH ( NOLOCK )
+										WHERE		[CHILDUNITID] = ISNULL(@OLDCHILDUNITID, -1)
+														AND [UNITID] = @UNITID
+														AND UNTIL IS  NULL
+										PRINT 'UPDATE'
+										SET @UNTIL = ISNULL(@UNTIL, GETDATE())
+										EXEC [dbo].[USP_UNITCHILD_UPD] @ERRORID OUTPUT,
+												@UNITCHILDID, @UNITID, @OLDCHILDUNITID, @EFFECTIVE,
+												@UNTIL, @CHILDTYPE, @MODIFIEDBY
+								END
+
+
+				THEEXIT:
+
+		END
+GO

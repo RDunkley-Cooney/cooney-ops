@@ -1,0 +1,17 @@
+----------------------------------
+--- TMT AMS from TMWSYSTEMS
+---
+---  CREATED 8/29/2013 CR (PCR: 8731)
+----------------------------------
+CREATE PROCEDURE [dbo].[USP_VENDCOST_DEL]
+(
+@VENDORID [VARCHAR](12)
+,@COSTCAT [VARCHAR](12)
+)
+AS
+BEGIN
+DELETE FROM VENDCOST
+WHERE  VENDORID = @VENDORID
+AND COSTCAT = @COSTCAT
+END
+GO

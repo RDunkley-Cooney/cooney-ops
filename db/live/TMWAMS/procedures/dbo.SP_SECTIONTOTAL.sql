@@ -1,0 +1,17 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script9.sql
+---
+--- CHANGED 01/26/2007  MB
+--- CHANGED 02/14/2001-2 MB
+----------------------------------
+CREATE  PROCEDURE [dbo].[SP_SECTIONTOTAL]
+@ORDERID [INTEGER],
+@SECTION [INTEGER],
+@SECTIONTOTAL [NUMERIC](15, 6) OUTPUT /*(02.14.2001-1)*/
+AS
+BEGIN
+SELECT @SECTIONTOTAL = [dbo].[TMT_SECTIONTOTAL] (@ORDERID,@SECTION)
+END
+GO

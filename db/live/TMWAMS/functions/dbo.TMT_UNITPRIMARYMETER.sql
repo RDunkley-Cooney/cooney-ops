@@ -1,0 +1,23 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+---    TMT900_Script8.sql
+--- CREATED 02/01/2005 NNP
+----------------------------------
+create FUNCTION TMT_UNITPRIMARYMETER
+(@UNITID [INTEGER]
+)
+RETURNS [VARCHAR](12)
+AS
+BEGIN
+DECLARE @METERTYPE [VARCHAR](12)
+SELECT @METERTYPE = METERTYPE
+FROM METERDEF (NOLOCK)
+WHERE METERDEFID = [dbo].[TMT_UNITPRIMARYMETERDEF](@UnitID)
+
+RETURN @METERTYPE
+END
+
+
+--GetUnitLastFuelTicketDate(const AUnitID: string): TDate;
+GO

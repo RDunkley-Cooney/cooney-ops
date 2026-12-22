@@ -1,0 +1,51 @@
+----------------------------------
+--- Transman/SQL
+--- Version 12.10 SQL SCRIPT
+--- TMT1210_MC_Procs.sql
+--- Created 07/01/2011  JA
+----------------------------------
+CREATE PROCEDURE [dbo].[SP_INTERF_MC_VOUCHER_DELETE] (
+@DOCNO INT
+)
+AS
+BEGIN
+
+DECLARE @ERROR_CODE INT
+DECLARE @ERRCODE INT
+
+SET @ERROR_CODE = 0
+
+--PRINT '>>> SP_INTERF_MC_VOUCHER_DELETE'
+
+--delete for one doc
+IF ISNULL(@DOCNO,'') <> ''
+DELETE FROM [dbo].[INTERF_MC_VOUCHER_DIST]
+WHERE DOCNO = @DOCNO
+
+--delete all interface records
+ELSE
+DELETE FROM [dbo].[INTERF_MC_VOUCHER_DIST]
+
+--delete for one doc
+IF ISNULL(@DOCNO,'') <> ''
+DELETE FROM [dbo].[INTERF_MC_VOUCHER]
+WHERE DOCNO = @DOCNO
+
+--delete all interface records
+ELSE
+DELETE FROM [dbo].[INTERF_MC_VOUCHER]
+
+SET @ERRCODE = @@ERROR
+IF @ERRCODE <> 0
+GOTO THEEXIT
+
+THEEXIT:
+SET @ERROR_CODE = @ERRCODE
+
+--PRINT '<< SP_INTERF_MC_VOUCHER_DELETE'
+IF @ERRCODE > 13000
+RAISERROR(@ERRCODE,16,1)
+RETURN @ERRCODE
+
+END --sp_interf_mc_voucher_delete
+GO

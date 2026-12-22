@@ -1,0 +1,45 @@
+----------------------------------
+---       TRANSMAN/SQL
+--- VERSION 9.00.00 SQL SCRIPT
+--- TMT900_Script11.sql
+---  CHANGED 05/16/2007 MB
+---  CHANGED 12/12/2006 MB
+---  CHANGED 06/28/2001 MB
+----------------------------------
+CREATE TRIGGER [dbo].[TIU_ORDERLN_ORDERSEC] ON [dbo].[ORDERLN]
+	FOR INSERT, UPDATE
+AS
+	BEGIN
+		IF @@rowcount = 0 
+			RETURN
+
+		DECLARE @CHILD [VARCHAR](30)
+		DECLARE @KEYID [VARCHAR](30)
+		DECLARE @PARENT [VARCHAR](50)
+		DECLARE @TRIGGER [VARCHAR](50)
+
+		IF UPDATE(SECTION) 
+			BEGIN
+				IF ( NOT EXISTS ( SELECT ORDERID
+														FROM ORDERSEC
+														WHERE ORDERID IN ( SELECT DISTINCT ORDERID
+																								FROM INSERTED )
+															AND SECTION IN ( SELECT DISTINCT [SECTION]
+																								FROM INSERTED ) )
+					 ) 
+					BEGIN
+						SET @CHILD = 'ORDERLN'
+						SET @KEYID = 'ORDERID/SECTION'
+						SET @PARENT = 'ORDERSEC'
+						SET @TRIGGER = 'TIU_ORDERLN_ORDERSEC'
+						RAISERROR(53123,16,1,@CHILD,@KEYID,@KEYID,@PARENT,@TRIGGER)
+						IF @@TRANCOUNT <= 1 
+							BEGIN
+								ROLLBACK TRANSACTION
+							END
+						RETURN
+					END
+
+			END
+	END
+GO

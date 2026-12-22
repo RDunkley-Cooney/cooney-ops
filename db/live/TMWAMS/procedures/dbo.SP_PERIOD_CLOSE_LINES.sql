@@ -1,0 +1,18 @@
+----------------------------------
+--- TRANSMAN FOR WINDOWS
+--- CHANGED 7/23/2012  MB PCR: 8250
+--- CHANGED 02/16/2004 MB
+--- Changed 08/27/2004 RA
+---	New makes sure that the Orderln is Closed
+----------------------------------
+CREATE  PROCEDURE [dbo].[SP_PERIOD_CLOSE_LINES]
+@POSTEDYR [SMALLINT]
+,@POSTEDPER [SMALLINT]
+,@PERIODENDDATE [DATETIME]
+AS
+BEGIN
+EXECUTE [dbo].[USP_ORDERLN_PERIOD_CLOSE] @POSTEDYR, @POSTEDPER,
+@PERIODENDDATE
+
+END
+GO
