@@ -14,6 +14,7 @@ between show as Behind. Failed files and the learned verdicts still count.
 
 1. **SQL:** `checks/data-health/sql/02_FeedOutstanding.sql` on CnySQL1 as an admin. Grants are in it. Ends with what is outstanding,
    the same list as Data Health shows it, and the changed schedules. If "Feed not OK" says Broken, raise its MaxItems.
+   Then `02b_SqlLogBackup_Schedule.sql` (log backups: judged the next morning, 460 of 480 files).
 2. **Copy to lamp** (`/var/www/intranet`), together: the changed files under `it/deliveries` and `includes/page-notes.php`. Validation now uses
    the same verdict (before: a day count). Works with or without step 1; a source with no schedule (Washes) still uses 2 days.
 
