@@ -47,7 +47,8 @@ CREATE VIEW dbo.vFeedOutstanding
              Behind    later days came, but a day in between is missing
     Reason   has dates, not a count of days, so a Data Health note on it stays attached from one day to the next.
     A Data feed that is loaded from a file with its own active row (dbo.FeedFileCoverSource) is not judged as Overdue:
-    the file is. Its missing days are still listed.                                                                     */
+    the file is. Its missing days are still listed.
+    Don't rely on text + NULL = NULL in here: the Intranet's connection (pdo_dblib) has CONCAT_NULL_YIELDS_NULL OFF.     */
 AS
 WITH P AS (
     SELECT D.ExpectID, D.SlotDate, D.DueAt, X.Kind, X.Category, X.Frequency,
@@ -79,15 +80,15 @@ SELECT X.ExpectID, X.FeedName,
                       THEN CASE WHEN L.LastAt IS NULL THEN N'Nothing received on record' ELSE N'Expected by ' + LEFT(DATENAME(weekday, O.DueAt), 3) + N', ' + LEFT(DATENAME(month, O.DueAt), 3) + N' '
                            + CAST(DAY(O.DueAt) AS nvarchar(2)) + N' ' + CONVERT(nvarchar(5), O.DueAt, 108) + N', not received. '
                            + N'Last one came ' + LEFT(DATENAME(weekday, L.LastAt), 3) + N', ' + LEFT(DATENAME(month, L.LastAt), 3) + N' '
-                           + CAST(DAY(L.LastAt) AS nvarchar(2)) END + ISNULL(N'. ' + N.Days, N'')
-                      ELSE N.Days END, 280) AS nvarchar(280)) AS Reason
+                           + CAST(DAY(L.LastAt) AS nvarchar(2)) END + CASE WHEN N.Days > N'' THEN N'. Missing or incomplete: ' + N.Days ELSE N'' END
+                      ELSE N'Missing or incomplete: ' + N.Days END, 280) AS nvarchar(280)) AS Reason
 FROM dbo.FeedExpectation X
 LEFT JOIN O ON O.ExpectID = X.ExpectID
 OUTER APPLY (SELECT MAX(COALESCE(I.ReceivedAt, CAST(I.ItemDate AS datetime))) AS LastAt FROM dbo.FeedDeliveryItem I
              WHERE I.ExpectID = X.ExpectID AND (I.Result = 'OK' OR (I.Result = 'Empty' AND X.AllowEmpty = 1))) L
-OUTER APPLY (SELECT N'Missing or incomplete: ' + STUFF((SELECT N', ' + LEFT(DATENAME(month, M.SlotDate), 3) + N' ' + CAST(DAY(M.SlotDate) AS nvarchar(2))
+OUTER APPLY (SELECT STUFF((SELECT N', ' + LEFT(DATENAME(month, M.SlotDate), 3) + N' ' + CAST(DAY(M.SlotDate) AS nvarchar(2))
                                                         FROM M WHERE M.ExpectID = X.ExpectID ORDER BY M.SlotDate FOR XML PATH('')), 1, 2, N'') AS Days) N
-WHERE O.ExpectID IS NOT NULL OR N.Days IS NOT NULL;
+WHERE O.ExpectID IS NOT NULL OR N.Days > N'';
 GO
 IF DATABASE_PRINCIPAL_ID('report_ro')     IS NOT NULL GRANT SELECT ON dbo.vFeedOutstanding TO report_ro;
 IF DATABASE_PRINCIPAL_ID('reporting_svc') IS NOT NULL GRANT SELECT ON dbo.vFeedOutstanding TO reporting_svc;

@@ -20,3 +20,5 @@ between show as Behind. Failed files and the learned verdicts still count.
 - Data Health runs at about 05:20, so each morning shows what was missed up to the day before.
 - A weekday holiday is flagged until the next file comes.
 - Tested on a throwaway SQL Server 2022 (compatibility 100) with made-up data; not on the real data.
+- Fixed the same day: the first version showed every feed as Behind on the Intranet only (its connection has CONCAT_NULL_YIELDS_NULL OFF).
+  Re-run the script if you have that version. Tested with the setting on and off.
