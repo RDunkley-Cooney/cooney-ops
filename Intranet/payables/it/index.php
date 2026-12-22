@@ -523,7 +523,7 @@ $tabUrl = function ($t) { return '?tab=' . $t; };
     <p class="muted" style="font-size:12px;margin:4px 0 10px">Pick the account, then add only the lines on the invoice: click a charge in the Pick a line list to copy it from the last 6 invoices, or use + Add a new line for anything else (pick one of the account's services, or type a name). The sub-total adds up the lines, the tax is 13% of it and the total adds them up; type over any of them if the invoice differs.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
       <label style="font-size:11px">Account<br><select id="aiAcct" class="unit-select" style="min-width:230px;max-width:460px"><option value="">Choose&hellip;</option>
-        <?php foreach ($accts as $ac): ?><option value="<?= h($ac['AccountCode']) ?>"><?= h($ac['AccountCode'] . ' — ' . $ac['VendorName'] . ($ac['Site'] ? ' (' . $ac['Site'] . ')' : '') . (trim((string)$ac['AccountNumber']) !== '' ? ' — Acct # ' . trim((string)$ac['AccountNumber']) : '')) ?></option><?php endforeach; ?></select></label>
+        <?php foreach ($accts as $ac): if (!(int)$ac['Active']) continue;   /* active accounts only */ ?><option value="<?= h($ac['AccountCode']) ?>"><?= h($ac['AccountCode'] . ' — ' . $ac['VendorName'] . ($ac['Site'] ? ' (' . $ac['Site'] . ')' : '') . (trim((string)$ac['AccountNumber']) !== '' ? ' — Acct # ' . trim((string)$ac['AccountNumber']) : '')) ?></option><?php endforeach; ?></select></label>
       <label style="font-size:11px">Invoice #<br><input id="aiNum" class="text-input" style="width:120px" maxlength="50"></label>
       <label style="font-size:11px">Invoice date<br><input type="date" id="aiDate" class="text-input"></label>
     </div>
