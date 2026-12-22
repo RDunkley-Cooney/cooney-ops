@@ -251,7 +251,7 @@ require_once __DIR__ . '/nav.php'; $vChecks = dc_drop_cleared($pdo, $vChecks);  
 $vBad = 0; $vOpen = 0; $vStale = 0; $vRealToday = date('Y-m-d');
 foreach ($vChecks as $c) { $st0 = strtolower(trim((string)$vgv($c, ['Status', 'CheckStatus', 'State']))); $op = (int)$vgv($c, ['OpenItems', 'Open', 'ItemCount', 'Items'], 0);
     if ($op > 0 || in_array($st0, ['fired', 'broken', 'error', 'failed'], true)) { $vBad++; $vOpen += $op; } }
-foreach ($vSrc as $r) { $l0 = $toTime($vgv($r, ['LastDate'])); if ($l0 && (int)floor((strtotime($vRealToday) - strtotime(date('Y-m-d', $l0))) / 86400) > 2) $vStale++; }
+foreach ($vSrc as $r) { $l0 = $toTime($vgv($r, ['LastDate'])); if ($l0 && !dc_event_source((string)$vgv($r, ['Feed'])) && (int)floor((strtotime($vRealToday) - strtotime(date('Y-m-d', $l0))) / 86400) > 2) $vStale++; }
 $mo[] = ['validation.php', 'Validation & reconciliation', !$vOk ? 'na' : ($vBad ? 'bad' : ($vStale ? 'warn' : 'ok')), !$vOk ? 'Open' : ($vBad ? $vBad . ' need' . ($vBad === 1 ? 's' : '') . ' attention' : ($vStale ? $vStale . ' behind' : '✓ All good')), $vOk ? [['Checks', count($vChecks)], ['Checks with open items', $vBad, 'bad'], ['Open items', $vOpen, 'bad'], ['Data sources', count($vSrc)], ['Sources over 2 days old', $vStale, 'warn']] : [], null];
 $rpD = ['c' => 0, 'e' => 0, 'f' => 0];
 try { $st = $pdo->prepare("SELECT * FROM dbo.vFeedDay WHERE [Day] >= :a AND [Day] <= :b"); $st->execute([':a' => $pF, ':b' => $today]);
