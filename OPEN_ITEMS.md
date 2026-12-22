@@ -17,9 +17,9 @@ Update this file when something is finished or started. Newest first within each
 - Yard price sync (23 / 23a + 07): confirm 23a and the new 07 were run.
 
 ## Data Health
-- FLEET_LIST "Asset list disagrees with TMT or the data" is Broken (43 found, MaxItems 40). Run the two queries on
-  dbo.vDataCoverageFleetCheck (grouped by Result, then the list) and decide: clean the asset list, or change the check.
-  Quick fix: `UPDATE dbo.DataHealthCheck SET MaxItems = 100 WHERE CheckID = 'FLEET_LIST'`.
+- FLEET_LIST "Asset list disagrees with TMT or the data": MaxItems is now 100, so it runs again. 19 of its items are broker
+  trucks flagged for OWNER OPER, which is normal: run `checks/data-health/sql/01_FleetCheck_BrokerOwnerOper.sql`, then go
+  through what is left.
 
 ## Intranet
 - Customer Rates: deliveries targeted2563-2575 sent, not known which are uploaded. `sql/291_Add-Lane-Rate-Unit.sql`
