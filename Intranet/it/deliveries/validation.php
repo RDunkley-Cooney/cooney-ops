@@ -22,7 +22,7 @@ try { $checks = $kept('checks', function () use ($pdo) { try { return $pdo->quer
 catch (Throwable $e2) { $errs[] = 'The checks could not be read (' . $dvBuild . '): ' . safe_err($e2); }
 try { $src = $kept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource")->fetchAll(PDO::FETCH_ASSOC); }); }
 catch (Throwable $e) { $errs[] = 'The data sources could not be read (' . $dvBuild . '): ' . safe_err($e) . ' (If it says permission denied, run sql/239.)'; }
-$nOpen = 0; $nBad = 0;
+$checks = dc_drop_cleared($pdo, $checks); $nOpen = 0; $nBad = 0;
 foreach ($checks as $i => $c) { $st = strtolower(trim((string)$g($c, ['Status', 'CheckStatus', 'State'])));
     $open = (int)$g($c, ['OpenItems', 'Open', 'ItemCount', 'Items'], 0); $checks[$i]['_open'] = $open; $checks[$i]['_st'] = $st;
     $isBad = $open > 0 || in_array($st, ['fired', 'broken', 'error', 'failed'], true); $checks[$i]['_bad'] = $isBad; if ($isBad) { $nBad++; $nOpen += $open; } }
@@ -67,7 +67,7 @@ dc_tabs('validation');
 <div class="table-scroll"><table class="report-table bp-table" id="cTbl"><thead><tr><th>Result</th><th>Check</th><th>Area</th><th>Owner</th><th class="num">Open items</th><th>What it checks</th></tr></thead><tbody>
 <tr id="cNone" style="display:none"><td colspan="6" class="dim">Nothing matches.</td></tr>
 <?php foreach ($checks as $c): $bad = $c['_bad']; ?>
-<tr data-b="<?= $bad ? 1 : 0 ?>"><td><span class="dv-pill <?= $bad ? 'bad' : 'ok' ?>"><?= $bad ? '&#10005; Open items' : '&#10003; OK' ?></span></td><td><a class="bp-link" href="<?= h($dh . '?' . http_build_query(['chk' => (string)$g($c, ['CheckID']), 'sev' => 3])) ?>"><?= h((string)$g($c, ['CheckName', 'CheckID'])) ?></a></td><td><?= h((string)$g($c, ['Area'])) ?></td><td><?= h((string)$g($c, ['Owner'])) ?></td><td class="num"><?= (int)$c['_open'] ?></td><td class="msg"><?= h((string)$g($c, ['Description', 'CheckDescription', 'Message', 'Note'])) ?></td></tr>
+<tr data-b="<?= $bad ? 1 : 0 ?>"><td><span class="dv-pill <?= $bad ? 'bad' : 'ok' ?>"><?= $bad ? '&#10005; Open items' : ($c['_st'] === 'cleared' ? '&#10003; Cleared' : '&#10003; OK') ?></span></td><td><a class="bp-link" href="<?= h($dh . '?' . http_build_query(['chk' => (string)$g($c, ['CheckID']), 'sev' => 3])) ?>"><?= h((string)$g($c, ['CheckName', 'CheckID'])) ?></a></td><td><?= h((string)$g($c, ['Area'])) ?></td><td><?= h((string)$g($c, ['Owner'])) ?></td><td class="num"><?= (int)$c['_open'] ?></td><td class="msg"><?= h((string)$g($c, ['Description', 'CheckDescription', 'Message', 'Note'])) ?></td></tr>
 <?php endforeach; ?></tbody></table></div><?php bp_sort_js(['cTbl']); endif; ?></div>
 <div class="fl-pane"><h3>Reconciliation of data sources <span class="dim">&middot; <?= $nSrc ?> source<?= $nSrc === 1 ? '' : 's' ?></span> <span id="pillS"><?= $nStale ? '<span class="dv-pill warn">' . $nStale . ' behind</span>' : '<span class="dv-pill ok">&#10003; All good</span>' ?></span></h3>
 <?php if (!$nSrc): ?><p class="dim">No data sources to show.</p><?php else: ?>

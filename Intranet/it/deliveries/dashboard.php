@@ -247,6 +247,7 @@ $vkept = function ($key, callable $load) { $f = rtrim(sys_get_temp_dir(), '/\\')
 $vChecks = []; $vSrc = []; $vOk = false;
 try { $vChecks = $vkept('checks', function () use ($pdo) { try { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus ORDER BY SortOrder, CheckID")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus")->fetchAll(PDO::FETCH_ASSOC); } });
     $vSrc = $vkept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource")->fetchAll(PDO::FETCH_ASSOC); }); $vOk = true; } catch (Throwable $e) { }
+require_once __DIR__ . '/nav.php'; $vChecks = dc_drop_cleared($pdo, $vChecks);   // cleared items don't count
 $vBad = 0; $vOpen = 0; $vStale = 0; $vRealToday = date('Y-m-d');
 foreach ($vChecks as $c) { $st0 = strtolower(trim((string)$vgv($c, ['Status', 'CheckStatus', 'State']))); $op = (int)$vgv($c, ['OpenItems', 'Open', 'ItemCount', 'Items'], 0);
     if ($op > 0 || in_array($st0, ['fired', 'broken', 'error', 'failed'], true)) { $vBad++; $vOpen += $op; } }
