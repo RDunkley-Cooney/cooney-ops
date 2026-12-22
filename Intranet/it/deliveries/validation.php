@@ -26,8 +26,8 @@ $checks = dc_drop_cleared($pdo, $checks); $nOpen = 0; $nBad = 0;
 foreach ($checks as $i => $c) { $st = strtolower(trim((string)$g($c, ['Status', 'CheckStatus', 'State'])));
     $open = (int)$g($c, ['OpenItems', 'Open', 'ItemCount', 'Items'], 0); $checks[$i]['_open'] = $open; $checks[$i]['_st'] = $st;
     $isBad = $open > 0 || in_array($st, ['fired', 'broken', 'error', 'failed'], true); $checks[$i]['_bad'] = $isBad; if ($isBad) { $nBad++; $nOpen += $open; } }
-$nStale = 0;
-foreach ($src as $i => $r) { $last = $toTime($g($r, ['LastDate'])); $age = $last ? (int)floor((strtotime($today) - strtotime(date('Y-m-d', $last))) / 86400) : null; $src[$i]['_age'] = $age; $src[$i]['_ev'] = dc_event_source((string)$g($r, ['Feed'])); $src[$i]['_late'] = $age !== null && $age > 2 && !$src[$i]['_ev']; if ($src[$i]['_late']) $nStale++; }
+$nStale = 0; $srcDays = dc_source_days($pdo);
+foreach ($src as $i => $r) { $last = $toTime($g($r, ['LastDate'])); $age = $last ? (int)floor((strtotime($today) - strtotime(date('Y-m-d', $last))) / 86400) : null; $src[$i]['_age'] = $age; $src[$i]['_ev'] = dc_event_source((string)$g($r, ['Feed'])); $src[$i]['_max'] = $srcDays[strtolower(trim((string)$g($r, ['Feed'])))] ?? DC_SOURCE_DAYS; $src[$i]['_late'] = $age !== null && $age > $src[$i]['_max'] && !$src[$i]['_ev']; if ($src[$i]['_late']) $nStale++; }
 usort($src, function ($a, $b) use ($g) { return strcmp((string)$g($a, ['Feed']), (string)$g($b, ['Feed'])); });
 $fV = in_array($_GET['f'] ?? '', ['bad', 'stale'], true) ? $_GET['f'] : '';   // a tile filters the rows; the boxes stay
 $nChecks = count($checks); $nSrc = count($src);
@@ -58,7 +58,7 @@ require __DIR__ . '/../../includes/header.php';
 <?php
 foreach ($errs as $e) echo '<p class="bad" style="margin:6px 16px">' . h($e) . '</p>';
 $tile = function ($label, $val, $cls, $f, $tip) use ($fV, $self) { $on = $f !== '' && $fV === $f; $href = $self . 'validation.php' . (($f !== '' && !$on) ? '?f=' . $f : ''); return '<a class="stat' . ($on ? ' on' : '') . '" data-f="' . $f . '" href="' . h($href) . '" title="' . h($on ? 'Show everything again' : $tip) . '" style="text-decoration:none;color:inherit;cursor:pointer"><span class="k">' . $label . '</span><span class="v' . $cls . '">' . $val . '</span></a>'; };
-echo '<div class="stat-bar">' . $tile('Checks', $nChecks, '', '', 'Show every check and source') . $tile('Checks with open items', $nBad, $nBad ? ' flag' : '', 'bad', 'Show only checks with open items') . $tile('Open items', $nOpen, $nOpen ? ' flag' : '', 'bad', 'Show only checks with open items') . $tile('Data sources', $nSrc, '', '', 'Show every check and source') . $tile('Sources over 2 days old', $nStale, $nStale ? ' amber' : '', 'stale', 'Show only sources over 2 days old') . '</div>';
+echo '<div class="stat-bar">' . $tile('Checks', $nChecks, '', '', 'Show every check and source') . $tile('Checks with open items', $nBad, $nBad ? ' flag' : '', 'bad', 'Show only checks with open items') . $tile('Open items', $nOpen, $nOpen ? ' flag' : '', 'bad', 'Show only checks with open items') . $tile('Data sources', $nSrc, '', '', 'Show every check and source') . $tile('Sources behind', $nStale, $nStale ? ' amber' : '', 'stale', 'Show only sources behind their usual schedule') . '</div>';
 dc_tabs('validation');
 ?>
 <div class="fl-panes" id="vPanes" style="--ph: calc((100vh - 250px - 8px) / 2); --pf: calc(100vh - 250px);">
@@ -74,7 +74,7 @@ dc_tabs('validation');
 <div class="table-scroll"><table class="report-table bp-table" id="sTbl"><thead><tr><th>Result</th><th>Source</th><th>First day</th><th>Last day</th><th class="num">Days behind</th><th class="num">Rows</th><th>Last loaded</th></tr></thead><tbody>
 <tr id="sNone" style="display:none"><td colspan="7" class="dim">Nothing matches.</td></tr>
 <?php foreach ($src as $r): $age = $r['_age']; $ll = $toTime($g($r, ['LastLoadedAt'])); $fd = $toTime($g($r, ['FirstDate'])); $ld = $toTime($g($r, ['LastDate'])); ?>
-<tr data-s="<?= $r['_late'] ? 1 : 0 ?>"><td><span class="dv-pill <?= $age === null || $r['_late'] ? 'warn' : 'ok' ?>"<?= $r['_ev'] ? ' title="Only gets a row when fuel is delivered, so a gap is normal"' : '' ?>><?= $age === null ? 'No days' : ($r['_late'] ? '<span style="font-size:10px;line-height:1">&#9888;</span>&nbsp;' . (int)$age . ' days behind' : ($r['_ev'] && $age > 2 ? '&#10003; No new delivery' : '&#10003; Up to date')) ?></span></td><td><b><?= h((string)$g($r, ['Feed'])) ?></b></td><td><?= h($fd ? date('M j, Y', $fd) : '') ?></td><td><?= h($ld ? date('M j, Y', $ld) : '') ?></td><td class="num"><?= $age === null ? '' : (int)$age ?></td><td class="num"><?= number_format((int)$g($r, ['ItemRows'], 0)) ?></td><td><?= h($ll ? date('D, M j, g:i A', $ll) : '') ?></td></tr>
+<tr data-s="<?= $r['_late'] ? 1 : 0 ?>"><td><span class="dv-pill <?= $age === null || $r['_late'] ? 'warn' : 'ok' ?>"<?= $r['_ev'] ? ' title="Only gets a row when fuel is delivered, so a gap is normal"' : ' title="Behind when the data is more than ' . (int)$r['_max'] . ' days old"' ?>><?= $age === null ? 'No days' : ($r['_late'] ? '<span style="font-size:10px;line-height:1">&#9888;</span>&nbsp;' . (int)$age . ' days behind' : ($r['_ev'] && $age > 2 ? '&#10003; No new delivery' : '&#10003; Up to date')) ?></span></td><td><b><?= h((string)$g($r, ['Feed'])) ?></b></td><td><?= h($fd ? date('M j, Y', $fd) : '') ?></td><td><?= h($ld ? date('M j, Y', $ld) : '') ?></td><td class="num"><?= $age === null ? '' : (int)$age ?></td><td class="num"><?= number_format((int)$g($r, ['ItemRows'], 0)) ?></td><td><?= h($ll ? date('D, M j, g:i A', $ll) : '') ?></td></tr>
 <?php endforeach; ?></tbody></table></div><?php bp_sort_js(['sTbl']); endif; ?></div>
 </div>
 <script>(function () { var g = document.getElementById("vPanes"); if (!g) return;
