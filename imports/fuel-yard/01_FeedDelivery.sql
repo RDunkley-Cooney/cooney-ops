@@ -392,7 +392,8 @@ BEGIN
                     WHEN D.ItemRows = 0 THEN LEFT(N'on file, no rows that day: ' + ISNULL(D.CoverFile, N''), 400) END
         FROM dbo.vFeedDataDay D
         JOIN dbo.FeedExpectation X ON X.Kind = 'Data' AND X.Active = 1 AND X.Match = D.Feed
-        WHERE D.DataDate >= @ItemFrom AND D.DataDate <= @today;
+        WHERE D.DataDate >= @ItemFrom AND D.DataDate <= @today
+        OPTION (MAXDOP 1);
 
     /* ---- Slots: Daily / Weekdays / Weekly / Monthly ---- */
     CREATE TABLE #Day (d date NOT NULL PRIMARY KEY);

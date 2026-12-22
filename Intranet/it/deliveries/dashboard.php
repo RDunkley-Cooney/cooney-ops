@@ -246,7 +246,7 @@ $vgv = function (array $r, array $names, $def = '') { $lc = []; foreach ($r as $
 $vkept = function ($key, callable $load) { $f = rtrim(sys_get_temp_dir(), '/\\') . '/intranet_dc_' . $key . '.json'; if (is_file($f) && time() - (int)filemtime($f) < 90) { $d = json_decode((string)@file_get_contents($f), true); if (is_array($d)) return $d; } $d = $load(); @file_put_contents($f, json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX); return $d; };
 $vChecks = []; $vSrc = []; $vOk = false;
 try { $vChecks = $vkept('checks', function () use ($pdo) { try { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus ORDER BY SortOrder, CheckID")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus")->fetchAll(PDO::FETCH_ASSOC); } });
-    $vSrc = $vkept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource")->fetchAll(PDO::FETCH_ASSOC); }); $vOk = true; } catch (Throwable $e) { }
+    $vSrc = $vkept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource OPTION (MAXDOP 1)")->fetchAll(PDO::FETCH_ASSOC); }); $vOk = true; } catch (Throwable $e) { }
 require_once __DIR__ . '/nav.php'; $vChecks = dc_drop_cleared($pdo, $vChecks);   // cleared items don't count
 $vSrcV = dc_source_verdicts($pdo);
 $vBad = 0; $vOpen = 0; $vStale = 0; $vRealToday = date('Y-m-d');

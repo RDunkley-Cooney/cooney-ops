@@ -20,7 +20,7 @@ $errs = []; $checks = []; $src = [];
 $kept = function ($key, callable $load) { $f = rtrim(sys_get_temp_dir(), '/\\') . '/intranet_dc_' . $key . '.json'; if (($_GET['fresh'] ?? '') !== '1' && is_file($f) && time() - (int)filemtime($f) < 90) { $d = json_decode((string)@file_get_contents($f), true); if (is_array($d)) return $d; } $d = $load(); @file_put_contents($f, json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX); return $d; };
 try { $checks = $kept('checks', function () use ($pdo) { try { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus ORDER BY SortOrder, CheckID")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { return $pdo->query("SELECT * FROM dbo.vDataHealthCheckStatus")->fetchAll(PDO::FETCH_ASSOC); } }); }
 catch (Throwable $e2) { $errs[] = 'The checks could not be read (' . $dvBuild . '): ' . safe_err($e2); }
-try { $src = $kept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource")->fetchAll(PDO::FETCH_ASSOC); }); }
+try { $src = $kept('sources', function () use ($pdo) { return $pdo->query("SELECT * FROM dbo.vFeedDataSource OPTION (MAXDOP 1)")->fetchAll(PDO::FETCH_ASSOC); }); }
 catch (Throwable $e) { $errs[] = 'The data sources could not be read (' . $dvBuild . '): ' . safe_err($e) . ' (If it says permission denied, run sql/239.)'; }
 $checks = dc_drop_cleared($pdo, $checks); $nOpen = 0; $nBad = 0;
 foreach ($checks as $i => $c) { $st = strtolower(trim((string)$g($c, ['Status', 'CheckStatus', 'State'])));
