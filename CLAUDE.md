@@ -17,6 +17,7 @@ sides in one go, and keep a short HANDOFF note only when Rob needs to brief some
 - **SYSTEMS-PC**: Windows 10, PowerShell **5.1** (no `??`, no ternary, no `Mandatory=$true` in unattended
   scripts). Imports live in `C:\PS1` (Unblock-File after copying), data in `C:\Imports\...`, shared module
   `C:\Imports\Lib\CooneyImport.psm1`. Scheduled by Windows Task Scheduler / SQL Agent.
+  The fuel yard import (Task 31, "SQL Import ProFuel - Daily") runs **every 3 hours**, not hourly as older notes say (Rob, 2026-12-23: keep it).
 - **lamp** (Debian, 192.168.64.20): Apache + PHP on port 8080, site in `/var/www/intranet`; Python loaders
   (Platform Science, PeopleNet OI, SpeedGauge, Ontario 511) as systemd services, secrets in `/etc/<name>/env`.
   A Flask app `hotspot-map` on port 80: leave it alone.

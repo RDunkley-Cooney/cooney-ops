@@ -11,6 +11,7 @@ gives the purchases the next day, with truck, odometer and litres.
 - **Truck:** the number keyed at the pump when the card file knows it, else the card's usual truck. The card's own number is ignored.
 - **Data Health:** `FUEL_CARD_DENIED` (refused cards, last 7 days) and `FUEL_AUTH_INVOICE` (on the report but not invoiced, or invoiced but not on the report).
 - **Schedule:** weekdays by 17:00, from Mon, Dec 28, 2026.
+  The import runs every 3 hours (09:00, then 12:00, 15:00), so drop the report before the 15:00 run or run the task by hand.
 - Also fixes the Esso invoice step: a blank amount in an optional column no longer fails the file.
 
 ## Deploy (in this order; no report in the Inbox before step 2, the old script takes it for a Stinson file)
