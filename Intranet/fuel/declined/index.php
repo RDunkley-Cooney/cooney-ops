@@ -2,7 +2,7 @@
 $pageTitle = 'Declined Fuel Cards';
 /**
  * Fuel Reporting > Declined Fuel Cards: every swipe Ultramar refused, from its daily authorization report (dbo.vFuelCardAuthorization, through report_ro).
- * Top tile: one row per card and reason. Bottom tile: every declined swipe. The red bar on Home and the Fuel hub (includes/fuel-declined.php) opens this page.
+ * Top tile: one row per card and reason. Bottom tile: every declined swipe. The red bar on the Fuel hub (includes/fuel-declined.php) opens this page.
  * Cards show their last 4 digits. Read only.
  */
 require __DIR__ . '/../../includes/functions.php';

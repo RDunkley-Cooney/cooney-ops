@@ -7,7 +7,7 @@ purchases the authorization report made. The invoice still replaces them later a
 - `FUEL_LOG_CHECK` also lists invoices that billed another amount than the log.
 - Fills must add up to the file's Grand Total, or nothing loads. Dates can overlap. No schedule (late flag) is set for this file yet.
 
-**Declined cards:** a red bar on Home and Fuel Reporting (last 7 days) and a page, Fuel > Declined Fuel Cards (`/fuel/declined/`), from
+**Declined cards:** a red bar on Fuel Reporting (last 7 days; not on Home) and a page, Fuel > Declined Fuel Cards (`/fuel/declined/`), from
 the authorization report. An Ultramar card's detail on Fuel Cards lists its refusals too. Seen by whoever may open the page
 (`fuel-declined`): everyone unless restricted.
 
@@ -16,7 +16,7 @@ the authorization report. An Ultramar card's detail on Fuel Cards lists its refu
 2. SYSTEMS-PC: rename `C:\PS1\Import-FuelYard.ps1` to `Import-FuelYard_before_log.ps1`, copy the new one in, `Unblock-File` it.
 3. Drop the log in `C:\Imports\FuelYard\Inbox`, not before step 2: the old script takes it for a Stinson file. Run Task 31.
 4. SSMS: `Intranet/sql/284_Register-FuelDeclined.sql`.
-5. lamp: back up, then drag `fuel`, `includes`, `it` and `index.php` onto `/var/www/intranet`.
+5. lamp: back up, then drag `fuel`, `includes` and `it` onto `/var/www/intranet`.
 
 ## Check
 Log: "73 fill(s), 25,042.248 L, $48,561.16 ... 73 new", then "50 purchase(s) given their price, 23 already invoiced, 0 on the log but not among the purchases".

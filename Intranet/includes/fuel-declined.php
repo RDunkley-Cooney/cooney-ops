@@ -1,7 +1,7 @@
 <?php
 /**
  * Fuel cards declined at the pump (Ultramar's authorization report, dbo.vFuelCardAuthorization, Data side script 25).
- * fuel_declined_cards(): one entry per card and reason, newest first. fuel_declined_banner(): the red bar on Home and the Fuel Reporting hub.
+ * fuel_declined_cards(): one entry per card and reason, newest first. fuel_declined_banner(): the red bar on the Fuel Reporting hub (not on Home: many people there never look at fuel, Rob 2026-12-23).
  */
 require_once __DIR__ . '/fuel-table.php';
 

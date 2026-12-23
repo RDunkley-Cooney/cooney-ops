@@ -1,4 +1,4 @@
--- Fuel Reporting > Declined Fuel Cards (/fuel/declined/), and the red bar on Home and the Fuel hub that opens it. Re-runnable.
+-- Fuel Reporting > Declined Fuel Cards (/fuel/declined/), and the red bar on the Fuel hub that opens it. Re-runnable.
 -- The bar shows to whoever may open this page: everyone, unless restricted in Manage permissions or by their role.
 -- Needs: report_ro SELECT on dbo.vFuelCardAuthorization and dbo.FuelCardAuthorization (imports/fuel-yard/25_FuelCardAuthorization.sql grants them).
 USE [DBA];

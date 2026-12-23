@@ -5,7 +5,6 @@ $pageTitle = 'Home';
 // needed here since this IS the page require_page_access() would otherwise redirect to.
 require __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/hub-side.php';
-require_once __DIR__ . '/includes/fuel-declined.php';
 $orderedHomePages = get_ordered_top_level_pages();
 $orderedHomePageKeys = array_column($orderedHomePages, 'PageKey');
 
@@ -20,7 +19,6 @@ require __DIR__ . '/includes/header.php';
 
 <style>main.page { max-width: none !important; width: 100%; box-sizing: border-box; padding-left: 24px !important; padding-right: 24px !important; padding-top: 37.5px !important; }</style>
 <section class="landing">
-    <?php fuel_declined_banner(); // red bar: fuel cards declined in the last 7 days ?>
     <div class="home-3">
     <div class="home-left"><?php if (function_exists('hub_calendar')) { try { hub_calendar(); } catch (Throwable $e) { /* optional */ } } ?></div>
     <div class="home-mid">

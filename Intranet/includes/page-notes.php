@@ -454,7 +454,7 @@ Ultramar's authorization report lists every swipe, accepted or not. The refused 
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.
 - Reports loaded to is the time of the newest swipe loaded. A refusal after that isn't here yet.
 ## Good to know
-A red bar on the Home page and on Fuel Reporting shows the cards declined in the last 7 days to everyone who may open this page. It goes away by itself after 7 days.
+A red bar on Fuel Reporting shows the cards declined in the last 7 days to everyone who may open this page. It goes away by itself after 7 days.
 
 === fuel-fraud | Fraud Charges | Mark fraudulent fuel charges so they drop out of all reporting
 ## What this is
