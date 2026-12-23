@@ -46,6 +46,11 @@ Intranet reads needs its GRANT in the same script.
   in files or messages. The DB master key password is typed by Rob, never saved.
 - Never store Stinson lock combinations or gate codes (the importer cuts them off addresses).
 - Cooney Transit (Stinson account 62861) is a different company: its fuel is never loaded.
+- **Before changing a deployed script (PS1, psm1, Python, PHP), confirm the repo copy is the live one.** On 2026-12-23 the
+  repo's `Import-FuelYard.ps1` was older than the one in `C:\PS1`, and replacing it dropped the Esso invoice step. The SQL
+  objects were compared with the server on 2026-12-21; the scripts never were. Ask Rob for a snapshot
+  (`tools/Export-LiveSnapshot.ps1`) or the live file, compare, commit the live version first, then change it. Every deploy
+  step that replaces a file starts with a dated backup of the old one.
 - **Never run DDL or data changes on the servers yourself.** Read-only queries for checking are fine (use a
   read-only login). Changes go in a numbered script that Rob runs in SSMS.
 - PHP: show errors to users with `safe_err($e)`, never `$e->getMessage()`.

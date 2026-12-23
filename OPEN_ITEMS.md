@@ -2,6 +2,15 @@
 
 Update this file when something is finished or started. Newest first within each area.
 
+## Repo vs live scripts (found 2026-12-23)
+- **Esso invoice import lost:** the live `Import-FuelYard.ps1` had an Esso invoice step (Invoice.xlsx ->
+  `usp_FuelSupplierInvoiceLoad`) that was never in the repo; it was overwritten on 2026-12-23. To be rebuilt from a sample.
+- **`imports/lib/CooneyImport.psm1` is 1.0.0 (2026-12-01); live is 1.0.4 (2026-12-03).** Never deploy the repo copy.
+- `debian/` and `imports/<feed>/` hold different versions of ps_consumer.py, pnet_oi_loader.py and sg_loader.py; `debian/`
+  looks newer (2026-12-02). Confirm against lamp.
+- Not in the repo at all: table definitions, Data Health checks, feed schedules, SQL Agent jobs, Windows scheduled tasks.
+  `tools/Export-LiveSnapshot.ps1` collects these and the scripts; compare everything once it has been run.
+
 ## Fuel (data)
 - **Payables log (Cardlock workbook) fixes**, then re-drop it in the fuel Inbox; FUEL_ESSO_PAYABLES clears on its own:
   enter Esso 17-119140 (Feb 16 2026, $9,259.12; check it was paid); JAN row 33 17-118328 $9,868.01 -> $9,864.51;
