@@ -1,6 +1,6 @@
 <?php
 /**
- * Fuel cards declined at the pump (Ultramar's authorization report, dbo.vFuelCardAuthorization, Data side script 25).
+ * Fuel cards declined at the pump (Ultramar's authorization report and Petro-Canada's declined transaction report; dbo.vFuelCardAuthorization, Data side scripts 25 and 29).
  * fuel_declined_cards(): one entry per card and reason, newest first. fuel_declined_banner(): the red bar on the Fuel Reporting hub (not on Home: many people there never look at fuel, Rob 2026-12-23).
  */
 require_once __DIR__ . '/fuel-table.php';
@@ -9,15 +9,11 @@ require_once __DIR__ . '/fuel-table.php';
 function fuel_declined_rows(string $from, string $to): array
 {
     $pdo = get_pdo();
-    $st = $pdo->prepare("SELECT Supplier, AuthDateTime, CardNumber, CardLast4, HolderName, CardStatus, Site, Location, ErrorCode, VehicleKeyed, ProductType
+    $st = $pdo->prepare("SELECT Supplier, AuthDateTime, CardNumber, CardLast4, HolderName, CardStatus, Site, Location, ErrorCode, VehicleKeyed, ProductType, LastFillAt
         FROM dbo.vFuelCardAuthorization WHERE Status = 'Denied' AND AuthDateTime >= :a AND AuthDateTime < :b ORDER BY AuthDateTime DESC");
     $st->execute([':a' => $from, ':b' => date('Y-m-d', strtotime($to . ' +1 day'))]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    if (!$rows) return [];
-    $ok = [];
-    $st = $pdo->query("SELECT CardNumber, MAX(AuthDateTime) AS LastOk FROM dbo.FuelCardAuthorization WHERE Status = 'Accepted' AND TrxType = 'Completion' GROUP BY CardNumber");
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $ok[trim((string)$r['CardNumber'])] = (int)ft_ts($r['LastOk']);
-    foreach ($rows as &$r) { $r['_ts'] = (int)ft_ts($r['AuthDateTime']); $r['_okTs'] = $ok[trim((string)$r['CardNumber'])] ?? 0; } unset($r);
+    foreach ($rows as &$r) { $r['_ts'] = (int)ft_ts($r['AuthDateTime']); $r['_okTs'] = (int)ft_ts($r['LastFillAt']); } unset($r);
     return $rows;
 }
 
@@ -26,7 +22,7 @@ function fuel_declined_cards(array $rows): array
 {
     $out = [];
     foreach ($rows as $r) {
-        $why = trim((string)$r['ErrorCode']) ?: 'No reason given'; $k = trim((string)$r['CardNumber']) . '|' . $why;
+        $why = trim((string)$r['ErrorCode']) ?: 'No reason given'; $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']) . '|' . $why;
         if (!isset($out[$k])) $out[$k] = ['Supplier' => trim((string)$r['Supplier']), 'Card' => trim((string)$r['CardLast4']), 'Holder' => trim((string)$r['HolderName']), 'ListStatus' => trim((string)$r['CardStatus']),
             'Reason' => $why, 'Swipes' => 0, 'Trucks' => [], 'Places' => [], 'LastTs' => $r['_ts'], 'OkTs' => $r['_okTs'], 'Worked' => $r['_okTs'] > $r['_ts']];
         $out[$k]['Swipes']++;
@@ -44,6 +40,7 @@ function fuel_declined_banner(int $days = 7): void
         $cards = fuel_declined_cards(fuel_declined_rows(date('Y-m-d', strtotime('-' . $days . ' days')), date('Y-m-d')));
     } catch (Throwable $e) { safe_err($e); return; }   // logged; a page that only shows the bar must still open
     if (!$cards) return;
+    usort($cards, function ($x, $y) { return [$x['Worked'], $y['LastTs']] <=> [$y['Worked'], $x['LastTs']]; });   // only five fit: drivers who may still be stuck first
     $n = 0; foreach ($cards as $c) $n += $c['Swipes'];
     $url = BASE_URL . '/fuel/declined/';
     echo '<style>.fd-bar{display:block; background:#b3261e; color:#fff !important; border-radius:10px; padding:12px 18px; margin:0 0 16px; text-decoration:none !important; box-shadow:0 2px 8px rgba(120,20,15,.3); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;} .fd-bar:hover{background:#9c1f18;} .fd-bar:focus-visible{outline:3px solid #f2b8b5; outline-offset:2px;}

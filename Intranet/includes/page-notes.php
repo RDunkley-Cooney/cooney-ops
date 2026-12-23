@@ -453,15 +453,19 @@ One row per fuel card, built from the purchases themselves, so each fuel import 
 ## Good to know
 Card numbers show in full, so give this page only to people who should see them (Stinson cards may show as 0185 until the full number comes in). A card is opened by a short code in the address, never by its number. Up to 3,000 cards are listed; the numbers in the bar above cover every card that matches.
 
-=== fuel-declined | Declined Fuel Cards | Every fuel card swipe Ultramar refused at the pump
+=== fuel-declined | Declined Fuel Cards | Every fuel card swipe refused at the pump
 ## What this is
-Ultramar's authorization report lists every swipe, accepted or not. The refused ones are here, as soon as the day's report is loaded. Only Ultramar sends such a report, so declined Esso, PetroPass and Stinson cards don't show.
+The refused swipes from Ultramar's authorization report and Petro-Canada's Declined Transaction Report, as soon as a report is loaded. Esso and Stinson don't give us one, so their declined cards don't show.
 ## Reading it
-- The top box has one row per card and reason: how many swipes, the last one, the unit number the driver keyed and the station. The lower box lists every swipe.
+- The top box has one row per card and reason: how many swipes, the last one, the unit number the driver keyed (Ultramar only) and the station. The lower box lists every swipe.
 - Filled up since? says whether the card has worked after its last refusal. No, in red, means the driver may still be stuck, or has used another card.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.
-- Reports loaded to is the time of the newest swipe loaded. A refusal after that isn't here yet.
+- User Entry Timeout (PetroPass) :: the driver took too long at the pump's screen. The card itself is fine.
+- Card Invalidated (PetroPass) :: the card is turned off at Petro-Canada.
+- Invalid Driver ID (PIN) (PetroPass) :: the PIN keyed was wrong.
+- For PetroPass, Filled up since? looks at the purchases loaded from its daily reports, so a fill from today may not show yet.
+- Ultramar report to is the time of the newest Ultramar swipe loaded. A refusal after that isn't here yet.
 ## Good to know
 A red bar on Fuel Reporting shows the cards declined in the last 7 days to everyone who may open this page. It goes away by itself after 7 days.
 

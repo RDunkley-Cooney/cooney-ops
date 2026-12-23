@@ -85,6 +85,9 @@
     ULTRAMAR PRICES (2026-12-23): Ultramar's price report (.xls: price per litre by station and day) in -UltramarPricePath ->
       dbo.FuelStationPrice (script 27), Ontario and Quebec only (-UltramarPriceProvinces). vFuelPriceCheck compares each purchase with it.
 
+    PETROPASS REFUSALS (2026-12-23): Petro-Canada's "Declined Transaction Report" (Excel, downloads as Report.EXCELOPENXML) in
+      -PetroDeclinedPath -> dbo.FuelCardAuthorization, Supplier 'PetroPass', Status 'Denied' (script 29). No purchases come from it.
+
     ESSO INVOICES (rebuilt 2026-12-23; the first version was never in the repo): Esso's invoice list (Invoice.xlsx, about a
       year back, one row per weekly invoice) in -EssoInvoicePath -> dbo.FuelSupplierInvoice, Supplier 'Esso', through
       dbo.FuelSupplierInvoiceStage and dbo.usp_FuelSupplierInvoiceLoad: new invoices are added, changed ones (e.g. Paid)
@@ -187,6 +190,10 @@ param(
     [string]$UltramarPriceArchive = "C:\Imports\FuelYard\UltramarPrices\Processed",
     [string]$UltramarPriceError   = "C:\Imports\FuelYard\UltramarPrices\Failed",
     [string[]]$UltramarPriceProvinces = @("ON", "QC"),                          # the report covers eight provinces; only these are kept
+    [string]$PetroDeclinedPath    = "C:\Imports\FuelYard\PetroPassDeclined",     # Petro-Canada's Declined Transaction Report (.xlsx)
+    [string]$PetroDeclinedArchive = "C:\Imports\FuelYard\PetroPassDeclined\Processed",
+    [string]$PetroDeclinedError   = "C:\Imports\FuelYard\PetroPassDeclined\Failed",
+    [string]$PetroPassAccount     = "7081539363",                                # COONEY TRANSPORT LTD; a report for another account isn't loaded
     [string]$EssoInvoicePath    = "C:\Imports\FuelYard\EssoInvoices",            # Esso's invoice list (Invoice.xlsx), about weekly
     [string]$EssoInvoiceArchive = "C:\Imports\FuelYard\EssoInvoices\Processed",
     [string]$EssoInvoiceError   = "C:\Imports\FuelYard\EssoInvoices\Failed",
@@ -2509,6 +2516,139 @@ SELECT @@ROWCOUNT;
     return $out
 }
 
+# ----------------------------------------------------------------------------
+# Petro-Canada's Declined Transaction Report (2026-12-23), Excel: "Declined Transaction Report", "Account: 7081539363 - COONEY
+# TRANSPORT LTD", then a heading row:
+#   Card# (last 4) | SALES DATE (MM/dd/yyyy) | SALES TIME | Location | City | Driver Name | PROV | Channel | SITE | REASON | Amount $
+# The dates chosen on the site are ignored: every report goes back over a year. Rows already loaded are skipped.
+# ----------------------------------------------------------------------------
+function Find-PetroDeclinedHeader {
+    # The sheet and heading row of a declined report, or $null: @{ Sheet; Row; Col (heading -> column) }
+    param($Pkg)
+    foreach ($ws in $Pkg.Workbook.Worksheets) {
+        if (-not $ws.Dimension) { continue }
+        for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 40); $r++) {
+            $col = @{}
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $h = (([string]$ws.Cells[$r, $c].Value) -replace '\s+', ' ').Trim().ToUpperInvariant()
+                if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
+            }
+            if ($col.ContainsKey("CARD#") -and $col.ContainsKey("SALES DATE") -and $col.ContainsKey("REASON")) { return @{ Sheet = $ws; Row = $r; Col = $col } }
+        }
+    }
+    return $null
+}
+
+function Read-PetroDeclined {
+    # Returns @{ Rows; From; To }
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $out = @{ Rows = New-Object System.Collections.Generic.List[object]; From = $null; To = $null }
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $x = Find-PetroDeclinedHeader -Pkg $pkg
+        if (-not $x) { throw "Not a Petro-Canada Declined Transaction Report: no heading row with Card#, SALES DATE and REASON." }
+        $ws = $x.Sheet; $col = $x.Col
+        $missing = @(@("SALES TIME", "LOCATION", "CITY", "DRIVER NAME", "PROV", "SITE", "AMOUNT $") | Where-Object { -not $col.ContainsKey($_) })
+        if ($missing.Count) { throw ("Petro-Canada declined report: column(s) {0} missing." -f ($missing -join ", ")) }
+        $acct = $null
+        for ($r = 1; $r -lt $x.Row; $r++) {
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $cv = [string]$ws.Cells[$r, $c].Value       # on its own line: PowerShell 5.1 can't read [$r, $c] inside a method call
+                $m = [regex]::Match($cv, '(?i)Account\s*:\s*(\d+)'); if ($m.Success) { $acct = $m.Groups[1].Value }
+            }
+        }
+        if ($acct -ne $PetroPassAccount) { throw ("Petro-Canada declined report: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $PetroPassAccount) }
+        $g = { param($r, $name) (([string]$ws.Cells[$r, $col[$name]].Value) -replace '\s+', ' ').Trim() }
+        for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
+            $card = & $g $r "CARD#"; $why = & $g $r "REASON"
+            if (-not $card -and -not $why) { continue }
+            $dRaw = $ws.Cells[$r, $col["SALES DATE"]].Value; $tRaw = $ws.Cells[$r, $col["SALES TIME"]].Value
+            $day = $null; $tod = $null; $d = [datetime]::MinValue; $ts = [timespan]::Zero
+            if ($dRaw -is [datetime]) { $day = $dRaw.Date } elseif ($dRaw -is [double]) { $day = [datetime]::FromOADate($dRaw).Date }
+            elseif ([datetime]::TryParseExact(([string]$dRaw).Trim(), "MM/dd/yyyy", $ci, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { $day = $d.Date }
+            if ($tRaw -is [datetime]) { $tod = $tRaw.TimeOfDay } elseif ($tRaw -is [double]) { $tod = [datetime]::FromOADate($tRaw).TimeOfDay }
+            elseif ([timespan]::TryParse(([string]$tRaw).Trim(), $ci, [ref]$ts)) { $tod = $ts }
+            if ($card -notmatch '^\d{1,4}$' -or $null -eq $day -or $null -eq $tod) {
+                throw ("Petro-Canada declined report, row {0}: card '{1}', date '{2}' or time '{3}' can't be read; nothing loaded." -f $r, $card, $dRaw, $tRaw)
+            }
+            $when = $day.Add($tod); $card = $card.PadLeft(4, '0'); $site = & $g $r "SITE"
+            $amt = [decimal]0; $av = $ws.Cells[$r, $col["AMOUNT $"]].Value; $at = ([string]$av).Replace(",", "").Replace("$", "").Trim()
+            if ($at -and -not [decimal]::TryParse($at, [System.Globalization.NumberStyles]::Float, $ci, [ref]$amt)) { throw ("Petro-Canada declined report, row {0}: the amount '{1}' can't be read; nothing loaded." -f $r, $av) }
+            if ($null -eq $out.From -or $when -lt $out.From) { $out.From = $when }; if ($null -eq $out.To -or $when -gt $out.To) { $out.To = $when }
+            $key = "{0}|{1}|{2}|{3}" -f $card, $when.ToString("yyyyMMddHHmmss", $ci), $site, $why
+            if ($key.Length -gt 150) { $key = $key.Substring(0, 150) }
+            $out.Rows.Add([PSCustomObject]@{ Key = $key; Time = $when; Card = $card; Site = $site; Reason = $why; Driver = (& $g $r "DRIVER NAME"); Location = (& $g $r "LOCATION")
+                City = (& $g $r "CITY"); Province = (& $g $r "PROV"); Amount = $amt; Row = $r })
+        }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
+    return $out
+}
+
+function Import-PetroDeclined {
+    # Returns @{ Files; Failed; New; Skipped }
+    param($Conn)
+    $out = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
+    if (-not (Test-Path $PetroDeclinedPath)) { return $out }
+    $files = @(Get-ChildItem -Path $PetroDeclinedPath -File | Where-Object { $_.Extension -in @(".xlsx", ".excelopenxml") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    if (-not $files.Count) { return $out }
+    foreach ($p in @($PetroDeclinedArchive, $PetroDeclinedError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
+    Import-Module ImportExcel -ErrorAction Stop
+
+    foreach ($file in $files) {
+        $out.Files++
+        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"; $tran = $null
+        $tmp = Join-Path $env:TEMP ("ppdecl_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
+        try {
+            # every download is called Report: give it a name its feed schedule knows
+            if ($file.Name -notlike "PetroPass_Declined*" -or $file.Extension -ine ".xlsx") {
+                $nn = "PetroPass_Declined_{0}.xlsx" -f $file.LastWriteTime.ToString("yyyy-MM-dd")
+                if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "PetroPass_Declined_{0}.xlsx" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss") }
+                Write-Log ("{0}: Petro-Canada declined transaction report, renamed {1}" -f $file.Name, $nn)
+                $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
+            }
+            if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN COL_LENGTH('dbo.FuelCardAuthorization', 'AmountAsked') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) {
+                throw "Script 29_PetroPassDeclined.sql isn't on the server yet; run it, then drop the report again."
+            }
+            Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force
+            $x = Read-PetroDeclined -Path $tmp
+            $new = 0; $skip = 0
+            $tran = $Conn.BeginTransaction()
+            foreach ($t in $x.Rows) {
+                $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran
+                $cmd.CommandText = @"
+INSERT INTO dbo.FuelCardAuthorization (Supplier, RowKey, AuthDateTime, CardNumber, Site, Status, TrxType, ErrorCode, HolderName, Location, City, Province, AmountAsked, SourceFile)
+SELECT 'PetroPass', @key, @time, @card, @site, 'Denied', 'Declined', @why, @driver, @loc, @city, @prov, @amt, @file
+WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelCardAuthorization WHERE Supplier = 'PetroPass' AND RowKey = @key);
+"@
+                $vals = [ordered]@{ "@key" = $t.Key; "@time" = $t.Time; "@card" = $t.Card; "@site" = $t.Site; "@why" = $t.Reason; "@driver" = $t.Driver; "@loc" = $t.Location
+                    "@city" = $t.City; "@prov" = $t.Province; "@amt" = $t.Amount; "@file" = $file.Name }
+                foreach ($k in $vals.Keys) { $v = $vals[$k]; if ($null -eq $v -or ($v -is [string] -and $v -eq "")) { $v = [DBNull]::Value }; [void]$cmd.Parameters.AddWithValue($k, $v) }
+                if ($cmd.ExecuteNonQuery() -gt 0) { $new++ } else { $skip++ }
+            }
+            $tran.Commit(); $tran = $null
+            $out.New += $new; $out.Skipped += $skip
+            if ($x.Rows.Count -eq 0) { $result = "NoData" } elseif ($new -eq 0) { $result = "Duplicate" }
+            $fileNote = "PetroPass refusals: {0} rows inserted, {1} duplicate" -f $new, $skip
+            $runCounts = @{ Received = $x.Rows.Count; Inserted = $new; Updated = 0; Rejected = 0; Duplicate = $skip; Skipped = 0 }
+            Write-Log ("{0}: PetroPass refused swipes {1} to {2}: {3} row(s), {4} new, {5} already loaded." -f $file.Name,
+                $(if ($x.From) { $x.From.ToString("yyyy-MM-dd") } else { "-" }), $(if ($x.To) { $x.To.ToString("yyyy-MM-dd") } else { "-" }), $x.Rows.Count, $new, $skip)
+            $ok = $true
+        }
+        catch {
+            if ($tran) { try { $tran.Rollback() } catch { } }
+            $out.Failed++
+            Write-Log ("{0}: FAILED -- {1}" -f $file.Name, $_.Exception.Message) -Level ERROR
+            $fileNote = $_.Exception.Message; $result = "Failed"
+        }
+        finally { if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue } }
+        $dest = $(if ($ok) { $PetroDeclinedArchive } else { $PetroDeclinedError })
+        [void](Complete-ImportFile -File $file -Folder $dest -Result $result -Detail $fileNote -Counts $runCounts -StartedAt $fileStart)
+    }
+    return $out
+}
+
 function Read-CardList {
     param([string]$Path)
     $rows = New-Object System.Collections.Generic.List[object]
@@ -3349,7 +3489,7 @@ function Get-FuelInboxKind {
         finally { if ($x -and (Test-Path $x)) { Remove-Item $x -Force -ErrorAction SilentlyContinue } }
         return "Stinson"
     }
-    if ($ext -ne ".xlsx") { return $null }
+    if ($ext -notin @(".xlsx", ".excelopenxml")) { return $null }       # .EXCELOPENXML: how Petro-Canada's site names an .xlsx (2026-12-23)
     $tmp = Join-Path $env:TEMP ("fuelinbox_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
     try {
         Copy-Item -LiteralPath $File.FullName -Destination $tmp -Force
@@ -3366,6 +3506,7 @@ function Get-FuelInboxKind {
             if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }
             if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" }
             if (Find-UltramarPriceHeader -Pkg $pkg) { return "UltramarPrices" }
+            if (Find-PetroDeclinedHeader -Pkg $pkg) { return "PetroPassDeclined" }
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {
@@ -3396,15 +3537,15 @@ function Sort-FuelInbox {
     $files = @(Get-ChildItem -Path $InboxPath -File | Where-Object { $_.Name -notlike '~$*' })
     if (-not $files.Count) { return 0 }
     Import-Module ImportExcel -ErrorAction Stop
-    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; UltramarPrices = $UltramarPricePath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
+    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; UltramarPrices = $UltramarPricePath; PetroPassDeclined = $PetroDeclinedPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
     $n = 0
     foreach ($f in $files) {
         $kind = $null
         try { $kind = Get-FuelInboxKind -File $f } catch { Write-Warning ("Inbox: {0} couldn't be opened to tell what it is: {1}" -f $f.Name, $_.Exception.Message) }
         $to = $(if ($kind) { $dest[$kind] } else { Join-Path $InboxPath "Unknown" })
         if (-not (Test-Path $to)) { New-Item -ItemType Directory -Path $to -Force | Out-Null }
-        $target = Join-Path $to $f.Name
-        if (Test-Path -LiteralPath $target) { $target = Join-Path $to ("{0}_{1}{2}" -f [IO.Path]::GetFileNameWithoutExtension($f.Name), (Get-Date -Format "yyyyMMdd_HHmmss"), $f.Extension) }
+        $target = Join-Path $to $(if ($kind -and $f.Extension -ieq ".excelopenxml") { [IO.Path]::ChangeExtension($f.Name, ".xlsx") } else { $f.Name })
+        if (Test-Path -LiteralPath $target) { $target = Join-Path $to ("{0}_{1}{2}" -f [IO.Path]::GetFileNameWithoutExtension($target), (Get-Date -Format "yyyyMMdd_HHmmss"), [IO.Path]::GetExtension($target)) }
         try {
             Move-Item -LiteralPath $f.FullName -Destination $target
             if ($kind) { Write-Log ("Inbox: {0} -> {1} ({2})" -f $f.Name, $kind, $to); $n++ }
@@ -3434,6 +3575,7 @@ $esso = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $essoInv = @{ Files = 0; Failed = 0; New = 0; Updated = 0 }
 $ultraAuth = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Denied = 0 }
 $ultraLog = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
+$petroDecl = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $ultraPrice = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
 $ultra = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $cardLists = @{ Files = 0; Failed = 0; New = 0; Changed = 0 }
@@ -3459,6 +3601,7 @@ try {
     }
     $invoices = Import-InvoicePdfs -Conn $connection
     $petro = Import-PetroPassPdfs -Conn $connection
+    $petroDecl = Import-PetroDeclined -Conn $connection      # Petro-Canada's refused swipes (2026-12-23)
     $cardLists = Import-CardLists -Conn $connection          # card lists before the purchases are checked
     if ((Invoke-DataQuery -Conn $connection -Sql "SELECT CASE WHEN OBJECT_ID('dbo.FuelCardRegister', 'U') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -eq 1) {
         $register = Import-CardRegister -Conn $connection    # our card register workbook (script 20), 2026-12-12
@@ -3604,6 +3747,7 @@ SELECT MIN(LastDay) AS FromDay, MAX(LastDay) AS NewestDay FROM (
     if ($esso.Files -gt 0) { $message += " Esso: {0} new, {1} already loaded, {2} failed." -f $esso.New, $esso.Skipped, $esso.Failed }
     if ($essoInv.Files -gt 0) { $message += " Esso invoices: {0} new, {1} updated, {2} failed." -f $essoInv.New, $essoInv.Updated, $essoInv.Failed }
     if ($petro.Files -gt 0) { $message += " PetroPass: {0} new, {1} already loaded, {2} odometers filled, {3} priced, {4} failed." -f $petro.New, $petro.Skipped, $petro.Odometers, $petro.Priced, $petro.Failed }
+    if ($petroDecl.Files -gt 0) { $message += " PetroPass refusals: {0} new, {1} already loaded, {2} failed." -f $petroDecl.New, $petroDecl.Skipped, $petroDecl.Failed }
     if ($invoices.Files -gt 0) { $message += " Invoices: {0} new, {1} already loaded, {2} failed." -f $invoices.New, $invoices.Skipped, $invoices.Failed }
     if ($bills.Files -gt 0) { $message += " Payables log: {0} file(s) ({1} failed), {2} invoice lines." -f $bills.Files, $bills.Failed, $bills.Rows }
     if ($delivery.Files -gt 0) { $message += " Yard Fuel workbook(s): {0} ({1} failed), {2} delivery rows." -f $delivery.Files, $delivery.Failed, $delivery.Rows }
