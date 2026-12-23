@@ -18,6 +18,8 @@
                               reactivated with a phone call, so cards flip Active / Inactive between lists, and a purchase
                               that went through proves the card was active then. Status is kept for reference only.
     usp_FuelTransactionRefresh (07) also gives a purchase with no unit the card's truck from here.
+    2026-12-23: HolderName and Notes (Ultramar's weekly list, status Active / Inactive / Canceled). Script 14b holds the same
+    change plus the comparison with our register and the schedule.
 */
 USE [DBA];
 GO
@@ -38,6 +40,10 @@ IF OBJECT_ID('dbo.FuelCard', 'U') IS NULL
         UpdatedAt       datetime        NOT NULL CONSTRAINT DF_FuelCard_Upd DEFAULT GETDATE(),
         CONSTRAINT PK_FuelCard PRIMARY KEY (Supplier, CardNumber)
     );
+GO
+-- 2026-12-23: Ultramar's list says who has the card (its Note) and why a card was replaced or stopped
+IF COL_LENGTH('dbo.FuelCard', 'HolderName') IS NULL ALTER TABLE dbo.FuelCard ADD HolderName nvarchar(100) NULL;
+IF COL_LENGTH('dbo.FuelCard', 'Notes') IS NULL ALTER TABLE dbo.FuelCard ADD Notes nvarchar(1000) NULL;
 GO
 IF OBJECT_ID('dbo.FuelCardHistory', 'U') IS NULL
 BEGIN
@@ -60,21 +66,22 @@ IF OBJECT_ID('dbo.usp_FuelCardUpsert', 'P') IS NOT NULL DROP PROCEDURE dbo.usp_F
 GO
 CREATE PROCEDURE dbo.usp_FuelCardUpsert
     @Supplier varchar(30), @CardNumber varchar(30), @VehicleNumber varchar(20), @DriverID varchar(30), @Company varchar(100),
-    @Status varchar(10), @ListedAt datetime, @SourceFile varchar(260)
+    @Status varchar(10), @ListedAt datetime, @SourceFile varchar(260),
+    @HolderName nvarchar(100) = NULL, @Notes nvarchar(1000) = NULL      -- Ultramar only (2026-12-23)
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    DECLARE @veh varchar(20), @st varchar(10), @drv varchar(30), @last datetime, @found bit = 0, @changed bit = 0;
-    SELECT @veh = VehicleNumber, @st = Status, @drv = DriverID, @last = LastListedAt, @found = 1
+    DECLARE @veh varchar(20), @st varchar(10), @drv varchar(30), @last datetime, @found bit = 0, @changed bit = 0, @holder nvarchar(100);
+    SELECT @veh = VehicleNumber, @st = Status, @drv = DriverID, @last = LastListedAt, @holder = HolderName, @found = 1
     FROM dbo.FuelCard WHERE Supplier = @Supplier AND CardNumber = @CardNumber;
 
     BEGIN TRAN;
     IF @found = 0
     BEGIN
         INSERT INTO dbo.FuelCard (Supplier, CardNumber, VehicleNumber, DriverID, Company, Status, FirstListedAt, LastListedAt,
-                                  StatusSince, VehicleSince, SourceFile)
-        VALUES (@Supplier, @CardNumber, @VehicleNumber, @DriverID, @Company, @Status, @ListedAt, @ListedAt, @ListedAt, @ListedAt, @SourceFile);
+                                  StatusSince, VehicleSince, SourceFile, HolderName, Notes)
+        VALUES (@Supplier, @CardNumber, @VehicleNumber, @DriverID, @Company, @Status, @ListedAt, @ListedAt, @ListedAt, @ListedAt, @SourceFile, @HolderName, @Notes);
         INSERT INTO dbo.FuelCardHistory (Supplier, CardNumber, ChangedAt, Field, OldValue, NewValue, SourceFile)
         VALUES (@Supplier, @CardNumber, @ListedAt, 'New card', NULL, LEFT(@Status + ISNULL(', truck ' + @VehicleNumber, ''), 100), @SourceFile);
         COMMIT;
@@ -105,11 +112,17 @@ BEGIN
         VALUES (@Supplier, @CardNumber, @ListedAt, 'Driver', @drv, @DriverID, @SourceFile);
         SET @changed = 1;
     END
+    IF ISNULL(@holder, N'') <> ISNULL(@HolderName, N'')
+    BEGIN
+        INSERT INTO dbo.FuelCardHistory (Supplier, CardNumber, ChangedAt, Field, OldValue, NewValue, SourceFile)
+        VALUES (@Supplier, @CardNumber, @ListedAt, 'Holder', @holder, @HolderName, @SourceFile);
+        SET @changed = 1;
+    END
     UPDATE dbo.FuelCard
     SET VehicleSince = CASE WHEN ISNULL(VehicleNumber, '') <> ISNULL(@VehicleNumber, '') THEN @ListedAt ELSE VehicleSince END,
         StatusSince = CASE WHEN Status <> @Status THEN @ListedAt ELSE StatusSince END,
         VehicleNumber = @VehicleNumber, DriverID = @DriverID, Company = ISNULL(@Company, Company), Status = @Status,
-        LastListedAt = @ListedAt, SourceFile = @SourceFile, UpdatedAt = GETDATE()
+        LastListedAt = @ListedAt, SourceFile = @SourceFile, HolderName = @HolderName, Notes = @Notes, UpdatedAt = GETDATE()
     WHERE Supplier = @Supplier AND CardNumber = @CardNumber;
     COMMIT;
     SELECT CASE WHEN @changed = 1 THEN 'Changed' ELSE 'Same' END AS Result;
@@ -122,7 +135,7 @@ CREATE VIEW dbo.vFuelCard
 AS
 SELECT C.Supplier, C.CardNumber, C.VehicleNumber, C.DriverID, C.Company, C.Status, C.StatusSince, C.VehicleSince,
        C.FirstListedAt, C.LastListedAt, C.SourceFile,
-       P.LastPurchase, P.LastPurchaseUnit, P.Purchases90d
+       P.LastPurchase, P.LastPurchaseUnit, P.Purchases90d, C.HolderName, C.Notes
 FROM dbo.FuelCard AS C
 OUTER APPLY (SELECT MAX(F.TransDate) AS LastPurchase,
                     (SELECT TOP 1 F2.VehicleNumber FROM dbo.FuelTransaction F2

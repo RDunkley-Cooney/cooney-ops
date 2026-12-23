@@ -85,7 +85,13 @@
       updates the workbook's cards; cards the Intranet has taken over are left alone.
 
     CARD LISTS (2026-12-06): the weekly Active / In-Active card lists in -CardPath -> dbo.FuelCard (+ FuelCardHistory),
-      script 14. vFuelCardCheck lists purchases on an inactive card, a card not listed, or by a truck that isn't the card's.
+      script 14. vFuelCardCheck lists purchases on a card not listed, or by a truck that isn't the card's.
+      Ultramar's card list (2026-12-23, weekly, Mondays): an old-format .xls (also read as .xlsx) with the account, then
+      No (last 4 digits) | Description | Status (Active / Inactive / Canceled) | Prompt | Time Slot | Note (the driver) |
+      Additional Info. The full card number = $UltramarCardPrefix + the 4 digits, checked against the purchases loaded and
+      against our card register (the workbook's PIPELINE tab): a card whose register number ends in the same 4 digits but is a
+      different number is not loaded (WARNING). vFuelCardListCompare then lists status and driver differences. Any
+      file name: it is renamed Ultramar_Cards_<date>, which is what its feed schedule looks for. Needs script 14b.
 
     ROAD FUEL PAYABLES LOG (2026-12-12): the yearly "Cardlock Fuel" workbook (NEW Cardlock Fuel - 2025.xlsx), one tab
       per month (JAN .. DEC; other tabs skipped), in -BillPath. Each block headed Invoice | Date | Amount, with the
@@ -1752,9 +1758,80 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelTransaction WHERE Source = 'Ultramar' AN
 # -> dbo.FuelCard through dbo.usp_FuelCardUpsert (script 14): the card's truck and status, every change in
 # dbo.FuelCardHistory. The supplier comes from the card number's prefix ($CardListSupplierMap); a prefix not in the
 # map fails the file. Both lists are snapshots: a card is only changed by a list it is on.
+# Ultramar's list (2026-12-23) has its own layout, see Read-UltramarCardList.
 # ----------------------------------------------------------------------------
 $CardListSupplierMap = [ordered]@{
     "708305" = "Esso"
+}
+
+# Ultramar's list has only the last 4 digits; its invoices have the full 16 (0000781703540830 = this prefix + 0830)
+$UltramarCardPrefix  = "000078170354"
+$UltramarCardAccount = "10033113"          # Cooney Transport; another account's list is never loaded
+
+function Find-UltramarCardHeader {
+    # The sheet and heading row of an Ultramar card list, or $null: @{ Sheet; Row; Col (heading -> column) }.
+    # Every sheet is tried: the "Prompts Legend" sheet can come first when the .xls was converted without Excel.
+    param($Pkg)
+    foreach ($ws in $Pkg.Workbook.Worksheets) {
+        if (-not $ws.Dimension) { continue }
+        for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 40); $r++) {
+            $col = @{}
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 30); $c++) {
+                $h = ([string]$ws.Cells[$r, $c].Value).Trim().ToUpperInvariant()
+                if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
+            }
+            if ($col.ContainsKey("NO") -and $col.ContainsKey("DESCRIPTION") -and $col.ContainsKey("STATUS") -and $col.ContainsKey("PROMPT")) {
+                return @{ Sheet = $ws; Row = $r; Col = $col }
+            }
+        }
+    }
+    return $null
+}
+
+function Read-UltramarCardList {
+    # Same rows as Read-CardList, plus Holder (the Note: who has the card) and Notes. $null when it isn't Ultramar's list.
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $x = Find-UltramarCardHeader -Pkg $pkg
+        if (-not $x) { return $null }
+        $ws = $x.Sheet; $col = $x.Col
+        $acct = $null
+        for ($r = 1; $r -lt $x.Row -and -not $acct; $r++) {
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 30); $c++) {
+                $m = [regex]::Match([string]$ws.Cells[$r, $c].Value, '(?i)Account\s*No\s*:\s*(\d+)')
+                if ($m.Success) { $acct = $m.Groups[1].Value; break }
+            }
+        }
+        if ($acct -ne $UltramarCardAccount) { throw ("Ultramar card list: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $UltramarCardAccount) }
+        $rows = New-Object System.Collections.Generic.List[object]; $seen = @{}
+        $g = { param($r, $name) if ($col.ContainsKey($name)) { ([string]$ws.Cells[$r, $col[$name]].Value).Trim() } else { "" } }
+        for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
+            $v = $ws.Cells[$r, $col["NO"]].Value
+            $no = $(if ($v -is [double]) { $v.ToString("0000", $ci) } else { ([string]$v).Trim() })
+            if (-not $no) { continue }
+            if ($no -notmatch '^\d{1,4}$') { throw ("Ultramar card list, row {0}: the card No '{1}' isn't 4 digits; nothing loaded." -f $r, $no) }
+            $no = $no.PadLeft(4, '0')
+            if ($seen.ContainsKey($no)) { throw ("Ultramar card list, row {0}: card {1} is listed twice; nothing loaded." -f $r, $no) }
+            $seen[$no] = 1
+            $st = & $g $r "STATUS"
+            $status = $(switch -regex ($st) { '^(?i)active$' { "Active"; break } '^(?i)in-?active$' { "Inactive"; break } '^(?i)cancell?ed$' { "Canceled"; break } default { $null } })
+            if (-not $status) { throw ("Ultramar card list, row {0}: card {1} has a status this import doesn't know ('{2}'); nothing loaded." -f $r, $no, $st) }
+            # Note = who has the card; "???" = nobody known; a long text (Ultramar's security messages) isn't a name, so it goes in the notes
+            $note = ((& $g $r "NOTE") -replace '\s+', ' '); if ($note -match '^\?+$') { $note = "" }
+            $info = ((& $g $r "ADDITIONAL INFO.") -replace '\s+', ' ')
+            $holder = $null; $notes = @()
+            if ($note.Length -gt 100) { $notes += $note } elseif ($note) { $holder = $note }
+            if ($info) { $notes += $info }
+            $n = ($notes -join "; "); if ($n.Length -gt 1000) { $n = $n.Substring(0, 1000) }
+            $desc = & $g $r "DESCRIPTION"
+            $rows.Add([PSCustomObject]@{ Card = ($UltramarCardPrefix + $no); Vehicle = $null; Driver = $null
+                Company = $(if ($desc) { $desc } else { $null }); Status = $status; Row = $r; Holder = $holder; Notes = $(if ($n) { $n } else { $null }) })
+        }
+        return @{ Rows = $rows }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
 }
 
 function Read-CardList {
@@ -1792,7 +1869,7 @@ function Import-CardLists {
     param($Conn)
     $out = @{ Files = 0; Failed = 0; New = 0; Changed = 0 }
     if (-not (Test-Path $CardPath)) { return $out }
-    $files = @(Get-ChildItem -Path $CardPath -File -Filter *.xlsx | Where-Object { $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    $files = @(Get-ChildItem -Path $CardPath -File | Where-Object { $_.Extension -in @(".xlsx", ".xls") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
     if (-not $files.Count) { return $out }
     foreach ($p in @($CardArchive, $CardError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
     Import-Module ImportExcel -ErrorAction Stop
@@ -1802,26 +1879,67 @@ function Import-CardLists {
         $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"
         $tmp = Join-Path $env:TEMP ("cards_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
         try {
-            Copy-Item -Path $file.FullName -Destination $tmp -Force
-            $rows = Read-CardList -Path $tmp
+            if ($file.Extension -ieq ".xls") { $tmp = Convert-XlsToXlsx -Path $file.FullName }      # Ultramar's list (2026-12-23)
+            else { Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force }
+            $ul = Read-UltramarCardList -Path $tmp
+            if ($ul) {
+                $rows = $ul.Rows
+                # Ultramar's file name says nothing (a long code): give it one its feed schedule knows
+                if ($file.Name -notlike "Ultramar_Cards*") {
+                    $nn = "Ultramar_Cards_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd"), $file.Extension.ToLower()
+                    if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "Ultramar_Cards_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss"), $file.Extension.ToLower() }
+                    Write-Log ("{0}: Ultramar card list, renamed {1}" -f $file.Name, $nn)
+                    $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
+                }
+                if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN COL_LENGTH('dbo.FuelCard', 'HolderName') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) {
+                    throw "Script 14b_FuelCard_Ultramar.sql isn't on the server yet; run it, then drop the list again."
+                }
+                # the list has only the last 4 digits: the full numbers bought with must start with the prefix this import adds
+                $odd = (Invoke-DataQuery -Conn $Conn -Sql ("SELECT COUNT(DISTINCT CardNumber) AS N FROM dbo.FuelTransaction WHERE Source = 'Ultramar' AND CardNumber IS NOT NULL AND (LEN(CardNumber) <> 16 OR LEFT(CardNumber, 12) <> '{0}');" -f $UltramarCardPrefix)).Rows[0].N
+                if ([int]$odd -gt 0) { throw ("{0} card(s) on the Ultramar invoices don't start with {1}, so the 4 digits on the list can't be turned into full card numbers safely; nothing loaded." -f $odd, $UltramarCardPrefix) }
+                # and our card register (the workbook's PIPELINE tab) has full numbers: each card's must be the same number.
+                # Padded to 16, as Excel can drop the zeros in front.
+                $regFull = @{}; $regLast = @{}
+                if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.FuelCardRegister', 'U') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -eq 1) {
+                    foreach ($rg in (Invoke-DataQuery -Conn $Conn -Sql "SELECT CardNumber FROM dbo.FuelCardRegister WHERE Supplier = 'Ultramar';").Rows) {
+                        $n16 = ([string]$rg.CardNumber).Trim().PadLeft(16, '0'); $regFull[$n16] = 1; $regLast[$n16.Substring($n16.Length - 4)] = 1
+                    }
+                }
+                $inReg = 0; $notInReg = 0
+            }
+            else { $rows = Read-CardList -Path $tmp }
             $new = 0; $chg = 0; $same = 0; $older = 0; $bad = 0
             foreach ($c in $rows) {
-                $sup = $null
-                foreach ($k in $CardListSupplierMap.Keys) { if ($c.Card.StartsWith($k)) { $sup = $CardListSupplierMap[$k]; break } }
+                $sup = $(if ($ul) { "Ultramar" } else { $null })
+                if (-not $ul) { foreach ($k in $CardListSupplierMap.Keys) { if ($c.Card.StartsWith($k)) { $sup = $CardListSupplierMap[$k]; break } } }
                 if (-not $sup) {
                     $bad++
                     Add-RowException -SourceRow $c.Row -RecordKey $c.Card -FieldName "Number" -OriginalValue $c.Card -ErrorCode "UNKNOWN_SUPPLIER" `
                         -ErrorText "The card number's prefix isn't in `$CardListSupplierMap, so the supplier isn't known. Send the list to the Data chat."
                     continue
                 }
+                if ($ul) {
+                    $last4 = $c.Card.Substring(12)
+                    if ($regFull.ContainsKey($c.Card)) { $inReg++ }
+                    elseif ($regLast.ContainsKey($last4)) {
+                        $bad++
+                        Add-RowException -SourceRow $c.Row -RecordKey $last4 -FieldName "No" -OriginalValue $last4 -ErrorCode "REGISTER_DIFFERS" `
+                            -ErrorText "Our card register has a card ending in these 4 digits with a different full number, so this card wasn't loaded. Check the number on the workbook's PIPELINE tab."
+                        continue
+                    }
+                    else { $notInReg++ }
+                }
                 $cmd = $Conn.CreateCommand()
                 $cmd.CommandText = "EXEC dbo.usp_FuelCardUpsert @Supplier = @s, @CardNumber = @n, @VehicleNumber = @v, @DriverID = @d, @Company = @c, @Status = @st, @ListedAt = @at, @SourceFile = @f;"
                 $vals = [ordered]@{ "@s" = $sup; "@n" = $c.Card; "@v" = $c.Vehicle; "@d" = $c.Driver; "@c" = $c.Company; "@st" = $c.Status
                     "@at" = $file.LastWriteTime; "@f" = $file.Name }
+                if ($ul) { $cmd.CommandText = $cmd.CommandText.TrimEnd(";") + ", @HolderName = @h, @Notes = @no;"; $vals["@h"] = $c.Holder; $vals["@no"] = $c.Notes }
                 foreach ($k in $vals.Keys) { $v = $vals[$k]; if ($null -eq $v -or $v -eq "") { $v = [DBNull]::Value }; [void]$cmd.Parameters.AddWithValue($k, $v) }
                 switch ([string]$cmd.ExecuteScalar()) { "New" { $new++ } "Changed" { $chg++ } "Older" { $older++ } default { $same++ } }
             }
-            if ($bad) { Write-Warning ("{0}: {1} card(s) with a number prefix not in `$CardListSupplierMap, not loaded." -f $file.Name, $bad) }
+            if ($ul) { Write-Log ("{0}: {1} card(s) matched to our card register, {2} not in it, {3} with a different number there." -f $file.Name, $inReg, $notInReg, $bad) }
+            if ($bad -and $ul) { Write-Warning ("{0}: {1} card(s) end in the same 4 digits as a card in our register but the full number differs, not loaded." -f $file.Name, $bad) }
+            elseif ($bad) { Write-Warning ("{0}: {1} card(s) with a number prefix not in `$CardListSupplierMap, not loaded." -f $file.Name, $bad) }
             if ($older) { Write-Log ("{0}: older than the list already loaded; {1} card(s) left as they were." -f $file.Name, $older) }
             if ($rows.Count -eq 0) { $result = "NoData" }
             $out.New += $new; $out.Changed += $chg
@@ -2529,7 +2647,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 #         any other PDF -> -InvoicePath (Durham and other bulk invoices)
 #   Excel row 1 headings: CardNumber + TransactionDate -> Esso | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
-#         .xls (old format, can't be opened without Excel) -> Stinson, the only supplier sending .xls
+#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | any other .xls -> Stinson
 #   Anything else -> Inbox\Unknown, with a WARNING.
 # ----------------------------------------------------------------------------
 function Get-FuelInboxKind {
@@ -2542,7 +2660,18 @@ function Get-FuelInboxKind {
         if ($t -match 'Purchase Details by (Card|Date)|Odometer Report|Fuel Pricing Report') { return "PetroPass" }
         return "Invoice"
     }
-    if ($ext -eq ".xls") { return "Stinson" }
+    if ($ext -eq ".xls") {
+        # 2026-12-23: Ultramar's card list is an .xls too; any other .xls is still taken as Stinson's
+        $x = $null
+        try {
+            $x = Convert-XlsToXlsx -Path $File.FullName
+            $pkg = Open-ExcelPackage -Path $x
+            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" } } finally { Close-ExcelPackage $pkg -NoSave }
+        }
+        catch { Write-Warning ("Inbox: {0} couldn't be opened to tell Ultramar's card list from a Stinson file, taken as Stinson: {1}" -f $File.Name, $_.Exception.Message) }
+        finally { if ($x -and (Test-Path $x)) { Remove-Item $x -Force -ErrorAction SilentlyContinue } }
+        return "Stinson"
+    }
     if ($ext -ne ".xlsx") { return $null }
     $tmp = Join-Path $env:TEMP ("fuelinbox_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
     try {
@@ -2555,6 +2684,7 @@ function Get-FuelInboxKind {
             if ($h.ContainsKey("CARDNUMBER") -and $h.ContainsKey("TRANSACTIONDATE")) { return "Esso" }
             if ($h.ContainsKey("NUMBER") -and $h.ContainsKey("VEHICLE_NUMBER") -and $h.ContainsKey("CARD_STATUS")) { return "Cards" }
             if ($h.ContainsKey("STINSON CARD") -and $h.ContainsKey("INVOICE")) { return "Stinson" }
+            if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }       # 2026-12-23: Ultramar's card list
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {

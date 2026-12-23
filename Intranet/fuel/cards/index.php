@@ -3,7 +3,7 @@ $pageTitle = 'Fuel Cards';
 /**
  * Fuel Reporting > Fuel Cards: every fuel card and who has really been using it.
  * List: dbo.vFuelCardUsage (one row per card). Click a card for its trucks and drivers (dbo.vFuelCardUnit), its card checks (dbo.vFuelCardCheck),
- * its Esso card-list history (dbo.FuelCardHistory) and its purchases (dbo.vFuelTransaction). Read only.
+ * its Esso / Ultramar card-list history (dbo.FuelCardHistory) and its purchases (dbo.vFuelTransaction). Read only.
  * Cards: PetroPass follows the driver; Esso and Stinson follow the truck; Yard is the pump fobs (vehicle or driver).
  * Card numbers show in full (asked for). A card is opened by a short hash in the address, never by its number.
  */
@@ -56,7 +56,7 @@ try {
             $s = trim((string)$card['Supplier']); $k = trim((string)$card['CardKind']); $n = trim((string)$card['CardNumber']);
             $st = $pdo->prepare("SELECT * FROM dbo.vFuelCardUnit WHERE Supplier = :s AND CardKind = :k AND CardNumber = :n ORDER BY LastUsed DESC"); $st->execute([':s' => $s, ':k' => $k, ':n' => $n]); $U = $st->fetchAll();
             try { $st = $pdo->prepare("SELECT * FROM dbo.vFuelCardCheck WHERE CardNumber = :n"); $st->execute([':n' => $n]); $K = $st->fetchAll(); } catch (Throwable $e) { $kErr = 'The card checks could not be read: ' . safe_err($e); }
-            $hasH = stripos($s, 'esso') !== false;
+            $hasH = stripos($s, 'esso') !== false || stripos($s, 'ultramar') !== false;   // suppliers with a weekly card list
             if ($hasH) { try { $st = $pdo->prepare("SELECT TOP 500 * FROM dbo.FuelCardHistory WHERE CardNumber = :n"); $st->execute([':n' => $n]); $H = $st->fetchAll(); } catch (Throwable $e) { $hErr = 'The card history could not be read: ' . safe_err($e); } }
             try {
                 if (stripos($s, 'yard') !== false) { $col = stripos($k, 'driver') !== false ? 'DriverCard' : 'VehicleCard'; $tw = "Source = 'YardPump' AND $col = :n"; }
@@ -105,7 +105,7 @@ $u = !$card ? $none($pickMsg) : $infoHtml . ($U ? $tbl($U, ['Supplier', 'CardKin
 if (!$card) $k = $none($pickMsg);
 else {
     $k = '<div class="fc-h">Checks</div>' . ($kErr !== '' ? '<div class="ft-note">' . h($kErr) . '</div>' : ($K ? $tbl($K) : $none('Nothing flagged for this card.')));
-    if ($hasH) $k .= '<div class="fc-h">Card list history (Esso)</div>' . ($hErr !== '' ? '<div class="ft-note">' . h($hErr) . '</div>' : ($H ? $tbl($H) : $none('No history for this card.')));
+    if ($hasH) $k .= '<div class="fc-h">Card list history (' . h(trim((string)$card['Supplier'])) . ')</div>' . ($hErr !== '' ? '<div class="ft-note">' . h($hErr) . '</div>' : ($H ? $tbl($H) : $none('No history for this card.')));
 }
 if (!$card) $pb = $none($pickMsg);
 elseif ($tErr !== '') $pb = '<div class="ft-note">' . h($tErr) . '</div>';

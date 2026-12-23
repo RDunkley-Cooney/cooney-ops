@@ -65,7 +65,7 @@ SELECT C.Supplier, C.CardKind, C.CardNumber,
               WHERE X.Supplier = C.Supplier AND X.CardKind = C.CardKind AND X.CardNumber = C.CardNumber AND X.Purchases90d > 0 AND X.DriverName IS NOT NULL
               GROUP BY X.DriverName ORDER BY SUM(X.Purchases90d) DESC
               FOR XML PATH('')), 1, 2, '') AS Drivers90d,
-       FC.Status AS CardListStatus, FC.VehicleNumber AS CardListTruck, FC.DriverID AS CardListDriver,
+       FC.Status AS CardListStatus, FC.VehicleNumber AS CardListTruck, COALESCE(FC.DriverID, FC.HolderName) AS CardListDriver,   -- Ultramar's list: the holder (2026-12-23)
        CV.VehicleNumber AS AssignedTruck, CV.Method AS AssignedHow,
        RG.HolderName AS RegisterHolder, RG.DriverType AS RegisterDriverType, RG.VehicleNumber AS RegisterTruck, RG.Status AS RegisterStatus   -- our card register (script 20, 2026-12-12)
 FROM (SELECT Supplier, CardKind, CardNumber, SUM(Purchases) AS Purchases, SUM(Litres) AS Litres, MIN(FirstUsed) AS FirstUsed,
