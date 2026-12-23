@@ -1800,7 +1800,8 @@ function Read-UltramarCardList {
         $acct = $null
         for ($r = 1; $r -lt $x.Row -and -not $acct; $r++) {
             for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 30); $c++) {
-                $m = [regex]::Match([string]$ws.Cells[$r, $c].Value, '(?i)Account\s*No\s*:\s*(\d+)')
+                $cv = [string]$ws.Cells[$r, $c].Value       # on its own line: PowerShell 5.1 can't read [$r, $c] inside a method call
+                $m = [regex]::Match($cv, '(?i)Account\s*No\s*:\s*(\d+)')
                 if ($m.Success) { $acct = $m.Groups[1].Value; break }
             }
         }
