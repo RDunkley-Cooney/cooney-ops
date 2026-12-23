@@ -78,6 +78,10 @@
       dbo.FuelCardAuthorization (script 25). Accepted completions become Ultramar purchases right away, without a price;
       the invoice PDF adds it to the same purchase later (usp_FuelCardAuthorizationApply), so nothing is there twice.
 
+    ULTRAMAR TRANSACTION LOG (2026-12-23): Ultramar's transaction log (.xls) in -UltramarLogPath -> dbo.FuelCardTransactionLog
+      (script 26). Its amounts are the billed ones (taxes in): usp_FuelCardTransactionLogApply puts them, with the reference
+      number, on the purchases the authorization report made. The invoice still has the last word.
+
     ESSO INVOICES (rebuilt 2026-12-23; the first version was never in the repo): Esso's invoice list (Invoice.xlsx, about a
       year back, one row per weekly invoice) in -EssoInvoicePath -> dbo.FuelSupplierInvoice, Supplier 'Esso', through
       dbo.FuelSupplierInvoiceStage and dbo.usp_FuelSupplierInvoiceLoad: new invoices are added, changed ones (e.g. Paid)
@@ -173,6 +177,9 @@ param(
     [string]$UltramarAuthPath    = "C:\Imports\FuelYard\UltramarAuth",          # Ultramar's authorization report (.xls), daily
     [string]$UltramarAuthArchive = "C:\Imports\FuelYard\UltramarAuth\Processed",
     [string]$UltramarAuthError   = "C:\Imports\FuelYard\UltramarAuth\Failed",
+    [string]$UltramarLogPath    = "C:\Imports\FuelYard\UltramarLog",           # Ultramar's transaction log (.xls)
+    [string]$UltramarLogArchive = "C:\Imports\FuelYard\UltramarLog\Processed",
+    [string]$UltramarLogError   = "C:\Imports\FuelYard\UltramarLog\Failed",
     [string]$EssoInvoicePath    = "C:\Imports\FuelYard\EssoInvoices",            # Esso's invoice list (Invoice.xlsx), about weekly
     [string]$EssoInvoiceArchive = "C:\Imports\FuelYard\EssoInvoices\Processed",
     [string]$EssoInvoiceError   = "C:\Imports\FuelYard\EssoInvoices\Failed",
@@ -2150,6 +2157,176 @@ function Invoke-UltramarAuthApply {
     }
 }
 
+# ----------------------------------------------------------------------------
+# Ultramar transaction log (2026-12-23), .xls: "Account No : ...", "Transaction Date From ... To ...", then a heading row:
+#   Card No (last 4) | Vehicle No | Site No | Site description | Network | Prov | Trans. Date | Product | Reference no | Quantity | Amount
+# with a SubTotal row per card and a Grand Total, which the fills must add up to. Amount = what the invoice bills, taxes in.
+# ----------------------------------------------------------------------------
+function Find-UltramarLogHeader {
+    # The sheet and heading row of a transaction log, or $null: @{ Sheet; Row; Col (heading -> column) }
+    param($Pkg)
+    foreach ($ws in $Pkg.Workbook.Worksheets) {
+        if (-not $ws.Dimension) { continue }
+        for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 40); $r++) {
+            $col = @{}
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $h = (([string]$ws.Cells[$r, $c].Value) -replace '\s+', ' ').Trim().ToUpperInvariant()
+                if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
+            }
+            if ($col.ContainsKey("CARD NO") -and $col.ContainsKey("SITE NO") -and $col.ContainsKey("TRANS. DATE") -and $col.ContainsKey("REFERENCE NO")) {
+                return @{ Sheet = $ws; Row = $r; Col = $col }
+            }
+        }
+    }
+    return $null
+}
+
+function Read-UltramarLog {
+    # Returns @{ Rows; From; To; Litres; Amount }. One row that can't be read, or a total that's off, fails the whole file.
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $x = Find-UltramarLogHeader -Pkg $pkg
+        if (-not $x) { throw "Not an Ultramar transaction log: no heading row with Card No, Site No, Trans. Date and Reference no." }
+        $ws = $x.Sheet; $col = $x.Col
+        $missing = @(@("VEHICLE NO", "SITE DESCRIPTION", "PRODUCT", "QUANTITY", "AMOUNT") | Where-Object { -not $col.ContainsKey($_) })
+        if ($missing.Count) { throw ("Ultramar transaction log: column(s) {0} missing." -f ($missing -join ", ")) }
+        $acct = $null; $from = $null; $to = $null
+        for ($r = 1; $r -lt $x.Row; $r++) {
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $cv = [string]$ws.Cells[$r, $c].Value       # on its own line: PowerShell 5.1 can't read [$r, $c] inside a method call
+                $m = [regex]::Match($cv, '(?i)Account\s*No\s*:\s*(\d+)'); if ($m.Success) { $acct = $m.Groups[1].Value }
+                $m = [regex]::Match($cv, '(?i)From\s+(\d{4}-\d{2}-\d{2})\s+To\s+(\d{4}-\d{2}-\d{2})')
+                if ($m.Success) {
+                    $from = [datetime]::ParseExact($m.Groups[1].Value, "yyyy-MM-dd", $ci); $to = [datetime]::ParseExact($m.Groups[2].Value, "yyyy-MM-dd", $ci)
+                }
+            }
+        }
+        if ($acct -ne $UltramarCardAccount) { throw ("Ultramar transaction log: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $UltramarCardAccount) }
+        $t = { param($r, $name) if ($col.ContainsKey($name)) { $cv = $ws.Cells[$r, $col[$name]].Value; ([string]$cv).Trim() } else { "" } }
+        $n = { param($r, $name) $v = (& $t $r $name).Replace(",", "").Replace("$", ""); if ($v -eq "") { throw ("Ultramar transaction log, row {0}: no {1}; nothing loaded." -f $r, $name) }; [decimal]::Parse($v, [System.Globalization.NumberStyles]::Float, $ci) }
+        $rows = New-Object System.Collections.Generic.List[object]; $seen = @{}
+        $sumL = [decimal]0; $sumA = [decimal]0; $grand = $false
+        for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
+            $line = @(for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) { $cv = $ws.Cells[$r, $c].Value; $cv = ([string]$cv).Trim(); if ($cv) { $cv } })
+            if (-not $line.Count -or @($line | Where-Object { $_ -match '^(?i)sub\s*-?total$' }).Count) { continue }
+            if (@($line | Where-Object { $_ -match '^(?i)grand\s*total$' }).Count) {
+                $gl = & $n $r "QUANTITY"; $ga = & $n $r "AMOUNT"; $grand = $true
+                if ([Math]::Abs($gl - $sumL) -gt 0.01 -or [Math]::Abs($ga - $sumA) -gt 0.01) {
+                    throw ("Ultramar transaction log: the fills add up to {0} L and {1}, but the Grand Total says {2} L and {3}; nothing loaded." -f $sumL, $sumA, $gl, $ga)
+                }
+                continue
+            }
+            $card = & $t $r "CARD NO"
+            if ($card -notmatch '^\d{1,4}$') { throw ("Ultramar transaction log, row {0}: the card '{1}' isn't 4 digits; nothing loaded." -f $r, $card) }
+            $ref = (& $t $r "REFERENCE NO").TrimStart('0')
+            if (-not $ref) { throw ("Ultramar transaction log, row {0}: no reference number; nothing loaded." -f $r) }
+            if ($seen.ContainsKey($ref)) { throw ("Ultramar transaction log, row {0}: reference {1} is there twice; nothing loaded." -f $r, $ref) }
+            $seen[$ref] = 1
+            $raw = $ws.Cells[$r, $col["TRANS. DATE"]].Value
+            $when = $null
+            if ($raw -is [datetime]) { $when = $raw }
+            elseif ($raw -is [double]) { $when = [datetime]::FromOADate($raw) }
+            else { $d = [datetime]::MinValue; if ([datetime]::TryParse([string]$raw, $ci, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { $when = $d } }
+            if (-not $when) { throw ("Ultramar transaction log, row {0}: the date '{1}' can't be read; nothing loaded." -f $r, $raw) }
+            $when = [datetime]::new([long]([Math]::Round($when.Ticks / 10000000.0) * 10000000))       # whole seconds
+            $qty = & $n $r "QUANTITY"; $amt = & $n $r "AMOUNT"; $sumL += $qty; $sumA += $amt
+            $prod = & $t $r "PRODUCT"
+            $rows.Add([PSCustomObject]@{ Row = $r; Ref = $ref; Time = $when; Card = ($UltramarCardPrefix + $card.PadLeft(4, '0')); Unit = (& $t $r "VEHICLE NO").TrimStart('0').ToUpperInvariant()
+                Site = (& $t $r "SITE NO"); SiteName = (& $t $r "SITE DESCRIPTION"); Network = (& $t $r "NETWORK"); Prov = (& $t $r "PROV")
+                ProductType = $(if ($prod) { Get-InvoiceProductType $prod } else { $null }); Product = $prod; Litres = $qty; Amount = $amt })
+        }
+        if (-not $grand -and $rows.Count) { throw "Ultramar transaction log: no Grand Total row, so the file may be cut off; nothing loaded." }
+        return @{ Rows = $rows; From = $from; To = $to; Litres = $sumL; Amount = $sumA }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
+}
+
+function Import-UltramarLog {
+    # Returns @{ Files; Failed; New; Updated; Skipped }
+    param($Conn)
+    $out = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
+    if (-not (Test-Path $UltramarLogPath)) { return $out }
+    $files = @(Get-ChildItem -Path $UltramarLogPath -File | Where-Object { $_.Extension -in @(".xlsx", ".xls") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    if (-not $files.Count) { return $out }
+    foreach ($p in @($UltramarLogArchive, $UltramarLogError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
+    Import-Module ImportExcel -ErrorAction Stop
+
+    foreach ($file in $files) {
+        $out.Files++
+        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"; $tran = $null
+        $tmp = Join-Path $env:TEMP ("ullog_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
+        try {
+            if ($file.Name -notlike "Ultramar_Trans*") {
+                $nn = "Ultramar_Transactions_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd"), $file.Extension.ToLower()
+                if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "Ultramar_Transactions_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss"), $file.Extension.ToLower() }
+                Write-Log ("{0}: Ultramar transaction log, renamed {1}" -f $file.Name, $nn)
+                $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
+            }
+            if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.FuelCardTransactionLog', 'U') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) {
+                throw "Script 26_FuelCardTransactionLog.sql isn't on the server yet; run it, then drop the log again."
+            }
+            if ($file.Extension -ieq ".xls") { $tmp = Convert-XlsToXlsx -Path $file.FullName }
+            else { Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force }
+            $x = Read-UltramarLog -Path $tmp
+            if ($x.From) { Add-ImportDataDay $x.From }; if ($x.To) { Add-ImportDataDay $x.To }
+            $new = 0; $upd = 0; $skip = 0
+            $tran = $Conn.BeginTransaction()
+            foreach ($t in $x.Rows) {
+                $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran
+                # a fill already there is only touched when Ultramar changed its litres or amount
+                $cmd.CommandText = @"
+IF NOT EXISTS (SELECT 1 FROM dbo.FuelCardTransactionLog WHERE Supplier = 'Ultramar' AND ReferenceNo = @ref)
+BEGIN
+    INSERT INTO dbo.FuelCardTransactionLog (Supplier, ReferenceNo, TransDateTime, CardNumber, VehicleKeyed, Site, SiteName, Network, Province, ProductType, ProductName, Litres, Amount, SourceFile)
+    VALUES ('Ultramar', @ref, @time, @card, @unit, @site, @sname, @net, @prov, @ptype, @prod, @lit, @amt, @file);
+    SELECT 1;
+END
+ELSE
+BEGIN
+    UPDATE dbo.FuelCardTransactionLog SET Litres = @lit, Amount = @amt, SourceFile = @file, UpdatedAt = GETDATE()
+    WHERE Supplier = 'Ultramar' AND ReferenceNo = @ref AND (Litres <> @lit OR Amount <> @amt);
+    SELECT CASE WHEN @@ROWCOUNT > 0 THEN 2 ELSE 0 END;
+END
+"@
+                $vals = [ordered]@{ "@ref" = $t.Ref; "@time" = $t.Time; "@card" = $t.Card; "@unit" = $t.Unit; "@site" = $t.Site; "@sname" = $t.SiteName; "@net" = $t.Network
+                    "@prov" = $t.Prov; "@ptype" = $t.ProductType; "@prod" = $t.Product; "@lit" = $t.Litres; "@amt" = $t.Amount; "@file" = $file.Name }
+                foreach ($k in $vals.Keys) { $v = $vals[$k]; if ($null -eq $v -or ($v -is [string] -and $v -eq "")) { $v = [DBNull]::Value }; [void]$cmd.Parameters.AddWithValue($k, $v) }
+                switch ([int]$cmd.ExecuteScalar()) { 1 { $new++ } 2 { $upd++ } default { $skip++ } }
+            }
+            $tran.Commit(); $tran = $null
+            $out.New += $new; $out.Updated += $upd; $out.Skipped += $skip
+            if ($x.Rows.Count -eq 0) { $result = "NoData" } elseif ($new + $upd -eq 0) { $result = "Duplicate" }
+            $fileNote = "Ultramar transaction log: {0} rows inserted, {1} updated, {2} duplicate" -f $new, $upd, $skip
+            $runCounts = @{ Received = $x.Rows.Count; Inserted = $new; Updated = $upd; Rejected = 0; Duplicate = $skip; Skipped = 0 }
+            Write-Log ("{0}: Ultramar transaction log {1} to {2}: {3} fill(s), {4:N3} L, `${5:N2} (adds up to its Grand Total): {6} new, {7} changed, {8} already loaded." -f $file.Name,
+                $(if ($x.From) { $x.From.ToString("yyyy-MM-dd") } else { "-" }), $(if ($x.To) { $x.To.ToString("yyyy-MM-dd") } else { "-" }), $x.Rows.Count, $x.Litres, $x.Amount, $new, $upd, $skip)
+            $ok = $true
+        }
+        catch {
+            if ($tran) { try { $tran.Rollback() } catch { } }
+            $out.Failed++
+            Write-Log ("{0}: FAILED -- {1}" -f $file.Name, $_.Exception.Message) -Level ERROR
+            $fileNote = $_.Exception.Message; $result = "Failed"
+        }
+        finally { if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue } }
+        $dest = $(if ($ok) { $UltramarLogArchive } else { $UltramarLogError })
+        [void](Complete-ImportFile -File $file -Folder $dest -Result $result -Detail $fileNote -Counts $runCounts -StartedAt $fileStart)
+    }
+    return $out
+}
+
+function Invoke-UltramarLogApply {
+    # The log's amounts onto the purchases that have no invoice yet (script 26). After Invoke-UltramarAuthApply, which makes them.
+    param($Conn)
+    if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.usp_FuelCardTransactionLogApply', 'P') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) { return }
+    $r = (Invoke-DataQuery -Conn $Conn -Sql "EXEC dbo.usp_FuelCardTransactionLogApply;").Rows[0]
+    if ([int]$r.Priced + [int]$r.AlreadyInvoiced -gt 0) {
+        Write-Log ("Ultramar transaction log: {0} purchase(s) given their price, {1} already invoiced, {2} on the log but not among the purchases, {3} purchase(s) still without a price." -f $r.Priced, $r.AlreadyInvoiced, $r.NoPurchase, $r.StillNoPrice)
+    }
+}
+
 function Read-CardList {
     param([string]$Path)
     $rows = New-Object System.Collections.Generic.List[object]
@@ -2963,7 +3140,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 #         any other PDF -> -InvoicePath (Durham and other bulk invoices)
 #   Excel row 1 headings: CardNumber + TransactionDate -> Esso | InvoiceNumber + InvoiceAmount + StartDate -> Esso invoices | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
-#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | any other .xls -> Stinson
+#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | Card No + Site No + Trans. Date + Reference no (any row) -> Ultramar transaction log | any other .xls -> Stinson
 #   Anything else -> Inbox\Unknown, with a WARNING.
 # ----------------------------------------------------------------------------
 function Get-FuelInboxKind {
@@ -2977,12 +3154,12 @@ function Get-FuelInboxKind {
         return "Invoice"
     }
     if ($ext -eq ".xls") {
-        # 2026-12-23: Ultramar's card list and authorization report are .xls too; any other .xls is still taken as Stinson's
+        # 2026-12-23: Ultramar's card list, authorization report and transaction log are .xls too; any other .xls is still taken as Stinson's
         $x = $null
         try {
             $x = Convert-XlsToXlsx -Path $File.FullName
             $pkg = Open-ExcelPackage -Path $x
-            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }; if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" } } finally { Close-ExcelPackage $pkg -NoSave }
+            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }; if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }; if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" } } finally { Close-ExcelPackage $pkg -NoSave }
         }
         catch { Write-Warning ("Inbox: {0} couldn't be opened to tell Ultramar's files from a Stinson file, taken as Stinson: {1}" -f $File.Name, $_.Exception.Message) }
         finally { if ($x -and (Test-Path $x)) { Remove-Item $x -Force -ErrorAction SilentlyContinue } }
@@ -3003,6 +3180,7 @@ function Get-FuelInboxKind {
             if ($h.ContainsKey("STINSON CARD") -and $h.ContainsKey("INVOICE")) { return "Stinson" }
             if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }       # 2026-12-23: Ultramar's card list
             if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }
+            if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" }
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {
@@ -3033,7 +3211,7 @@ function Sort-FuelInbox {
     $files = @(Get-ChildItem -Path $InboxPath -File | Where-Object { $_.Name -notlike '~$*' })
     if (-not $files.Count) { return 0 }
     Import-Module ImportExcel -ErrorAction Stop
-    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
+    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
     $n = 0
     foreach ($f in $files) {
         $kind = $null
@@ -3070,6 +3248,7 @@ $petro = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Odometers = 0; Priced =
 $esso = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $essoInv = @{ Files = 0; Failed = 0; New = 0; Updated = 0 }
 $ultraAuth = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Denied = 0 }
+$ultraLog = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
 $ultra = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $cardLists = @{ Files = 0; Failed = 0; New = 0; Changed = 0 }
 $register = @{ Files = 0; Failed = 0; Rows = 0 }
@@ -3106,6 +3285,9 @@ try {
     $ultraAuth = Import-UltramarAuth -Conn $connection       # Ultramar authorization report (2026-12-23)
     try { Invoke-UltramarAuthApply -Conn $connection }
     catch { Write-Warning ("Ultramar authorizations couldn't be made into purchases (usp_FuelCardAuthorizationApply): {0}" -f $_.Exception.Message) }
+    $ultraLog = Import-UltramarLog -Conn $connection         # Ultramar transaction log (2026-12-23), after the purchases it prices
+    try { Invoke-UltramarLogApply -Conn $connection }
+    catch { Write-Warning ("The Ultramar transaction log's amounts couldn't be put on the purchases (usp_FuelCardTransactionLogApply): {0}" -f $_.Exception.Message) }
     $stmt = Import-StatementPdfs -Conn $connection
 
     # --- Source file ------------------------------------------------------------
@@ -3230,6 +3412,7 @@ SELECT MIN(LastDay) AS FromDay, MAX(LastDay) AS NewestDay FROM (
     if ($cardLists.Files -gt 0) { $message += " Card lists: {0} new card(s), {1} changed, {2} failed." -f $cardLists.New, $cardLists.Changed, $cardLists.Failed }
     if ($ultra.Files -gt 0) { $message += " Ultramar: {0} new, {1} already loaded, {2} failed." -f $ultra.New, $ultra.Skipped, $ultra.Failed }
     if ($ultraAuth.Files -gt 0) { $message += " Ultramar authorizations: {0} new ({1} denied), {2} already loaded, {3} failed." -f $ultraAuth.New, $ultraAuth.Denied, $ultraAuth.Skipped, $ultraAuth.Failed }
+    if ($ultraLog.Files -gt 0) { $message += " Ultramar transaction log: {0} new, {1} changed, {2} already loaded, {3} failed." -f $ultraLog.New, $ultraLog.Updated, $ultraLog.Skipped, $ultraLog.Failed }
     if ($esso.Files -gt 0) { $message += " Esso: {0} new, {1} already loaded, {2} failed." -f $esso.New, $esso.Skipped, $esso.Failed }
     if ($essoInv.Files -gt 0) { $message += " Esso invoices: {0} new, {1} updated, {2} failed." -f $essoInv.New, $essoInv.Updated, $essoInv.Failed }
     if ($petro.Files -gt 0) { $message += " PetroPass: {0} new, {1} already loaded, {2} odometers filled, {3} priced, {4} failed." -f $petro.New, $petro.Skipped, $petro.Odometers, $petro.Priced, $petro.Failed }

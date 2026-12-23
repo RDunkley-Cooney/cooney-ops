@@ -8,6 +8,7 @@
  */
 require __DIR__ . '/../includes/functions.php';
 if (is_file(__DIR__ . '/../includes/hub-side.php')) require_once __DIR__ . '/../includes/hub-side.php';
+require_once __DIR__ . '/../includes/fuel-declined.php';
 require_page_access('fuel');
 $orderedFuelPages = get_ordered_child_pages('fuel');
 $orderedFuelPageKeys = array_column($orderedFuelPages, 'PageKey');
@@ -92,6 +93,7 @@ $orderedFuelPageKeys = array_column($orderedFuelPages, 'PageKey');
     <nav class="breadcrumb">Fuel Reporting</nav>
 </header>
 <div class="wrap">
+  <?php fuel_declined_banner(); ?>
   <div class="hub-3"><div class="hub-left"><?php if (function_exists('hub_calendar')) { try { hub_calendar(); } catch (Throwable $e) { /* optional */ } } ?></div><div class="hub-mid">
   <h1>Fuel Reporting</h1>
   <p class="subtitle">Fuel purchase, consumption, and cost reporting.</p>

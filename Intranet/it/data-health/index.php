@@ -46,6 +46,7 @@ $link = function (array $r) use ($cov, $ymd, $today) {
     // A scheduled task / import job ("Task 7 Gate Data Import") opens its run history in Job Activity, on the item's date
     if (preg_match('/^Task\s*#?\s*(\d+)\b/i', trim($t . ' ' . $id), $tm) || ($tab === 'Job Activity' && preg_match('/(\d+)/', $id, $tm)))
         return BASE_URL . '/it/deliveries/jobs.php?' . http_build_query(['task' => $tm[1]] + ($d !== '' ? ['from' => date('Y-m-d', strtotime($d . ' -6 days')), 'to' => min($today, date('Y-m-d', strtotime($d . ' +1 day')))] : []));
+    if (strtoupper(trim((string)($r['CheckID'] ?? ''))) === 'FUEL_CARD_DENIED') return BASE_URL . '/fuel/declined/';
     switch ($tab) {
         case 'Day detail': if ($t === 'Trailer') return $cov . '?' . http_build_query(['tab' => 'trailers', 'id' => $id] + $win); return $cov . '?' . http_build_query(['tab' => 'day', 'k' => $k === 'driver' ? 'driver' : 'unit', 'id' => $id] + $win);
         case 'IDs': return $cov . '?' . http_build_query(['tab' => 'ids', 'q' => $id, 'res' => 'ALL']);

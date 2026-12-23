@@ -19,6 +19,7 @@ function fuel_menu(): array {
     ['fuel-transactions', 'Fuel Transactions', 'transactions/', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>'],
     ['fuel-reconciliation', 'Fuel Reconciliation', 'reconciliation/', '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>'],
     ['fuel-fraud', 'Fraud Charges', 'fraud/', '<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'],
+    ['fuel-declined', 'Declined Fuel Cards', 'declined/', '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>'],
     ['fuel-cards', 'Fuel Cards', 'cards/', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'],
     ['fuel-fillups', 'Fuel Fill-ups', 'fill-ups/', '<path d="M3 22h12"/><path d="M4 22V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v18"/><path d="M4 10h8"/><path d="M15 8h1a2 2 0 0 1 2 2v7a1.5 1.5 0 0 0 3 0V8l-3-3"/>'],
     ['fuel-yard-tanks', 'Yard Tanks', 'yard-tanks/', '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 13c3-2 5 2 8 0s5 2 8 0"/>'],

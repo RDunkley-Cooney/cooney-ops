@@ -29,7 +29,7 @@ $norm = function ($v) { return strtolower(ltrim(trim((string)$v), '0')); };
 $self = BASE_URL . '/fuel/cards/';
 
 $err = ''; $rows = []; $pick = ['Supplier' => [], 'CardKind' => [], 'CardListStatus' => []]; $card = null; $totalN = 0; $cardMissing = false;
-$U = $K = $H = $T = []; $kErr = $hErr = $tErr = ''; $hasH = false;
+$U = $K = $H = $T = $D = []; $kErr = $hErr = $tErr = ''; $hasH = false;
 try {
     if (!$frag) {
     $st = $pdo->query("SELECT DISTINCT Supplier, CardKind, CardListStatus FROM dbo.vFuelCardUsage");
@@ -56,6 +56,7 @@ try {
             $s = trim((string)$card['Supplier']); $k = trim((string)$card['CardKind']); $n = trim((string)$card['CardNumber']);
             $st = $pdo->prepare("SELECT * FROM dbo.vFuelCardUnit WHERE Supplier = :s AND CardKind = :k AND CardNumber = :n ORDER BY LastUsed DESC"); $st->execute([':s' => $s, ':k' => $k, ':n' => $n]); $U = $st->fetchAll();
             try { $st = $pdo->prepare("SELECT * FROM dbo.vFuelCardCheck WHERE CardNumber = :n"); $st->execute([':n' => $n]); $K = $st->fetchAll(); } catch (Throwable $e) { $kErr = 'The card checks could not be read: ' . safe_err($e); }
+            if (stripos($s, 'ultramar') !== false) { try { $st = $pdo->prepare("SELECT AuthDateTime, ErrorCode AS Reason, VehicleKeyed AS UnitKeyed, Location FROM dbo.vFuelCardAuthorization WHERE CardNumber = :n AND Status = 'Denied' ORDER BY AuthDateTime DESC"); $st->execute([':n' => $n]); $D = $st->fetchAll(); } catch (Throwable $e) { safe_err($e); } }   // swipes Ultramar refused
             $hasH = stripos($s, 'esso') !== false || stripos($s, 'ultramar') !== false;   // suppliers with a weekly card list
             if ($hasH) { try { $st = $pdo->prepare("SELECT TOP 500 * FROM dbo.FuelCardHistory WHERE CardNumber = :n"); $st->execute([':n' => $n]); $H = $st->fetchAll(); } catch (Throwable $e) { $hErr = 'The card history could not be read: ' . safe_err($e); } }
             try {
@@ -105,6 +106,7 @@ $u = !$card ? $none($pickMsg) : $infoHtml . ($U ? $tbl($U, ['Supplier', 'CardKin
 if (!$card) $k = $none($pickMsg);
 else {
     $k = '<div class="fc-h">Checks</div>' . ($kErr !== '' ? '<div class="ft-note">' . h($kErr) . '</div>' : ($K ? $tbl($K) : $none('Nothing flagged for this card.')));
+    if ($D) $k .= '<div class="fc-h">Declined at the pump</div>' . $tbl($D);
     if ($hasH) $k .= '<div class="fc-h">Card list history (' . h(trim((string)$card['Supplier'])) . ')</div>' . ($hErr !== '' ? '<div class="ft-note">' . h($hErr) . '</div>' : ($H ? $tbl($H) : $none('No history for this card.')));
 }
 if (!$card) $pb = $none($pickMsg);
