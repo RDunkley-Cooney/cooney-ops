@@ -9,7 +9,7 @@ require_once __DIR__ . '/fuel-table.php';
 function fuel_declined_rows(string $from, string $to): array
 {
     $pdo = get_pdo();
-    $st = $pdo->prepare("SELECT Supplier, AuthDateTime, CardNumber, CardLast4, HolderName, CardStatus, Site, Location, ErrorCode, VehicleKeyed, ProductType, LastFillAt
+    $st = $pdo->prepare("SELECT FuelCardAuthorizationID, Supplier, AuthDateTime, CardNumber, CardLast4, HolderName, CardStatus, Site, Location, ErrorCode, VehicleKeyed, ProductType, LastFillAt, ClearID, ClearedAt, ClearedBy, ClearedNote
         FROM dbo.vFuelCardAuthorization WHERE Status = 'Denied' AND AuthDateTime >= :a AND AuthDateTime < :b ORDER BY AuthDateTime DESC");
     $st->execute([':a' => $from, ':b' => date('Y-m-d', strtotime($to . ' +1 day'))]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -18,17 +18,19 @@ function fuel_declined_rows(string $from, string $to): array
 }
 
 /** The same swipes put together per card and reason: Swipes, Trucks, Places, the newest time, and Worked (the card has filled up since).
-    Misuse says why a card may be misused, or '': 3 or more wrong PINs on one day, or tried after it was turned off (Rob, 2026-12-23). */
+    Misuse says why a card may be misused, or '': 3 or more wrong PINs on one day, or tried after it was turned off (Rob, 2026-12-23).
+    ClearID etc.: its newest swipe was looked into and cleared (clear.php). Cleared swipes don't count for Misuse; a new refusal opens the card again. */
 function fuel_declined_cards(array $rows): array
 {
     $out = []; $pins = [];
     $isPin = function ($why) { return preg_match('/\(PIN\)|Secure ID/i', $why) === 1; };   // PetroPass: Invalid Driver ID (PIN); Ultramar: Invalid Secure ID
-    foreach ($rows as $r) if ($isPin((string)$r['ErrorCode'])) { $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']); $d = date('Y-m-d', $r['_ts']); $pins[$k][$d] = ($pins[$k][$d] ?? 0) + 1; }
+    foreach ($rows as $r) if (!(int)$r['ClearID'] && $isPin((string)$r['ErrorCode'])) { $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']); $d = date('Y-m-d', $r['_ts']); $pins[$k][$d] = ($pins[$k][$d] ?? 0) + 1; }
     foreach ($rows as $r) {
         $why = trim((string)$r['ErrorCode']) ?: 'No reason given'; $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']) . '|' . $why;
         if (!isset($out[$k])) $out[$k] = ['Supplier' => trim((string)$r['Supplier']), 'Card' => trim((string)$r['CardLast4']), 'Holder' => trim((string)$r['HolderName']), 'ListStatus' => trim((string)$r['CardStatus']),
             'Reason' => $why, 'Swipes' => 0, 'Trucks' => [], 'Places' => [], 'FirstTs' => $r['_ts'], 'LastTs' => $r['_ts'], 'OkTs' => $r['_okTs'], 'Worked' => $r['_okTs'] > $r['_ts'],
-            'Misuse' => $isPin($why) && max($pins[trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber'])] ?? [0]) >= 3 ? '3 or more wrong PINs in a day' : (preg_match('/inactive card|card invalidated/i', $why) ? 'Tried after the card was turned off' : '')];
+            'NewestID' => (int)$r['FuelCardAuthorizationID'], 'ClearID' => (int)$r['ClearID'], 'ClearedTs' => (int)$r['ClearID'] ? (int)ft_ts($r['ClearedAt']) : 0, 'ClearedBy' => trim((string)$r['ClearedBy']), 'ClearedNote' => trim((string)$r['ClearedNote']),
+            'Misuse' => (int)$r['ClearID'] ? '' : ($isPin($why) && max($pins[trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber'])] ?? [0]) >= 3 ? '3 or more wrong PINs in a day' : (preg_match('/inactive card|card invalidated/i', $why) ? 'Tried after the card was turned off' : ''))];
         $out[$k]['Swipes']++; $out[$k]['FirstTs'] = min($out[$k]['FirstTs'], $r['_ts']);
         $v = trim((string)$r['VehicleKeyed']); if ($v !== '') $out[$k]['Trucks'][$v] = $v;
         $p = trim((string)$r['Location']) ?: ('Site ' . trim((string)$r['Site'])); $out[$k]['Places'][$p] = $p;
@@ -41,7 +43,7 @@ function fuel_declined_banner(int $days = 7): void
 {
     try {
         if (!user_can_access_page('fuel-declined')) return;
-        $cards = fuel_declined_cards(fuel_declined_rows(date('Y-m-d', strtotime('-' . $days . ' days')), date('Y-m-d')));
+        $cards = fuel_declined_cards(array_filter(fuel_declined_rows(date('Y-m-d', strtotime('-' . $days . ' days')), date('Y-m-d')), function ($r) { return !(int)$r['ClearID']; }));   // not the cleared ones
     } catch (Throwable $e) { safe_err($e); return; }   // logged; a page that only shows the bar must still open
     if (!$cards) return;
     usort($cards, function ($x, $y) { return [$x['Worked'], $y['LastTs']] <=> [$y['Worked'], $x['LastTs']]; });   // only five fit: drivers who may still be stuck first

@@ -462,7 +462,9 @@ The refused swipes from Ultramar's authorization report and Petro-Canada's Decli
 - Driver is looked up in the driver list (Lists > Driver Assets) and written one way, whatever the supplier's report has. A name not on the list shows as the supplier wrote it, tidied.
 - Filled up since? says whether the card has worked after its last refusal. No, in red, means the driver may still be stuck, or has used another card.
 - Possible misuse :: a card with 3 or more wrong PINs in a day, or tried after it was turned off. It is often just a forgotten PIN or an old card, so call the driver first.
-- Check charges opens Fraud Charges with that card's purchases, from a week before the refusals to a week after. It shows only if you may open that page.
+- Clear :: you looked into it and it isn't fraud. The card leaves the red bar, Possible misuse and Data Health, and gets a green Cleared tag (hover for who, when and the note). It stays in the lists. If the card is refused again it comes back by itself. Undo takes the clearing back.
+- If it is fraud, use Check charges and mark the charges there.
+- Check charges opens Fraud Charges with that card's purchases, from a week before the refusals to a week after. It and Clear show only if you may open that page.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.
 - User Entry Timeout (PetroPass) :: the driver took too long at the pump's screen. The card itself is fine.

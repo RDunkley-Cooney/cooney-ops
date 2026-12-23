@@ -24,6 +24,8 @@ Not on the list: our card register's holder when the supplier gave no name or mi
    whoever is on that truck in the driver list now (Rob, 2026-12-23), so past refusals follow a truck change too.
 6. lamp: back up, then drag `fuel` and `includes` (Intranet_20261223g.zip) onto `/var/www/intranet`: the Possible misuse pill (3+ wrong PINs in a day, or tried after the card was
    turned off) and the Check charges link to Fraud Charges, which now takes "card 0170" in its search. The two pages stay separate: other access, other job.
+7. SSMS: `33_FuelCardDeclinedClear.sql`, **then** lamp: `fuel` and `includes` (Intranet_20261223h.zip); the pages read the view's new columns. Clear / Undo on Declined Fuel Cards, for
+   people with Fraud Charges: the card leaves the red bar, Possible misuse and Data Health until it is refused again. Kept in `dbo.FuelCardDeclinedClear`; written by fuel_editor.
 
 ## Check
 Log: "PetroPass refused swipes 2025-09-04 to 2026-12-22: 177 row(s), 177 new, 0 already loaded."

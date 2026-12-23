@@ -3,7 +3,7 @@ $pageTitle = 'Declined Fuel Cards';
 /**
  * Fuel Reporting > Declined Fuel Cards: every swipe refused, from Ultramar's authorization report and Petro-Canada's declined transaction report (dbo.vFuelCardAuthorization, through report_ro).
  * Top tile: one row per card and reason. Bottom tile: every declined swipe. The red bar on the Fuel hub (includes/fuel-declined.php) opens this page.
- * Cards show their last 4 digits. Read only.
+ * Cards show their last 4 digits. Clear / Undo (clear.php) is for people who have the Fraud Charges page.
  */
 require __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/fuel-table.php';
@@ -66,9 +66,13 @@ $fraud = user_can_access_page('fuel-fraud');
 $chk = function (array $c) use ($fraud) {
     if (!$fraud) return '';
     $u = BASE_URL . '/fuel/fraud/?' . http_build_query(['r' => 'custom', 'from' => date('Y-m-d', strtotime('-7 days', $c['FirstTs'])), 'to' => min(date('Y-m-d'), date('Y-m-d', strtotime('+7 days', $c['LastTs']))), 'src' => $c['Supplier'], 'q' => 'card ' . $c['Card']]);
-    return '<td><a class="fd-chk" href="' . h($u) . '" title="This card\'s purchases on Fraud Charges, a week either side">Check charges</a></td>';
+    $done = $c['ClearID']
+        ? '<button type="button" class="fd-btn" data-undo="' . $c['ClearID'] . '" title="Put it back on the list to check">Undo</button>'
+        : '<button type="button" class="fd-btn" data-clear="' . $c['NewestID'] . '" data-card="' . h($c['Supplier'] . ' ' . $c['Card']) . '" title="Looked into it: not fraud">Clear</button>';
+    return '<td><a class="fd-chk" href="' . h($u) . '" title="This card\'s purchases on Fraud Charges, a week either side">Check charges</a> ' . $done . '</td>';
 };
-$why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '') . '</td>'; };
+$why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '')
+    . ($c['ClearID'] ? ' <span class="fd-ok" title="' . h('Cleared by ' . $c['ClearedBy'] . ', ' . date('D, M j, Y, g:i A', $c['ClearedTs']) . ($c['ClearedNote'] !== '' ? ': ' . $c['ClearedNote'] : '')) . '">Cleared</span>' : '') . '</td>'; };
 $day = function ($t) { return $t ? '<td data-v="' . $t . '">' . h(date('D, M j, Y', $t)) . '</td>' : '<td></td>'; };
 $tim = function ($t) { return $t ? '<td data-v="' . ((int)date('G', $t) * 60 + (int)date('i', $t)) . '">' . h(date('g:i A', $t)) . '</td>' : '<td></td>'; };
 $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"' : '') . '>' . h((string)$v) . '</td>'; };
@@ -82,7 +86,8 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 .ft-note{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:6px; padding:6px 10px; font-size:12.5px;} .ft-empty{color:#5b6472; padding:12px 4px;}
 .ft-t{border-collapse:collapse; width:100%; font-size:12.5px;} .ft-t td,.ft-t th{padding:4px 8px; text-align:left; border-bottom:1px solid #eceff4; white-space:nowrap;}
 .ft-t th{position:sticky; top:0; background:#f7f5ee; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:#5b6472; cursor:pointer; user-select:none; z-index:1;} .ft-t th.asc::after{content:' \25B2'; font-size:8px;} .ft-t th.desc::after{content:' \25BC'; font-size:8px;}
-.ft-t .n{text-align:right;} .ft-t .bad{color:#b23a2e; font-weight:700;} .ft-t .ok{color:#2c6e46;} .fd-chk{color:var(--accent,#2b5d8a); font-weight:600;} .fd-mis{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;}
+.ft-t .n{text-align:right;} .ft-t .bad{color:#b23a2e; font-weight:700;} .ft-t .ok{color:#2c6e46;} .fd-chk{color:var(--accent,#2b5d8a); font-weight:600;} .fd-mis{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;} .fd-ok{background:#e3f1e8; color:#2c6e46; border:1px solid #b9dcc6; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;}
+.fd-btn{font:600 11.5px/18px inherit; font-family:inherit; font-size:11.5px; line-height:18px; padding:0 8px; margin-left:6px; border:1px solid var(--line,#cfd7e4); border-radius:6px; background:#fff; color:var(--navy,#0e1a2e); cursor:pointer;} .fd-btn:hover{background:#eef2f8;}
 </style>
 <div class="stat-bar" id="fdStats"><?php foreach ($bar as $x) echo '<a class="stat' . ($x[4] ? ' on' : '') . '" href="' . h($x[3]) . '" title="' . h($x[5]) . '"' . ($x[4] ? ' aria-current="true"' : '') . '><span class="k">' . h($x[0]) . '</span><span class="v' . ($x[2] !== '' ? ' ' . $x[2] : '') . '">' . h($x[1]) . '</span></a>'; ?></div>
 <?php fuel_shell_fit_now(); ?>
@@ -107,5 +112,13 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 <?php
 fuel_shell_end();
 echo ft_js();
+if ($fraud) echo '<script>(function () { var url = ' . json_encode(BASE_URL . '/fuel/declined/clear.php') . ';
+  function post(b, body) { b.disabled = true; var x = new XMLHttpRequest(); x.open("POST", url); x.setRequestHeader("Content-Type", "application/json");
+    x.onload = function () { var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {} if (r.success) location.reload(); else { b.disabled = false; alert(r.error || "Could not save"); } };
+    x.onerror = function () { b.disabled = false; alert("Could not reach the server"); }; x.send(JSON.stringify(body)); }
+  document.addEventListener("click", function (e) { var b = e.target.closest ? e.target.closest(".fd-btn") : null; if (!b) return;
+    if (b.dataset.undo) { post(b, {action: "undo", id: +b.dataset.undo}); return; }
+    var n = prompt("Clear " + b.dataset.card + ": looked into it, not fraud. Note (optional), for example: driver forgot the PIN", ""); if (n === null) return;
+    post(b, {action: "clear", id: +b.dataset.clear, note: n}); }); })();</script>';
 echo '<script>(function () { var f = document.getElementById("fdForm"); if (!f) return; Array.prototype.forEach.call(f.querySelectorAll("select, input[type=date]"), function (i) { i.addEventListener("change", function () { if (i.name === "r") { if (i.value === "custom") return; f.from.disabled = f.to.disabled = true; } f.submit(); }); }); })();</script>';
 require __DIR__ . '/../../includes/footer.php';
