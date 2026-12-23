@@ -13,7 +13,7 @@ Ultramar's card list (`.xls`: No, Description, Status, Prompt, Time Slot, Note, 
 
 ## Deploy
 1. CnySQL1: run `14b_FuelCard_Ultramar.sql`. Its last grid should show only NumberStart `000078170354`. Don't re-run 14 or 15; they hold the same change for later.
-2. SYSTEMS-PC: copy `Import-FuelYard.ps1` over `C:\PS1\Import-FuelYard.ps1`, then `Unblock-File` it.
+2. SYSTEMS-PC: copy `Import-FuelYard.ps1` over `C:\PS1\Import-FuelYard.ps1`, then `Unblock-File` it. **Keep your `-AccessPath` line** (the pump database): the repo copy only has a placeholder, so copy that line from the old file into the new one first.
 3. lamp: `Intranet/fuel/cards/index.php` and `Intranet/includes/page-notes.php` (card history for Ultramar, page notes).
 4. Drop a list in the Inbox and let the import run.
 
