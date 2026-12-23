@@ -2042,7 +2042,7 @@ function Read-UltramarAuth {
         }
         if ($acct -ne $UltramarCardAccount) { throw ("Ultramar authorization report: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $UltramarCardAccount) }
         $t = { param($r, $name) if ($col.ContainsKey($name)) { $cv = $ws.Cells[$r, $col[$name]].Value; ([string]$cv).Trim() } else { "" } }
-        $n = { param($r, $name) $v = (& $t $r $name).Replace(",", "").Replace("$", ""); if ($v -eq "") { [decimal]0 } else { [decimal]::Parse($v, [System.Globalization.NumberStyles]::Float, $ci) } }
+        $n = { param($r, $name) $v = (& $t $r $name).Replace(",", "").Replace("$", ""); if ($v -match '^\((.+)\)$') { $v = "-" + $Matches[1] }; if ($v -eq "") { [decimal]0 } else { [decimal]::Parse($v, [System.Globalization.NumberStyles]::Float, $ci) } }
         $rows = New-Object System.Collections.Generic.List[object]; $seen = @{}
         for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
             $card = & $t $r "CARD"
@@ -2205,7 +2205,7 @@ function Read-UltramarLog {
         }
         if ($acct -ne $UltramarCardAccount) { throw ("Ultramar transaction log: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $UltramarCardAccount) }
         $t = { param($r, $name) if ($col.ContainsKey($name)) { $cv = $ws.Cells[$r, $col[$name]].Value; ([string]$cv).Trim() } else { "" } }
-        $n = { param($r, $name) $v = (& $t $r $name).Replace(",", "").Replace("$", ""); if ($v -eq "") { throw ("Ultramar transaction log, row {0}: no {1}; nothing loaded." -f $r, $name) }; [decimal]::Parse($v, [System.Globalization.NumberStyles]::Float, $ci) }
+        $n = { param($r, $name) $v = (& $t $r $name).Replace(",", "").Replace("$", ""); if ($v -match '^\((.+)\)$') { $v = "-" + $Matches[1] }; if ($v -eq "") { throw ("Ultramar transaction log, row {0}: no {1}; nothing loaded." -f $r, $name) }; [decimal]::Parse($v, [System.Globalization.NumberStyles]::Float, $ci) }
         $rows = New-Object System.Collections.Generic.List[object]; $seen = @{}
         $sumL = [decimal]0; $sumA = [decimal]0; $grand = $false
         for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
@@ -2213,7 +2213,8 @@ function Read-UltramarLog {
             if (-not $line.Count -or @($line | Where-Object { $_ -match '^(?i)sub\s*-?total$' }).Count) { continue }
             if (@($line | Where-Object { $_ -match '^(?i)grand\s*total$' }).Count) {
                 $gl = & $n $r "QUANTITY"; $ga = & $n $r "AMOUNT"; $grand = $true
-                if ([Math]::Abs($gl - $sumL) -gt 0.01 -or [Math]::Abs($ga - $sumA) -gt 0.01) {
+                # without Excel the .xls is read as displayed, so each fill's litres are rounded to 0.01: allow half of that per fill
+                if ([Math]::Abs($gl - $sumL) -gt (0.01 + 0.005 * $rows.Count) -or [Math]::Abs($ga - $sumA) -gt 0.01) {
                     throw ("Ultramar transaction log: the fills add up to {0} L and {1}, but the Grand Total says {2} L and {3}; nothing loaded." -f $sumL, $sumA, $gl, $ga)
                 }
                 continue

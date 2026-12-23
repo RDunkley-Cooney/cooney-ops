@@ -5,6 +5,8 @@ Checked on 23 invoiced fills: every amount equal to the invoice. The import puts
 purchases the authorization report made. The invoice still replaces them later and adds the taxes.
 - The log never adds a purchase itself. A fill that is on the log only shows in Data Health (`FUEL_LOG_CHECK`): load the authorization report for that day.
 - `FUEL_LOG_CHECK` also lists invoices that billed another amount than the log.
+- SYSTEMS-PC has no Excel, so the .xls is read as displayed: litres rounded to 0.01, credits as (12.34). The Grand Total check allows for
+  that rounding since the second PS1 of 2026-12-23 (the first allowed only 0.01 L in all, and a longer log could have been refused).
 - Fills must add up to the file's Grand Total, or nothing loads. Dates can overlap. No schedule (late flag) is set for this file yet.
 
 **Declined cards:** a red bar on Fuel Reporting (last 7 days; not on Home) and a page, Fuel > Declined Fuel Cards (`/fuel/declined/`), from
