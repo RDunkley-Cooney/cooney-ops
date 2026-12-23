@@ -41,7 +41,8 @@ Intranet reads needs its GRANT in the same script.
 - Never write a password, key or token into a file, script, log or message. Credentials stay in DPAPI files,
   `/etc/.../env` files, or the Intranet config (`/etc/intranet/config.php` when it exists, else
   `Intranet/config/config.php`, which `.htaccess` blocks from the web; never commit either).
-- Fuel card numbers: show only the last 6 digits on screen.
+- Fuel card numbers: show only the last 6 digits on screen. Exception (Rob, 2026-12-23): the Fuel Cards page
+  (`Intranet/fuel/cards/`) shows full numbers on purpose; limit who has access to it instead.
 - Fuel card PINs: only through `usp_FuelCardPinSet` / `usp_FuelCardPinGet` (encrypted); never logged, never
   in files or messages. The DB master key password is typed by Rob, never saved.
 - Never store Stinson lock combinations or gate codes (the importer cuts them off addresses).
