@@ -458,7 +458,7 @@ Card numbers show in full, so give this page only to people who should see them 
 The refused swipes from Ultramar's authorization report and Petro-Canada's Declined Transaction Report, as soon as a report is loaded. Esso and Stinson don't give us one, so their declined cards don't show.
 ## Reading it
 - The top box has one row per card and reason: how many swipes, the last one, the unit number the driver keyed (Ultramar only) and the station. The lower box lists every swipe.
-- Choose a supplier at the top, or click the boxes above the lists: all swipes, cards with no fill since, cards that worked since, or one supplier. Click a box again to turn it off.
+- Choose a supplier at the top, or click the boxes above the lists: all of them, cards with no fill since they were refused, cards that worked since, or one supplier. Click a box again to turn it off.
 - Filled up since? says whether the card has worked after its last refusal. No, in red, means the driver may still be stuck, or has used another card.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.

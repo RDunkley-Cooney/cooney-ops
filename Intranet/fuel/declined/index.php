@@ -52,9 +52,9 @@ $link = function (array $set) use ($rng, $from, $to, $q, $sup, $fill) {   // thi
 $at = function ($n) use ($thru) { return isset($thru[$n]) ? date('M j, g:i A', $thru[$n]) : '-'; };
 // label, value, colour, link, on, tooltip. A second click on a pill that is on turns it off.
 $bar = [
-    ['Declined swipes, ' . number_format(count($distinct)) . ' card' . (count($distinct) === 1 ? '' : 's'), number_format($nSwipes), $nSwipes ? 'flag' : '', $link(['sup' => '', 'fill' => '']), $sup === '' && $fill === '', 'Show all of them'],
-    ['Cards with no fill since', number_format(count($stuck)), $stuck ? 'flag' : '', $link(['fill' => $fill === 'no' ? '' : 'no']), $fill === 'no', 'Only the cards that have not worked since they were refused'],
-    ['Cards that worked since', number_format(count($okd)), '', $link(['fill' => $fill === 'yes' ? '' : 'yes']), $fill === 'yes', 'Only the cards that have filled up after they were refused'],
+    ['Declined, ' . number_format(count($distinct)) . ' card' . (count($distinct) === 1 ? '' : 's'), number_format($nSwipes), $nSwipes ? 'flag' : '', $link(['sup' => '', 'fill' => '']), $sup === '' && $fill === '', 'Show all of them'],
+    ['No fill since', number_format(count($stuck)), $stuck ? 'flag' : '', $link(['fill' => $fill === 'no' ? '' : 'no']), $fill === 'no', 'Only the cards that have not worked since they were refused'],
+    ['Worked since', number_format(count($okd)), '', $link(['fill' => $fill === 'yes' ? '' : 'yes']), $fill === 'yes', 'Only the cards that have filled up after they were refused'],
     ['Ultramar report to', $at('Ultramar'), '', $link(['sup' => $sup === 'Ultramar' ? '' : 'Ultramar']), $sup === 'Ultramar', 'Only Ultramar cards'],
     ['PetroPass newest', $at('PetroPass'), '', $link(['sup' => $sup === 'PetroPass' ? '' : 'PetroPass']), $sup === 'PetroPass', 'Only PetroPass (Petro-Canada) cards'],
 ];
