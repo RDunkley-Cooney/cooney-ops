@@ -74,6 +74,12 @@
       -> dbo.FuelTransaction, Source 'Esso' (one row per product on each transaction: Diesel / DEF / Other = reefer;
       key card|date time|product|litres; rows already loaded are skipped). Matched to the monthly card file like PetroPass.
 
+    ESSO INVOICES (rebuilt 2026-12-23; the first version was never in the repo): Esso's invoice list (Invoice.xlsx, about a
+      year back, one row per weekly invoice) in -EssoInvoicePath -> dbo.FuelSupplierInvoice, Supplier 'Esso', through
+      dbo.FuelSupplierInvoiceStage and dbo.usp_FuelSupplierInvoiceLoad: new invoices are added, changed ones (e.g. Paid)
+      updated. vFuelSupplierInvoiceCheck compares them with the Esso purchases, vFuelSupplierInvoiceLogCheck with the
+      payables log.
+
     ULTRAMAR (2026-12-12): Ultramar (Parkland Pipeline Commercial) invoice PDFs in -UltramarPath -> dbo.FuelTransaction,
       Source 'Ultramar', one row per purchase on the CARD SUMMARY (key = reference number + card + time). The purchases must add up to
       the invoice's AMOUNT DUE or nothing from the file is loaded. Matched to the card file's *UL* rows like Stinson; the
@@ -160,6 +166,9 @@ param(
     [string]$EssoPath         = "C:\Imports\FuelYard\Esso",         # Esso card transactions (Transactions.xlsx), daily
     [string]$EssoArchive      = "C:\Imports\FuelYard\Esso\Processed",
     [string]$EssoError        = "C:\Imports\FuelYard\Esso\Failed",
+    [string]$EssoInvoicePath    = "C:\Imports\FuelYard\EssoInvoices",            # Esso's invoice list (Invoice.xlsx), about weekly
+    [string]$EssoInvoiceArchive = "C:\Imports\FuelYard\EssoInvoices\Processed",
+    [string]$EssoInvoiceError   = "C:\Imports\FuelYard\EssoInvoices\Failed",
     [string]$UltramarPath     = "C:\Imports\FuelYard\Ultramar",     # 2026-12-12: Ultramar (Parkland Pipeline Commercial) invoice PDFs
     [string]$UltramarArchive  = "C:\Imports\FuelYard\Ultramar\Processed",
     [string]$UltramarError    = "C:\Imports\FuelYard\Ultramar\Failed",
@@ -1592,6 +1601,140 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelTransaction WHERE Source = 'Esso' AND So
 }
 
 # ----------------------------------------------------------------------------
+# Esso invoice list (rebuilt 2026-12-23): Invoice.xlsx, sheet "Invoice", headings in row 1, one row per weekly invoice:
+#   InvoiceNumber, InvoiceDate, TransactionDate (the last purchase), TransactionTime, StartDate, EndDate, Company,
+#   TransactionFee, DefTotal, ReeferTotal, Oil, CashAdvance, MoneyCode, ManualCharge, SubTotal, Tax, InvoiceAmount,
+#   Currency, Status (Paid / blank), ExchangeRate.
+# The list goes back about a year, so most rows are already loaded: usp_FuelSupplierInvoiceLoad adds the new ones and
+# updates the changed ones. A row that can't be read, or for a company other than Cooney Transport, isn't loaded (rejected row).
+# ----------------------------------------------------------------------------
+$EssoInvoiceRequired = @("InvoiceNumber", "InvoiceDate", "StartDate", "EndDate", "SubTotal", "Tax", "InvoiceAmount")
+$EssoInvoiceMoney    = @("TransactionFee", "DefTotal", "ReeferTotal", "Oil", "CashAdvance", "MoneyCode", "ManualCharge", "SubTotal", "Tax", "InvoiceAmount")
+
+function Read-EssoInvoiceList {
+    # Returns @{ Rows; Bad (list of @{ Row; Key; Field; Value; Text }) }
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $out = @{ Rows = New-Object System.Collections.Generic.List[object]; Bad = New-Object System.Collections.Generic.List[object] }
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $ws = $pkg.Workbook.Worksheets[1]
+        if (-not $ws.Dimension) { return $out }
+        $col = @{}
+        for ($c = 1; $c -le $ws.Dimension.End.Column; $c++) { $h = ([string]$ws.Cells[1, $c].Value).Trim(); if ($h) { $col[$h] = $c } }
+        $missing = @($EssoInvoiceRequired | Where-Object { -not $col.ContainsKey($_) })
+        if ($missing.Count) { throw ("Not an Esso invoice list: column(s) {0} missing from row 1." -f ($missing -join ", ")) }
+        $g = { param($r, $name) if ($col.ContainsKey($name)) { $ws.Cells[$r, $col[$name]].Value } else { $null } }
+        for ($r = 2; $r -le $ws.Dimension.End.Row; $r++) {
+            $no = ([string](& $g $r "InvoiceNumber")).Trim()
+            $amtText = ([string](& $g $r "InvoiceAmount")).Trim()
+            if (-not $no) {
+                if ($amtText) { $out.Bad.Add(@{ Row = $r; Key = "row $r"; Field = "InvoiceNumber"; Value = ""; Text = "No invoice number on the row." }) }
+                continue
+            }
+            $company = ([string](& $g $r "Company")).Trim()
+            if ($company -and $company -notmatch '(?i)cooney\s+transport') {
+                $out.Bad.Add(@{ Row = $r; Key = $no; Field = "Company"; Value = $company; Text = "The invoice is for another company, not Cooney Transport." }); continue
+            }
+            $row = [ordered]@{ InvoiceNo = $no; Company = $company }
+            $err = $null
+            foreach ($d in @(@("InvoiceDate", "InvoiceDate"), @("PeriodStart", "StartDate"), @("PeriodEnd", "EndDate"), @("LastTransDate", "TransactionDate"))) {
+                $raw = & $g $r $d[1]
+                $row[$d[0]] = ConvertTo-EssoDate $raw
+                if (-not $row[$d[0]] -and $d[0] -ne "LastTransDate" -and -not $err) { $err = @{ Row = $r; Key = $no; Field = $d[1]; Value = [string]$raw; Text = "The date couldn't be read." } }
+            }
+            foreach ($m in $EssoInvoiceMoney) {
+                $raw = & $g $r $m
+                $txt = ([string]::Format($ci, "{0}", $raw)).Replace(",", "").Replace("$", "").Trim()
+                $n = [decimal]0
+                if ($txt -eq "" -and $EssoInvoiceRequired -notcontains $m) { $row[$m] = $n; continue }
+                if ([decimal]::TryParse($txt, [System.Globalization.NumberStyles]::Float, $ci, [ref]$n)) { $row[$m] = [Math]::Round($n, 2) }
+                elseif (-not $err) { $err = @{ Row = $r; Key = $no; Field = $m; Value = $txt; Text = "The amount couldn't be read." } }
+            }
+            if ($err) { $out.Bad.Add($err); continue }
+            $row["Currency"] = ([string](& $g $r "Currency")).Trim()
+            $row["Status"]   = ([string](& $g $r "Status")).Trim()
+            $out.Rows.Add([PSCustomObject]$row)
+        }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
+    return $out
+}
+
+function Import-EssoInvoices {
+    # Returns @{ Files; Failed; New; Updated }
+    param($Conn)
+    $out = @{ Files = 0; Failed = 0; New = 0; Updated = 0 }
+    if (-not (Test-Path $EssoInvoicePath)) { return $out }
+    $files = @(Get-ChildItem -Path $EssoInvoicePath -File -Filter *.xlsx | Where-Object { $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    if (-not $files.Count) { return $out }
+    foreach ($p in @($EssoInvoiceArchive, $EssoInvoiceError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
+    Import-Module ImportExcel -ErrorAction Stop
+
+    foreach ($file in $files) {
+        $out.Files++
+        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"; $tran = $null
+        $tmp = Join-Path $env:TEMP ("essoinv_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
+        try {
+            Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force      # works while the file is open in Excel
+            $x = Read-EssoInvoiceList -Path $tmp
+            foreach ($b in $x.Bad) {
+                Add-RowException -SourceRow $b.Row -RecordKey $b.Key -FieldName $b.Field -OriginalValue $b.Value -ErrorCode "ROW_NOT_LOADED" -ErrorText $b.Text
+                Write-Log ("{0}: row {1}, invoice {2}: {3} ({4}: '{5}')" -f $file.Name, $b.Row, $b.Key, $b.Text, $b.Field, $b.Value)
+            }
+            if ($x.Bad.Count) { Write-Warning ("{0}: {1} invoice row(s) not loaded." -f $file.Name, $x.Bad.Count) }
+            foreach ($t in $x.Rows) {
+                # Esso rounds each part, so a few cents either way is normal
+                if ([Math]::Abs($t.SubTotal + $t.Tax - $t.InvoiceAmount) -gt 0.05) {
+                    Write-Warning ("{0}: invoice {1}: sub total {2:N2} + tax {3:N2} isn't the invoice amount {4:N2}." -f $file.Name, $t.InvoiceNo, $t.SubTotal, $t.Tax, $t.InvoiceAmount)
+                }
+            }
+            $new = 0; $upd = 0; $same = 0
+            if ($x.Rows.Count) {
+                $load = [guid]::NewGuid()
+                $tran = $Conn.BeginTransaction()
+                foreach ($t in $x.Rows) {
+                    $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran
+                    $cmd.CommandText = @"
+INSERT INTO dbo.FuelSupplierInvoiceStage (LoadID, Supplier, InvoiceNo, InvoiceDate, LastTransDate, PeriodStart, PeriodEnd, Company, TransactionFee, DefTotal,
+    ReeferTotal, Oil, CashAdvance, MoneyCode, ManualCharge, SubTotal, Tax, InvoiceAmount, Currency, Status, SourceFile)
+VALUES (@load, 'Esso', @no, @date, @last, @from, @to, @company, @fee, @def, @reefer, @oil, @cash, @code, @manual, @sub, @tax, @amount, @cur, @status, @file);
+"@
+                    $vals = [ordered]@{ "@load" = $load; "@no" = $t.InvoiceNo; "@date" = $t.InvoiceDate; "@last" = $t.LastTransDate; "@from" = $t.PeriodStart; "@to" = $t.PeriodEnd
+                        "@company" = $t.Company; "@fee" = $t.TransactionFee; "@def" = $t.DefTotal; "@reefer" = $t.ReeferTotal; "@oil" = $t.Oil; "@cash" = $t.CashAdvance
+                        "@code" = $t.MoneyCode; "@manual" = $t.ManualCharge; "@sub" = $t.SubTotal; "@tax" = $t.Tax; "@amount" = $t.InvoiceAmount
+                        "@cur" = $t.Currency; "@status" = $t.Status; "@file" = $file.Name }
+                    foreach ($k in $vals.Keys) { $v = $vals[$k]; if ($null -eq $v -or ($v -is [string] -and $v -eq "")) { $v = [DBNull]::Value }; [void]$cmd.Parameters.AddWithValue($k, $v) }
+                    [void]$cmd.ExecuteNonQuery()
+                }
+                $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran
+                $cmd.CommandText = "EXEC dbo.usp_FuelSupplierInvoiceLoad @LoadID = @load;"
+                [void]$cmd.Parameters.AddWithValue("@load", $load)
+                $rd = $cmd.ExecuteReader()
+                try { if ($rd.Read()) { $new = [int]$rd["Inserted"]; $upd = [int]$rd["Updated"]; $same = [int]$rd["Unchanged"] } } finally { $rd.Close() }
+                $tran.Commit(); $tran = $null
+            }
+            if ($x.Rows.Count -eq 0) { if ($x.Bad.Count) { throw "None of the invoice rows could be loaded." } else { $result = "NoData" } }
+            $out.New += $new; $out.Updated += $upd
+            $fileNote = "Esso invoices: {0} new, {1} updated, {2} unchanged" -f $new, $upd, $same
+            $runCounts = @{ Received = ($x.Rows.Count + $x.Bad.Count); Inserted = $new; Updated = $upd; Rejected = $x.Bad.Count; Duplicate = ($x.Rows.Count - $new - $upd); Skipped = 0 }
+            Write-Log ("{0}: Esso invoice list, {1} invoice(s): {2} new, {3} updated, {4} unchanged." -f $file.Name, $x.Rows.Count, $new, $upd, $same)
+            $ok = $true
+        }
+        catch {
+            if ($tran) { try { $tran.Rollback() } catch { } }
+            $out.Failed++
+            Write-Log ("{0}: FAILED -- {1}" -f $file.Name, $_.Exception.Message) -Level ERROR
+            $fileNote = $_.Exception.Message; $result = "Failed"
+        }
+        finally { if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue } }
+        $dest = $(if ($ok) { $EssoInvoiceArchive } else { $EssoInvoiceError })
+        [void](Complete-ImportFile -File $file -Folder $dest -Result $result -Detail $fileNote -Counts $runCounts -StartedAt $fileStart)
+    }
+    return $out
+}
+
+# ----------------------------------------------------------------------------
 # Ultramar invoices (2026-12-12): Parkland "Pipeline Commercial" cardlock invoices (PDF), dropped in -UltramarPath.
 #   Header:  CUSTOMER NO. / INVOICE NO. / INVOICE DATE / PAYMENT DUE DATE  ->  "10033113  36402  2025-12-31  2026-01-15 ..."
 #   Totals:  TOTAL QUANTITY ... AMOUNT DUE                                 ->  "416.01  16.08  36.19  0.00  60.27  0.00  523.93"
@@ -2646,7 +2789,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 # type, then the readers below run as before (the type folders still work for files dropped straight in).
 #   PDF   Stinson (wostinson.com) -> -StatementPath (statement, invoices) | PetroPass report title -> -PetroPassPath |
 #         any other PDF -> -InvoicePath (Durham and other bulk invoices)
-#   Excel row 1 headings: CardNumber + TransactionDate -> Esso | Number + Vehicle_Number + Card_Status -> card lists |
+#   Excel row 1 headings: CardNumber + TransactionDate -> Esso | InvoiceNumber + InvoiceAmount + StartDate -> Esso invoices | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
 #         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | any other .xls -> Stinson
 #   Anything else -> Inbox\Unknown, with a WARNING.
@@ -2683,6 +2826,7 @@ function Get-FuelInboxKind {
             $h = @{}
             if ($ws.Dimension) { for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) { $v = ([string]$ws.Cells[1, $c].Value).Trim().ToUpperInvariant(); if ($v) { $h[$v] = 1 } } }
             if ($h.ContainsKey("CARDNUMBER") -and $h.ContainsKey("TRANSACTIONDATE")) { return "Esso" }
+            if ($h.ContainsKey("INVOICENUMBER") -and $h.ContainsKey("INVOICEAMOUNT") -and $h.ContainsKey("STARTDATE")) { return "EssoInvoice" }     # Esso's Invoice.xlsx
             if ($h.ContainsKey("NUMBER") -and $h.ContainsKey("VEHICLE_NUMBER") -and $h.ContainsKey("CARD_STATUS")) { return "Cards" }
             if ($h.ContainsKey("STINSON CARD") -and $h.ContainsKey("INVOICE")) { return "Stinson" }
             if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }       # 2026-12-23: Ultramar's card list
@@ -2716,7 +2860,7 @@ function Sort-FuelInbox {
     $files = @(Get-ChildItem -Path $InboxPath -File | Where-Object { $_.Name -notlike '~$*' })
     if (-not $files.Count) { return 0 }
     Import-Module ImportExcel -ErrorAction Stop
-    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; Ultramar = $UltramarPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
+    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
     $n = 0
     foreach ($f in $files) {
         $kind = $null
@@ -2751,6 +2895,7 @@ $bills = @{ Files = 0; Failed = 0; Rows = 0 }
 $invoices = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $petro = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Odometers = 0; Priced = 0 }
 $esso = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
+$essoInv = @{ Files = 0; Failed = 0; New = 0; Updated = 0 }
 $ultra = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $cardLists = @{ Files = 0; Failed = 0; New = 0; Changed = 0 }
 $register = @{ Files = 0; Failed = 0; Rows = 0 }
@@ -2780,6 +2925,9 @@ try {
         $register = Import-CardRegister -Conn $connection    # our card register workbook (script 20), 2026-12-12
     }
     $esso = Import-EssoFiles -Conn $connection
+    if ((Invoke-DataQuery -Conn $connection -Sql "SELECT CASE WHEN OBJECT_ID('dbo.usp_FuelSupplierInvoiceLoad', 'P') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -eq 1) {
+        $essoInv = Import-EssoInvoices -Conn $connection     # Esso's invoice list (Invoice.xlsx)
+    }
     $ultra = Import-UltramarPdfs -Conn $connection           # Ultramar invoices (2026-12-12)
     $stmt = Import-StatementPdfs -Conn $connection
 
@@ -2905,6 +3053,7 @@ SELECT MIN(LastDay) AS FromDay, MAX(LastDay) AS NewestDay FROM (
     if ($cardLists.Files -gt 0) { $message += " Card lists: {0} new card(s), {1} changed, {2} failed." -f $cardLists.New, $cardLists.Changed, $cardLists.Failed }
     if ($ultra.Files -gt 0) { $message += " Ultramar: {0} new, {1} already loaded, {2} failed." -f $ultra.New, $ultra.Skipped, $ultra.Failed }
     if ($esso.Files -gt 0) { $message += " Esso: {0} new, {1} already loaded, {2} failed." -f $esso.New, $esso.Skipped, $esso.Failed }
+    if ($essoInv.Files -gt 0) { $message += " Esso invoices: {0} new, {1} updated, {2} failed." -f $essoInv.New, $essoInv.Updated, $essoInv.Failed }
     if ($petro.Files -gt 0) { $message += " PetroPass: {0} new, {1} already loaded, {2} odometers filled, {3} priced, {4} failed." -f $petro.New, $petro.Skipped, $petro.Odometers, $petro.Priced, $petro.Failed }
     if ($invoices.Files -gt 0) { $message += " Invoices: {0} new, {1} already loaded, {2} failed." -f $invoices.New, $invoices.Skipped, $invoices.Failed }
     if ($bills.Files -gt 0) { $message += " Payables log: {0} file(s) ({1} failed), {2} invoice lines." -f $bills.Files, $bills.Failed, $bills.Rows }

@@ -3,13 +3,15 @@
 Update this file when something is finished or started. Newest first within each area.
 
 ## Repo vs live scripts (found 2026-12-23)
-- **Esso invoice import lost:** the live `Import-FuelYard.ps1` had an Esso invoice step (Invoice.xlsx ->
-  `usp_FuelSupplierInvoiceLoad`) that was never in the repo; it was overwritten on 2026-12-23. To be rebuilt from a sample.
-- **`imports/lib/CooneyImport.psm1` is 1.0.0 (2026-12-01); live is 1.0.4 (2026-12-03).** Never deploy the repo copy.
-- `debian/` and `imports/<feed>/` hold different versions of ps_consumer.py, pnet_oi_loader.py and sg_loader.py; `debian/`
-  looks newer (2026-12-02). Confirm against lamp.
-- Not in the repo at all: table definitions, Data Health checks, feed schedules, SQL Agent jobs, Windows scheduled tasks.
-  `tools/Export-LiveSnapshot.ps1` collects these and the scripts; compare everything once it has been run.
+- **SYSTEMS-PC: done.** All scripts in `C:\PS1` and `C:\Imports\Lib` were compared; 8 imports and the shared module were older in the repo
+  and now hold the live versions (snapshot 2026-12-23).
+- **Esso invoice import:** rebuilt (`imports/fuel-yard/DEPLOY_NOTES_20261223_EssoInvoices.md`), not yet deployed.
+- **lamp: not compared yet.** `debian/` and `imports/<feed>/` hold different versions of ps_consumer.py, pnet_oi_loader.py and
+  sg_loader.py, and the Intranet site itself hasn't been compared with `/var/www/intranet`. Don't deploy either until it has.
+- `Import-GPSData.ps1` and `Import-TruckData.ps1` are in the repo but not in `C:\PS1`, and have no scheduled task there: ask Rob if they are retired.
+- `C:\PS1\tools\256_Import-CustomerRates.sql` (generated, customer rates) is left out of the repo; `rates_import.py` there is older than `Intranet/tools/`.
+- Still not in the repo: Data Health checks, feed schedules, the task list and SQL Agent jobs (Rob's Windows login was denied; needs an
+  SSMS export with an admin login).
 
 ## Fuel (data)
 - **Payables log (Cardlock workbook) fixes**, then re-drop it in the fuel Inbox; FUEL_ESSO_PAYABLES clears on its own:
