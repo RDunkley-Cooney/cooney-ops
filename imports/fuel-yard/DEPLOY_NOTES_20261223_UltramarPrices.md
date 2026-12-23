@@ -5,7 +5,7 @@
 - `vFuelPriceCheck` compares each Ultramar purchase with the station's price (off when more than $0.10 apart). Data Health: `FUEL_PRICE_CHECK`.
 - All 73 fills of Dec 1 - 23 equal the report, within a cent, with Saturday's price used on Monday. **Sunday is assumed the same: no Sunday fill seen yet.**
 - 10 stations have Diesel listed with no tax at an unreal price (one marked CLOSED): stored, but not shown or compared.
-- Dates can overlap; a price that changed is updated. No schedule (late flag) is set for this file yet.
+- Dates can overlap; a price that changed is updated. Pulled every weekday, flagged late after 17:00 from Dec 28 (script 28, with the transaction log).
 
 **Page:** Fuel Pricing > "Ultramar stations" button (Summary by location tile), `/fuel/pricing/stations/`. Same access as Fuel Pricing, so nothing to register.
 
@@ -16,6 +16,8 @@ Includes what was still to install from `DEPLOY_NOTES_20261223_UltramarTransacti
 3. Drop the price report in `C:\Imports\FuelYard\Inbox`, not before step 2: the old script takes it for a Stinson file. Run Task 31.
 4. SSMS: `Intranet/sql/284_Register-FuelDeclined.sql`.
 5. lamp: back up, then drag `fuel`, `includes` and `it` onto `/var/www/intranet`.
+
+6. SSMS: `28_UltramarDailySchedules.sql`.
 
 ## Check
 Log: "14122 in the file, 3381 kept for ON / QC: 3381 new", then "73 purchase(s) compared with the price report, 0 billed at another price".

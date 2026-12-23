@@ -7,7 +7,7 @@ purchases the authorization report made. The invoice still replaces them later a
 - `FUEL_LOG_CHECK` also lists invoices that billed another amount than the log.
 - SYSTEMS-PC has no Excel, so the .xls is read as displayed: litres rounded to 0.01, credits as (12.34). The Grand Total check allows for
   that rounding since the second PS1 of 2026-12-23 (the first allowed only 0.01 L in all, and a longer log could have been refused).
-- Fills must add up to the file's Grand Total, or nothing loads. Dates can overlap. No schedule (late flag) is set for this file yet.
+- Fills must add up to the file's Grand Total, or nothing loads. Dates can overlap. Pulled every weekday; late flag in script 28.
 
 **Declined cards:** a red bar on Fuel Reporting (last 7 days; not on Home) and a page, Fuel > Declined Fuel Cards (`/fuel/declined/`), from
 the authorization report. An Ultramar card's detail on Fuel Cards lists its refusals too. Seen by whoever may open the page
