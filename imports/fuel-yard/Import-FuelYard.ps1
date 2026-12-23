@@ -82,6 +82,9 @@
       (script 26). Its amounts are the billed ones (taxes in): usp_FuelCardTransactionLogApply puts them, with the reference
       number, on the purchases the authorization report made. The invoice still has the last word.
 
+    ULTRAMAR PRICES (2026-12-23): Ultramar's price report (.xls: price per litre by station and day) in -UltramarPricePath ->
+      dbo.FuelStationPrice (script 27), Ontario and Quebec only (-UltramarPriceProvinces). vFuelPriceCheck compares each purchase with it.
+
     ESSO INVOICES (rebuilt 2026-12-23; the first version was never in the repo): Esso's invoice list (Invoice.xlsx, about a
       year back, one row per weekly invoice) in -EssoInvoicePath -> dbo.FuelSupplierInvoice, Supplier 'Esso', through
       dbo.FuelSupplierInvoiceStage and dbo.usp_FuelSupplierInvoiceLoad: new invoices are added, changed ones (e.g. Paid)
@@ -180,6 +183,10 @@ param(
     [string]$UltramarLogPath    = "C:\Imports\FuelYard\UltramarLog",           # Ultramar's transaction log (.xls)
     [string]$UltramarLogArchive = "C:\Imports\FuelYard\UltramarLog\Processed",
     [string]$UltramarLogError   = "C:\Imports\FuelYard\UltramarLog\Failed",
+    [string]$UltramarPricePath    = "C:\Imports\FuelYard\UltramarPrices",        # Ultramar's price report (.xls)
+    [string]$UltramarPriceArchive = "C:\Imports\FuelYard\UltramarPrices\Processed",
+    [string]$UltramarPriceError   = "C:\Imports\FuelYard\UltramarPrices\Failed",
+    [string[]]$UltramarPriceProvinces = @("ON", "QC"),                          # the report covers eight provinces; only these are kept
     [string]$EssoInvoicePath    = "C:\Imports\FuelYard\EssoInvoices",            # Esso's invoice list (Invoice.xlsx), about weekly
     [string]$EssoInvoiceArchive = "C:\Imports\FuelYard\EssoInvoices\Processed",
     [string]$EssoInvoiceError   = "C:\Imports\FuelYard\EssoInvoices\Failed",
@@ -2328,6 +2335,180 @@ function Invoke-UltramarLogApply {
     }
 }
 
+# ----------------------------------------------------------------------------
+# Ultramar price report (2026-12-23), .xls: "Account No : ...", "Prices Date From ... To ...", then a heading row:
+#   Effective Date | Site No | Site Description | Province | Product | Price (Before Tax) | Tax Total | Price (After Tax)
+# One row per station, product and day for the whole country (about 600 a day). Nothing is added up in it.
+# ----------------------------------------------------------------------------
+function Find-UltramarPriceHeader {
+    # The sheet and heading row of a price report, or $null: @{ Sheet; Row; Col (heading -> column) }
+    param($Pkg)
+    foreach ($ws in $Pkg.Workbook.Worksheets) {
+        if (-not $ws.Dimension) { continue }
+        for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 40); $r++) {
+            $col = @{}
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $h = (([string]$ws.Cells[$r, $c].Value) -replace '\s+', ' ').Trim().ToUpperInvariant()
+                if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
+            }
+            if ($col.ContainsKey("EFFECTIVE DATE") -and $col.ContainsKey("SITE NO") -and $col.ContainsKey("PRICE (AFTER TAX)")) {
+                return @{ Sheet = $ws; Row = $r; Col = $col }
+            }
+        }
+    }
+    return $null
+}
+
+function Read-UltramarPrices {
+    # Returns @{ Data (a DataTable, one row per day, site and product); From; To; Total (rows in the file); Clash (same key, another price) }
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture; $fl = [System.Globalization.NumberStyles]::Float
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $x = Find-UltramarPriceHeader -Pkg $pkg
+        if (-not $x) { throw "Not an Ultramar price report: no heading row with Effective Date, Site No and Price (After Tax)." }
+        $ws = $x.Sheet; $col = $x.Col
+        $missing = @(@("SITE DESCRIPTION", "PROVINCE", "PRODUCT", "PRICE (BEFORE TAX)", "TAX TOTAL") | Where-Object { -not $col.ContainsKey($_) })
+        if ($missing.Count) { throw ("Ultramar price report: column(s) {0} missing." -f ($missing -join ", ")) }
+        $acct = $null
+        for ($r = 1; $r -lt $x.Row; $r++) {
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $cv = [string]$ws.Cells[$r, $c].Value       # on its own line: PowerShell 5.1 can't read [$r, $c] inside a method call
+                $m = [regex]::Match($cv, '(?i)Account\s*No\s*:\s*(\d+)'); if ($m.Success) { $acct = $m.Groups[1].Value }
+            }
+        }
+        if ($acct -ne $UltramarCardAccount) { throw ("Ultramar price report: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $UltramarCardAccount) }
+        $dt = New-Object System.Data.DataTable
+        foreach ($n in @("PriceDate", "Site", "SiteName", "Province", "ProductName", "PriceBeforeTax", "TaxTotal", "PriceAfterTax")) {
+            $type = $(if ($n -eq "PriceDate") { [datetime] } elseif ($n -like "Price*" -or $n -eq "TaxTotal") { [decimal] } else { [string] })
+            [void]$dt.Columns.Add($n, $type)
+        }
+        $cD = $col["EFFECTIVE DATE"]; $cS = $col["SITE NO"]; $cN = $col["SITE DESCRIPTION"]; $cP = $col["PROVINCE"]; $cG = $col["PRODUCT"]
+        $cB = $col["PRICE (BEFORE TAX)"]; $cT = $col["TAX TOTAL"]; $cA = $col["PRICE (AFTER TAX)"]
+        $seen = @{}; $total = 0; $clash = 0; $from = $null; $to = $null; $last = $ws.Dimension.End.Row
+        for ($r = $x.Row + 1; $r -le $last; $r++) {
+            $prov = [string]$ws.Cells[$r, $cP].Value
+            if (-not $prov) { continue }
+            $total++
+            $prov = $prov.Trim().ToUpperInvariant()
+            if ($UltramarPriceProvinces -notcontains $prov) { continue }
+            $raw = $ws.Cells[$r, $cD].Value
+            $day = $null
+            if ($raw -is [datetime]) { $day = $raw.Date }
+            elseif ($raw -is [double]) { $day = [datetime]::FromOADate($raw).Date }
+            else { $d = [datetime]::MinValue; if ([datetime]::TryParse([string]$raw, $ci, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { $day = $d.Date } }
+            $site = [string]$ws.Cells[$r, $cS].Value; $site = $site.Trim().TrimStart('0')
+            $prod = [string]$ws.Cells[$r, $cG].Value; $prod = $prod.Trim()
+            $name = [string]$ws.Cells[$r, $cN].Value; $name = ($name -replace '\s+', ' ').Trim()
+            if (-not $day -or -not $site -or -not $prod) { throw ("Ultramar price report, row {0}: no date, site or product that can be read; nothing loaded." -f $r) }
+            $v = @(foreach ($c in @($cB, $cT, $cA)) { $cv = $ws.Cells[$r, $c].Value; $cv = ([string]$cv).Replace("$", "").Replace(",", "").Trim(); $q = [decimal]0
+                if (-not [decimal]::TryParse($cv, $fl, $ci, [ref]$q)) { throw ("Ultramar price report, row {0}: the price '{1}' can't be read; nothing loaded." -f $r, $cv) }; $q })
+            if ([Math]::Abs($v[0] + $v[1] - $v[2]) -gt 0.001) { throw ("Ultramar price report, row {0}: {1} + {2} tax isn't {3}; nothing loaded." -f $r, $v[0], $v[1], $v[2]) }
+            if ($null -eq $from -or $day -lt $from) { $from = $day }; if ($null -eq $to -or $day -gt $to) { $to = $day }
+            # a station can be listed under two names (26301: "St-Louis-de-Blandford" and "xxx, boul. Renault"): one row, the real name
+            $key = "{0}|{1}|{2}" -f $day.ToString("yyyyMMdd", $ci), $site, $prod
+            if ($seen.ContainsKey($key)) {
+                $o = $seen[$key]
+                if ($o["PriceAfterTax"] -ne $v[2]) { $clash++ }
+                if (([string]$o["SiteName"]) -like "xxx*") { $o["SiteName"] = $name }
+                continue
+            }
+            $row = $dt.NewRow()
+            $row["PriceDate"] = $day; $row["Site"] = $site; $row["SiteName"] = $name; $row["Province"] = $prov; $row["ProductName"] = $prod
+            $row["PriceBeforeTax"] = $v[0]; $row["TaxTotal"] = $v[1]; $row["PriceAfterTax"] = $v[2]
+            $dt.Rows.Add($row); $seen[$key] = $row
+        }
+        if ($total -gt 0 -and $dt.Rows.Count -eq 0) { throw ("Ultramar price report: {0} prices, none for {1}; nothing loaded." -f $total, ($UltramarPriceProvinces -join " / ")) }
+        return @{ Data = $dt; From = $from; To = $to; Total = $total; Clash = $clash }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
+}
+
+function Import-UltramarPrices {
+    # Returns @{ Files; Failed; New; Updated; Skipped }
+    param($Conn)
+    $out = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
+    if (-not (Test-Path $UltramarPricePath)) { return $out }
+    $files = @(Get-ChildItem -Path $UltramarPricePath -File | Where-Object { $_.Extension -in @(".xlsx", ".xls") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    if (-not $files.Count) { return $out }
+    foreach ($p in @($UltramarPriceArchive, $UltramarPriceError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
+    Import-Module ImportExcel -ErrorAction Stop
+
+    foreach ($file in $files) {
+        $out.Files++
+        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"; $tran = $null
+        $tmp = Join-Path $env:TEMP ("ulprice_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
+        try {
+            if ($file.Name -notlike "Ultramar_Prices*") {
+                $nn = "Ultramar_Prices_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd"), $file.Extension.ToLower()
+                if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "Ultramar_Prices_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss"), $file.Extension.ToLower() }
+                Write-Log ("{0}: Ultramar price report, renamed {1}" -f $file.Name, $nn)
+                $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
+            }
+            if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.FuelStationPrice', 'U') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) {
+                throw "Script 27_FuelStationPrice.sql isn't on the server yet; run it, then drop the report again."
+            }
+            if ($file.Extension -ieq ".xls") { $tmp = Convert-XlsToXlsx -Path $file.FullName }
+            else { Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force }
+            $x = Read-UltramarPrices -Path $tmp
+            if ($x.From) { Add-ImportDataDay $x.From }; if ($x.To) { Add-ImportDataDay $x.To }
+            if ($x.Clash) { Write-Warning ("{0}: {1} station price(s) listed twice with different prices; the first one is kept." -f $file.Name, $x.Clash) }
+            $tran = $Conn.BeginTransaction()
+            $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran
+            $cmd.CommandText = @"
+IF OBJECT_ID('tempdb..#UltramarPrice') IS NOT NULL DROP TABLE #UltramarPrice;
+CREATE TABLE #UltramarPrice (PriceDate date NOT NULL, Site varchar(20) COLLATE DATABASE_DEFAULT NOT NULL, SiteName varchar(100) COLLATE DATABASE_DEFAULT NULL, Province varchar(10) COLLATE DATABASE_DEFAULT NOT NULL,
+    ProductName varchar(60) COLLATE DATABASE_DEFAULT NOT NULL, PriceBeforeTax decimal(9, 4) NOT NULL, TaxTotal decimal(9, 4) NOT NULL, PriceAfterTax decimal(9, 4) NOT NULL);
+"@
+            [void]$cmd.ExecuteNonQuery()
+            if ($x.Data.Rows.Count) { Write-Bulk -Conn $Conn -Table "#UltramarPrice" -Data $x.Data -Transaction $tran }
+            $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran; $cmd.CommandTimeout = 300
+            $cmd.CommandText = @"
+UPDATE P SET PriceBeforeTax = N.PriceBeforeTax, TaxTotal = N.TaxTotal, PriceAfterTax = N.PriceAfterTax, SourceFile = @file, UpdatedAt = GETDATE()
+FROM dbo.FuelStationPrice P JOIN #UltramarPrice N ON P.Supplier = 'Ultramar' AND P.PriceDate = N.PriceDate AND P.Site = N.Site AND P.ProductName = N.ProductName
+WHERE P.PriceBeforeTax <> N.PriceBeforeTax OR P.TaxTotal <> N.TaxTotal OR P.PriceAfterTax <> N.PriceAfterTax;
+SELECT @@ROWCOUNT;
+"@
+            [void]$cmd.Parameters.AddWithValue("@file", $file.Name)
+            $upd = [int]$cmd.ExecuteScalar()
+            $cmd.CommandText = @"
+INSERT INTO dbo.FuelStationPrice (Supplier, PriceDate, Site, SiteName, Province, ProductName, PriceBeforeTax, TaxTotal, PriceAfterTax, SourceFile)
+SELECT 'Ultramar', N.PriceDate, N.Site, N.SiteName, N.Province, N.ProductName, N.PriceBeforeTax, N.TaxTotal, N.PriceAfterTax, @file
+FROM #UltramarPrice N
+WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelStationPrice P WHERE P.Supplier = 'Ultramar' AND P.PriceDate = N.PriceDate AND P.Site = N.Site AND P.ProductName = N.ProductName);
+SELECT @@ROWCOUNT;
+"@
+            $new = [int]$cmd.ExecuteScalar()
+            $tran.Commit(); $tran = $null
+            $kept = $x.Data.Rows.Count; $skip = $kept - $new - $upd
+            $out.New += $new; $out.Updated += $upd; $out.Skipped += $skip
+            if ($kept -eq 0) { $result = "NoData" } elseif ($new + $upd -eq 0) { $result = "Duplicate" }
+            $fileNote = "Ultramar prices: {0} rows inserted, {1} updated, {2} duplicate" -f $new, $upd, $skip
+            $runCounts = @{ Received = $x.Total; Inserted = $new; Updated = $upd; Rejected = 0; Duplicate = $skip; Skipped = ($x.Total - $kept) }
+            Write-Log ("{0}: Ultramar prices {1} to {2}: {3} in the file, {4} kept for {5}: {6} new, {7} changed, {8} already loaded." -f $file.Name,
+                $(if ($x.From) { $x.From.ToString("yyyy-MM-dd") } else { "-" }), $(if ($x.To) { $x.To.ToString("yyyy-MM-dd") } else { "-" }), $x.Total, $kept, ($UltramarPriceProvinces -join " / "), $new, $upd, $skip)
+            $ok = $true
+        }
+        catch {
+            if ($tran) { try { $tran.Rollback() } catch { } }
+            $out.Failed++
+            Write-Log ("{0}: FAILED -- {1}" -f $file.Name, $_.Exception.Message) -Level ERROR
+            $fileNote = $_.Exception.Message; $result = "Failed"
+        }
+        finally { if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue } }
+        $dest = $(if ($ok) { $UltramarPriceArchive } else { $UltramarPriceError })
+        [void](Complete-ImportFile -File $file -Folder $dest -Result $result -Detail $fileNote -Counts $runCounts -StartedAt $fileStart)
+    }
+    if ($out.New + $out.Updated -gt 0) {
+        try {
+            $k = (Invoke-DataQuery -Conn $Conn -Sql "SELECT COUNT(*) AS N, ISNULL(SUM(CASE WHEN PriceStatus <> 'Match' THEN 1 ELSE 0 END), 0) AS Differs FROM dbo.vFuelPriceCheck;").Rows[0]
+            Write-Log ("Ultramar prices: {0} purchase(s) compared with the price report, {1} billed at another price." -f $k.N, $k.Differs)
+        }
+        catch { Write-Warning ("Ultramar prices are loaded, but the purchases couldn't be compared (vFuelPriceCheck): {0}" -f $_.Exception.Message) }
+    }
+    return $out
+}
+
 function Read-CardList {
     param([string]$Path)
     $rows = New-Object System.Collections.Generic.List[object]
@@ -2768,9 +2949,11 @@ function Convert-XlsToXlsx {
             $dt = New-Object System.Data.DataTable
             try { [void](New-Object System.Data.OleDb.OleDbDataAdapter($cmd)).Fill($dt) } catch { continue }
             $ws = $pkg.Workbook.Worksheets.Add($name)
-            for ($r = 0; $r -lt $dt.Rows.Count; $r++) {
-                for ($c = 0; $c -lt $dt.Columns.Count; $c++) {
-                    $v = $dt.Rows[$r][$c]
+            $nr = $dt.Rows.Count; $nc = $dt.Columns.Count
+            for ($r = 0; $r -lt $nr; $r++) {
+                $vals = $dt.Rows[$r].ItemArray       # in one go: Ultramar's price report has 14,000 rows (2026-12-23)
+                for ($c = 0; $c -lt $nc; $c++) {
+                    $v = $vals[$c]
                     if ($v -is [DBNull] -or $null -eq $v) { continue }
                     $cell = $ws.Cells[($r + 1), ($c + 1)]
                     if ($v -is [datetime]) { $cell.Value = $v; $cell.Style.Numberformat.Format = "yyyy-mm-dd hh:mm:ss"; continue }
@@ -3141,7 +3324,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 #         any other PDF -> -InvoicePath (Durham and other bulk invoices)
 #   Excel row 1 headings: CardNumber + TransactionDate -> Esso | InvoiceNumber + InvoiceAmount + StartDate -> Esso invoices | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
-#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | Card No + Site No + Trans. Date + Reference no (any row) -> Ultramar transaction log | any other .xls -> Stinson
+#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | Card No + Site No + Trans. Date + Reference no (any row) -> Ultramar transaction log | Effective Date + Site No + Price (After Tax) (any row) -> Ultramar prices | any other .xls -> Stinson
 #   Anything else -> Inbox\Unknown, with a WARNING.
 # ----------------------------------------------------------------------------
 function Get-FuelInboxKind {
@@ -3155,12 +3338,12 @@ function Get-FuelInboxKind {
         return "Invoice"
     }
     if ($ext -eq ".xls") {
-        # 2026-12-23: Ultramar's card list, authorization report and transaction log are .xls too; any other .xls is still taken as Stinson's
+        # 2026-12-23: Ultramar's card list, authorization report, transaction log and price report are .xls too; any other .xls is still taken as Stinson's
         $x = $null
         try {
             $x = Convert-XlsToXlsx -Path $File.FullName
             $pkg = Open-ExcelPackage -Path $x
-            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }; if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }; if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" } } finally { Close-ExcelPackage $pkg -NoSave }
+            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }; if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }; if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" }; if (Find-UltramarPriceHeader -Pkg $pkg) { return "UltramarPrices" } } finally { Close-ExcelPackage $pkg -NoSave }
         }
         catch { Write-Warning ("Inbox: {0} couldn't be opened to tell Ultramar's files from a Stinson file, taken as Stinson: {1}" -f $File.Name, $_.Exception.Message) }
         finally { if ($x -and (Test-Path $x)) { Remove-Item $x -Force -ErrorAction SilentlyContinue } }
@@ -3182,6 +3365,7 @@ function Get-FuelInboxKind {
             if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }       # 2026-12-23: Ultramar's card list
             if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }
             if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" }
+            if (Find-UltramarPriceHeader -Pkg $pkg) { return "UltramarPrices" }
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {
@@ -3212,7 +3396,7 @@ function Sort-FuelInbox {
     $files = @(Get-ChildItem -Path $InboxPath -File | Where-Object { $_.Name -notlike '~$*' })
     if (-not $files.Count) { return 0 }
     Import-Module ImportExcel -ErrorAction Stop
-    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
+    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; UltramarPrices = $UltramarPricePath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
     $n = 0
     foreach ($f in $files) {
         $kind = $null
@@ -3250,6 +3434,7 @@ $esso = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $essoInv = @{ Files = 0; Failed = 0; New = 0; Updated = 0 }
 $ultraAuth = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Denied = 0 }
 $ultraLog = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
+$ultraPrice = @{ Files = 0; Failed = 0; New = 0; Updated = 0; Skipped = 0 }
 $ultra = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $cardLists = @{ Files = 0; Failed = 0; New = 0; Changed = 0 }
 $register = @{ Files = 0; Failed = 0; Rows = 0 }
@@ -3289,6 +3474,7 @@ try {
     $ultraLog = Import-UltramarLog -Conn $connection         # Ultramar transaction log (2026-12-23), after the purchases it prices
     try { Invoke-UltramarLogApply -Conn $connection }
     catch { Write-Warning ("The Ultramar transaction log's amounts couldn't be put on the purchases (usp_FuelCardTransactionLogApply): {0}" -f $_.Exception.Message) }
+    $ultraPrice = Import-UltramarPrices -Conn $connection    # Ultramar price report (2026-12-23), after the amounts it is compared with
     $stmt = Import-StatementPdfs -Conn $connection
 
     # --- Source file ------------------------------------------------------------
@@ -3414,6 +3600,7 @@ SELECT MIN(LastDay) AS FromDay, MAX(LastDay) AS NewestDay FROM (
     if ($ultra.Files -gt 0) { $message += " Ultramar: {0} new, {1} already loaded, {2} failed." -f $ultra.New, $ultra.Skipped, $ultra.Failed }
     if ($ultraAuth.Files -gt 0) { $message += " Ultramar authorizations: {0} new ({1} denied), {2} already loaded, {3} failed." -f $ultraAuth.New, $ultraAuth.Denied, $ultraAuth.Skipped, $ultraAuth.Failed }
     if ($ultraLog.Files -gt 0) { $message += " Ultramar transaction log: {0} new, {1} changed, {2} already loaded, {3} failed." -f $ultraLog.New, $ultraLog.Updated, $ultraLog.Skipped, $ultraLog.Failed }
+    if ($ultraPrice.Files -gt 0) { $message += " Ultramar prices: {0} new, {1} changed, {2} already loaded, {3} failed." -f $ultraPrice.New, $ultraPrice.Updated, $ultraPrice.Skipped, $ultraPrice.Failed }
     if ($esso.Files -gt 0) { $message += " Esso: {0} new, {1} already loaded, {2} failed." -f $esso.New, $esso.Skipped, $esso.Failed }
     if ($essoInv.Files -gt 0) { $message += " Esso invoices: {0} new, {1} updated, {2} failed." -f $essoInv.New, $essoInv.Updated, $essoInv.Failed }
     if ($petro.Files -gt 0) { $message += " PetroPass: {0} new, {1} already loaded, {2} odometers filled, {3} priced, {4} failed." -f $petro.New, $petro.Skipped, $petro.Odometers, $petro.Priced, $petro.Failed }
