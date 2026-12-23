@@ -74,6 +74,10 @@
       -> dbo.FuelTransaction, Source 'Esso' (one row per product on each transaction: Diesel / DEF / Other = reefer;
       key card|date time|product|litres; rows already loaded are skipped). Matched to the monthly card file like PetroPass.
 
+    ULTRAMAR AUTHORIZATIONS (2026-12-23): the daily authorization report (.xls) in -UltramarAuthPath -> every row in
+      dbo.FuelCardAuthorization (script 25). Accepted completions become Ultramar purchases right away, without a price;
+      the invoice PDF adds it to the same purchase later (usp_FuelCardAuthorizationApply), so nothing is there twice.
+
     ESSO INVOICES (rebuilt 2026-12-23; the first version was never in the repo): Esso's invoice list (Invoice.xlsx, about a
       year back, one row per weekly invoice) in -EssoInvoicePath -> dbo.FuelSupplierInvoice, Supplier 'Esso', through
       dbo.FuelSupplierInvoiceStage and dbo.usp_FuelSupplierInvoiceLoad: new invoices are added, changed ones (e.g. Paid)
@@ -166,6 +170,9 @@ param(
     [string]$EssoPath         = "C:\Imports\FuelYard\Esso",         # Esso card transactions (Transactions.xlsx), daily
     [string]$EssoArchive      = "C:\Imports\FuelYard\Esso\Processed",
     [string]$EssoError        = "C:\Imports\FuelYard\Esso\Failed",
+    [string]$UltramarAuthPath    = "C:\Imports\FuelYard\UltramarAuth",          # Ultramar's authorization report (.xls), daily
+    [string]$UltramarAuthArchive = "C:\Imports\FuelYard\UltramarAuth\Processed",
+    [string]$UltramarAuthError   = "C:\Imports\FuelYard\UltramarAuth\Failed",
     [string]$EssoInvoicePath    = "C:\Imports\FuelYard\EssoInvoices",            # Esso's invoice list (Invoice.xlsx), about weekly
     [string]$EssoInvoiceArchive = "C:\Imports\FuelYard\EssoInvoices\Processed",
     [string]$EssoInvoiceError   = "C:\Imports\FuelYard\EssoInvoices\Failed",
@@ -1645,7 +1652,7 @@ function Read-EssoInvoiceList {
             }
             foreach ($m in $EssoInvoiceMoney) {
                 $raw = & $g $r $m
-                $txt = ([string]::Format($ci, "{0}", $raw)).Replace(",", "").Replace("$", "").Trim()
+                $txt = ([string]$raw).Replace(",", "").Replace("$", "").Trim()
                 $n = [decimal]0
                 if ($txt -eq "" -and $EssoInvoiceRequired -notcontains $m) { $row[$m] = $n; continue }
                 if ([decimal]::TryParse($txt, [System.Globalization.NumberStyles]::Float, $ci, [ref]$n)) { $row[$m] = [Math]::Round($n, 2) }
@@ -1976,6 +1983,171 @@ function Read-UltramarCardList {
         return @{ Rows = $rows }
     }
     finally { Close-ExcelPackage $pkg -NoSave }
+}
+
+# ----------------------------------------------------------------------------
+# Ultramar authorization report (2026-12-23), .xls: "Account No : ...", "Transaction Date From ... To ...", then a heading row:
+#   Date | Card (last 4) | Site | Status | Trx Type | Prompt | Error Code | Secure ID (stars) | Driver/Vehicle | Product | Prod. Qty (L) |
+#   Appr. No | Product loaded (L) | Merch. Daily Sub-total($) | Merch. ($) | Odometer | Job No/Unit No
+# A fill has a Pre-authorization row and a Completion row; Prod. Qty on the completion is that product's litres ("Product loaded" adds
+# up the visit's diesel and DEF). The report can be pulled for any dates: rows already loaded are skipped.
+# ----------------------------------------------------------------------------
+function Find-UltramarAuthHeader {
+    # The sheet and heading row of an authorization report, or $null: @{ Sheet; Row; Col (heading -> column) }
+    param($Pkg)
+    foreach ($ws in $Pkg.Workbook.Worksheets) {
+        if (-not $ws.Dimension) { continue }
+        for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 40); $r++) {
+            $col = @{}
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $h = (([string]$ws.Cells[$r, $c].Value) -replace '\s+', ' ').Trim().ToUpperInvariant()
+                if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
+            }
+            if ($col.ContainsKey("CARD") -and $col.ContainsKey("SITE") -and $col.ContainsKey("TRX TYPE") -and $col.ContainsKey("ERROR CODE")) {
+                return @{ Sheet = $ws; Row = $r; Col = $col }
+            }
+        }
+    }
+    return $null
+}
+
+function Read-UltramarAuth {
+    # Returns @{ Rows; From; To }. One row that can't be read fails the whole file, so a changed layout is noticed.
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $x = Find-UltramarAuthHeader -Pkg $pkg
+        if (-not $x) { throw "Not an Ultramar authorization report: no heading row with Card, Site, Trx Type and Error Code." }
+        $ws = $x.Sheet; $col = $x.Col
+        $missing = @(@("DATE", "STATUS", "DRIVER/VEHICLE", "PRODUCT", "PROD. QTY (L)", "ODOMETER") | Where-Object { -not $col.ContainsKey($_) })
+        if ($missing.Count) { throw ("Ultramar authorization report: column(s) {0} missing." -f ($missing -join ", ")) }
+        $acct = $null; $from = $null; $to = $null
+        for ($r = 1; $r -lt $x.Row; $r++) {
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
+                $cv = [string]$ws.Cells[$r, $c].Value       # on its own line: PowerShell 5.1 can't read [$r, $c] inside a method call
+                $m = [regex]::Match($cv, '(?i)Account\s*No\s*:\s*(\d+)'); if ($m.Success) { $acct = $m.Groups[1].Value }
+                $m = [regex]::Match($cv, '(?i)From\s+(\d{4}-\d{2}-\d{2})\s+To\s+(\d{4}-\d{2}-\d{2})')
+                if ($m.Success) {
+                    $from = [datetime]::ParseExact($m.Groups[1].Value, "yyyy-MM-dd", $ci); $to = [datetime]::ParseExact($m.Groups[2].Value, "yyyy-MM-dd", $ci)
+                }
+            }
+        }
+        if ($acct -ne $UltramarCardAccount) { throw ("Ultramar authorization report: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $UltramarCardAccount) }
+        $t = { param($r, $name) if ($col.ContainsKey($name)) { $cv = $ws.Cells[$r, $col[$name]].Value; ([string]$cv).Trim() } else { "" } }
+        $n = { param($r, $name) $v = (& $t $r $name).Replace(",", "").Replace("$", ""); if ($v -eq "") { [decimal]0 } else { [decimal]::Parse($v, [System.Globalization.NumberStyles]::Float, $ci) } }
+        $rows = New-Object System.Collections.Generic.List[object]; $seen = @{}
+        for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
+            $card = & $t $r "CARD"
+            $type = & $t $r "TRX TYPE"
+            if (-not $card -and -not $type) { continue }
+            if ($card -notmatch '^\d{1,4}$') { throw ("Ultramar authorization report, row {0}: the card '{1}' isn't 4 digits; nothing loaded." -f $r, $card) }
+            $card = $card.PadLeft(4, '0')
+            $raw = $ws.Cells[$r, $col["DATE"]].Value
+            $when = $null
+            if ($raw -is [datetime]) { $when = $raw }
+            elseif ($raw -is [double]) { $when = [datetime]::FromOADate($raw) }
+            else { $d = [datetime]::MinValue; if ([datetime]::TryParse([string]$raw, $ci, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { $when = $d } }
+            if (-not $when) { throw ("Ultramar authorization report, row {0}: the date '{1}' can't be read; nothing loaded." -f $r, $raw) }
+            $when = [datetime]::new([long]([Math]::Round($when.Ticks / 10000000.0) * 10000000))       # whole seconds
+            $qty = & $n $r "PROD. QTY (L)"
+            $site = & $t $r "SITE"; $status = & $t $r "STATUS"; $prod = & $t $r "PRODUCT"
+            $unit = (& $t $r "DRIVER/VEHICLE").TrimStart('0').ToUpperInvariant()
+            $odo = 0; if (-not [int]::TryParse((& $t $r "ODOMETER"), [ref]$odo)) { $odo = 0 }
+            $job = & $t $r "JOB NO/UNIT NO"
+            # the row's own values make its key; rows exactly alike are numbered
+            $key = "{0}|{1}|{2}|{3}|{4}|{5}|{6}" -f $when.ToString("yyyyMMddHHmmss", $ci), $card, $site, $type, $status, $prod, $qty.ToString("0.000", $ci)
+            $seen[$key] = 1 + [int]$seen[$key]
+            $rows.Add([PSCustomObject]@{ Row = $r; Key = ("{0}|{1}" -f $key, $seen[$key]); Time = $when; Card = ($UltramarCardPrefix + $card); Site = $site; Status = $status; Type = $type
+                Error = (& $t $r "ERROR CODE"); Unit = $unit; ProductType = $(if ($prod) { Get-InvoiceProductType $prod } else { $null }); Product = $prod
+                Litres = $qty; Loaded = (& $n $r "PRODUCT LOADED (L)"); Approval = (& $t $r "APPR. NO")
+                SubTotal = (& $n $r "MERCH. DAILY SUB-TOTAL($)"); Merch = (& $n $r "MERCH. ($)")
+                Odometer = $(if ($odo -gt 0) { $odo } else { $null }); Job = $(if ($job -match '[1-9A-Za-z]') { $job } else { $null }) })
+        }
+        return @{ Rows = $rows; From = $from; To = $to }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
+}
+
+function Import-UltramarAuth {
+    # Returns @{ Files; Failed; New; Skipped; Denied }
+    param($Conn)
+    $out = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Denied = 0 }
+    if (-not (Test-Path $UltramarAuthPath)) { return $out }
+    $files = @(Get-ChildItem -Path $UltramarAuthPath -File | Where-Object { $_.Extension -in @(".xlsx", ".xls") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    if (-not $files.Count) { return $out }
+    foreach ($p in @($UltramarAuthArchive, $UltramarAuthError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
+    Import-Module ImportExcel -ErrorAction Stop
+
+    foreach ($file in $files) {
+        $out.Files++
+        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"; $tran = $null
+        $tmp = Join-Path $env:TEMP ("ulauth_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
+        try {
+            # Ultramar's file name says nothing (a long code): give it one its feed schedule knows
+            if ($file.Name -notlike "Ultramar_Auth*") {
+                $nn = "Ultramar_Authorizations_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd"), $file.Extension.ToLower()
+                if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "Ultramar_Authorizations_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss"), $file.Extension.ToLower() }
+                Write-Log ("{0}: Ultramar authorization report, renamed {1}" -f $file.Name, $nn)
+                $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
+            }
+            if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.FuelCardAuthorization', 'U') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) {
+                throw "Script 25_FuelCardAuthorization.sql isn't on the server yet; run it, then drop the report again."
+            }
+            if ($file.Extension -ieq ".xls") { $tmp = Convert-XlsToXlsx -Path $file.FullName }
+            else { Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force }
+            $x = Read-UltramarAuth -Path $tmp
+            if ($x.From) { Add-ImportDataDay $x.From }; if ($x.To) { Add-ImportDataDay $x.To }
+            $odd = @($x.Rows | Where-Object { $_.Type -notin @("Completion", "Pre-authorization") -or $_.Status -notin @("Accepted", "Denied") })
+            if ($odd.Count) {
+                Write-Warning ("{0}: {1} row(s) with a type or status not seen before (row {2}: '{3}', '{4}'): stored, but not made into purchases. Send the file to Claude." -f $file.Name, $odd.Count, $odd[0].Row, $odd[0].Type, $odd[0].Status)
+            }
+            $new = 0; $skip = 0; $denied = 0
+            $tran = $Conn.BeginTransaction()
+            foreach ($t in $x.Rows) {
+                $cmd = $Conn.CreateCommand(); $cmd.Transaction = $tran
+                $cmd.CommandText = @"
+INSERT INTO dbo.FuelCardAuthorization (Supplier, RowKey, AuthDateTime, CardNumber, Site, Status, TrxType, ErrorCode, VehicleKeyed, ProductType, ProductName,
+    Litres, LitresLoaded, ApprovalNo, MerchantSubTotal, MerchantAmount, Odometer, JobNo, SourceFile)
+SELECT 'Ultramar', @key, @time, @card, @site, @status, @type, @err, @unit, @ptype, @prod, @lit, @loaded, @appr, @sub, @merch, @odo, @job, @file
+WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelCardAuthorization WHERE Supplier = 'Ultramar' AND RowKey = @key);
+"@
+                $vals = [ordered]@{ "@key" = $t.Key; "@time" = $t.Time; "@card" = $t.Card; "@site" = $t.Site; "@status" = $t.Status; "@type" = $t.Type; "@err" = $t.Error
+                    "@unit" = $t.Unit; "@ptype" = $t.ProductType; "@prod" = $t.Product; "@lit" = $t.Litres; "@loaded" = $t.Loaded; "@appr" = $t.Approval
+                    "@sub" = $t.SubTotal; "@merch" = $t.Merch; "@odo" = $t.Odometer; "@job" = $t.Job; "@file" = $file.Name }
+                foreach ($k in $vals.Keys) { $v = $vals[$k]; if ($null -eq $v -or ($v -is [string] -and $v -eq "")) { $v = [DBNull]::Value }; [void]$cmd.Parameters.AddWithValue($k, $v) }
+                if ($cmd.ExecuteNonQuery() -gt 0) { $new++; if ($t.Status -eq "Denied") { $denied++ } } else { $skip++ }
+            }
+            $tran.Commit(); $tran = $null
+            $out.New += $new; $out.Skipped += $skip; $out.Denied += $denied
+            if ($x.Rows.Count -eq 0) { $result = "NoData" } elseif ($new -eq 0) { $result = "Duplicate" }
+            $fileNote = "Ultramar authorizations: {0} rows inserted, {1} duplicate" -f $new, $skip
+            $runCounts = @{ Received = $x.Rows.Count; Inserted = $new; Updated = 0; Rejected = 0; Duplicate = $skip; Skipped = 0 }
+            Write-Log ("{0}: Ultramar authorizations {1} to {2}: {3} row(s), {4} new ({5} denied), {6} already loaded." -f $file.Name,
+                $(if ($x.From) { $x.From.ToString("yyyy-MM-dd") } else { "-" }), $(if ($x.To) { $x.To.ToString("yyyy-MM-dd") } else { "-" }), $x.Rows.Count, $new, $denied, $skip)
+            $ok = $true
+        }
+        catch {
+            if ($tran) { try { $tran.Rollback() } catch { } }
+            $out.Failed++
+            Write-Log ("{0}: FAILED -- {1}" -f $file.Name, $_.Exception.Message) -Level ERROR
+            $fileNote = $_.Exception.Message; $result = "Failed"
+        }
+        finally { if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue } }
+        $dest = $(if ($ok) { $UltramarAuthArchive } else { $UltramarAuthError })
+        [void](Complete-ImportFile -File $file -Folder $dest -Result $result -Detail $fileNote -Counts $runCounts -StartedAt $fileStart)
+    }
+    return $out
+}
+
+function Invoke-UltramarAuthApply {
+    # Completions -> purchases, and invoice prices onto them (script 25). Runs every time, as either side can come first.
+    param($Conn)
+    if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.usp_FuelCardAuthorizationApply', 'P') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) { return }
+    $r = (Invoke-DataQuery -Conn $Conn -Sql "EXEC dbo.usp_FuelCardAuthorizationApply;").Rows[0]
+    if ([int]$r.NewPurchases + [int]$r.Priced + [int]$r.AlreadyInvoiced -gt 0) {
+        Write-Log ("Ultramar authorizations: {0} new purchase(s) without a price yet, {1} given their invoice price, {2} already invoiced, {3} odometer(s) filled." -f $r.NewPurchases, $r.Priced, $r.AlreadyInvoiced, $r.Odometers)
+    }
 }
 
 function Read-CardList {
@@ -2791,7 +2963,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 #         any other PDF -> -InvoicePath (Durham and other bulk invoices)
 #   Excel row 1 headings: CardNumber + TransactionDate -> Esso | InvoiceNumber + InvoiceAmount + StartDate -> Esso invoices | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
-#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | any other .xls -> Stinson
+#         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | any other .xls -> Stinson
 #   Anything else -> Inbox\Unknown, with a WARNING.
 # ----------------------------------------------------------------------------
 function Get-FuelInboxKind {
@@ -2805,14 +2977,14 @@ function Get-FuelInboxKind {
         return "Invoice"
     }
     if ($ext -eq ".xls") {
-        # 2026-12-23: Ultramar's card list is an .xls too; any other .xls is still taken as Stinson's
+        # 2026-12-23: Ultramar's card list and authorization report are .xls too; any other .xls is still taken as Stinson's
         $x = $null
         try {
             $x = Convert-XlsToXlsx -Path $File.FullName
             $pkg = Open-ExcelPackage -Path $x
-            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" } } finally { Close-ExcelPackage $pkg -NoSave }
+            try { if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }; if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" } } finally { Close-ExcelPackage $pkg -NoSave }
         }
-        catch { Write-Warning ("Inbox: {0} couldn't be opened to tell Ultramar's card list from a Stinson file, taken as Stinson: {1}" -f $File.Name, $_.Exception.Message) }
+        catch { Write-Warning ("Inbox: {0} couldn't be opened to tell Ultramar's files from a Stinson file, taken as Stinson: {1}" -f $File.Name, $_.Exception.Message) }
         finally { if ($x -and (Test-Path $x)) { Remove-Item $x -Force -ErrorAction SilentlyContinue } }
         return "Stinson"
     }
@@ -2830,6 +3002,7 @@ function Get-FuelInboxKind {
             if ($h.ContainsKey("NUMBER") -and $h.ContainsKey("VEHICLE_NUMBER") -and $h.ContainsKey("CARD_STATUS")) { return "Cards" }
             if ($h.ContainsKey("STINSON CARD") -and $h.ContainsKey("INVOICE")) { return "Stinson" }
             if (Find-UltramarCardHeader -Pkg $pkg) { return "Cards" }       # 2026-12-23: Ultramar's card list
+            if (Find-UltramarAuthHeader -Pkg $pkg) { return "UltramarAuth" }
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {
@@ -2860,7 +3033,7 @@ function Sort-FuelInbox {
     $files = @(Get-ChildItem -Path $InboxPath -File | Where-Object { $_.Name -notlike '~$*' })
     if (-not $files.Count) { return 0 }
     Import-Module ImportExcel -ErrorAction Stop
-    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
+    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
     $n = 0
     foreach ($f in $files) {
         $kind = $null
@@ -2896,6 +3069,7 @@ $invoices = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $petro = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Odometers = 0; Priced = 0 }
 $esso = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $essoInv = @{ Files = 0; Failed = 0; New = 0; Updated = 0 }
+$ultraAuth = @{ Files = 0; Failed = 0; New = 0; Skipped = 0; Denied = 0 }
 $ultra = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
 $cardLists = @{ Files = 0; Failed = 0; New = 0; Changed = 0 }
 $register = @{ Files = 0; Failed = 0; Rows = 0 }
@@ -2929,6 +3103,9 @@ try {
         $essoInv = Import-EssoInvoices -Conn $connection     # Esso's invoice list (Invoice.xlsx)
     }
     $ultra = Import-UltramarPdfs -Conn $connection           # Ultramar invoices (2026-12-12)
+    $ultraAuth = Import-UltramarAuth -Conn $connection       # Ultramar authorization report (2026-12-23)
+    try { Invoke-UltramarAuthApply -Conn $connection }
+    catch { Write-Warning ("Ultramar authorizations couldn't be made into purchases (usp_FuelCardAuthorizationApply): {0}" -f $_.Exception.Message) }
     $stmt = Import-StatementPdfs -Conn $connection
 
     # --- Source file ------------------------------------------------------------
@@ -3052,6 +3229,7 @@ SELECT MIN(LastDay) AS FromDay, MAX(LastDay) AS NewestDay FROM (
     if ($register.Files -gt 0) { $message += " Card register: {0} card(s) loaded, {1} failed." -f $register.Rows, $register.Failed }
     if ($cardLists.Files -gt 0) { $message += " Card lists: {0} new card(s), {1} changed, {2} failed." -f $cardLists.New, $cardLists.Changed, $cardLists.Failed }
     if ($ultra.Files -gt 0) { $message += " Ultramar: {0} new, {1} already loaded, {2} failed." -f $ultra.New, $ultra.Skipped, $ultra.Failed }
+    if ($ultraAuth.Files -gt 0) { $message += " Ultramar authorizations: {0} new ({1} denied), {2} already loaded, {3} failed." -f $ultraAuth.New, $ultraAuth.Denied, $ultraAuth.Skipped, $ultraAuth.Failed }
     if ($esso.Files -gt 0) { $message += " Esso: {0} new, {1} already loaded, {2} failed." -f $esso.New, $esso.Skipped, $esso.Failed }
     if ($essoInv.Files -gt 0) { $message += " Esso invoices: {0} new, {1} updated, {2} failed." -f $essoInv.New, $essoInv.Updated, $essoInv.Failed }
     if ($petro.Files -gt 0) { $message += " PetroPass: {0} new, {1} already loaded, {2} odometers filled, {3} priced, {4} failed." -f $petro.New, $petro.Skipped, $petro.Odometers, $petro.Priced, $petro.Failed }
