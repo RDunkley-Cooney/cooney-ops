@@ -7,7 +7,7 @@
 - 10 stations have Diesel listed with no tax at an unreal price (one marked CLOSED): stored, but not shown or compared.
 - Dates can overlap; a price that changed is updated. Pulled every weekday, flagged late after 17:00 from Dec 28 (script 28, with the transaction log).
 
-**Page:** Fuel Pricing > "Ultramar stations" button (Summary by location tile), `/fuel/pricing/stations/`. Same access as Fuel Pricing, so nothing to register.
+**Page:** Fuel Pricing > "External Stations" button (first deployed as "Ultramar stations"; renamed, with Fuel Pricing's date selections, the same day) (Summary by location tile), `/fuel/pricing/stations/`. Same access as Fuel Pricing, so nothing to register.
 
 ## Run order
 Includes what was still to install from `DEPLOY_NOTES_20261223_UltramarTransactionLog.md` (second PS1, script 284, Declined Fuel Cards).
@@ -23,3 +23,7 @@ Includes what was still to install from `DEPLOY_NOTES_20261223_UltramarTransacti
 Log: "14122 in the file, 3381 kept for ON / QC: 3381 new", then "73 purchase(s) compared with the price report, 0 billed at another price".
 
     SELECT PriceStatus, COUNT(*) AS Purchases FROM DBA.dbo.vFuelPriceCheck GROUP BY PriceStatus;
+
+## Another supplier's prices
+Load them in `dbo.FuelStationPrice` under their own Supplier: the page lists them and adds a supplier filter. Before that, `vFuelStationPrice` must
+apply the weekend rule to Ultramar only, and `vFuelPriceCheck` needs that supplier's own link from a purchase to a station (it is Ultramar's now).

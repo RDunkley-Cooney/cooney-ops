@@ -271,8 +271,9 @@ One row per price change: a start date, a location and a price. For a given purc
 - The history table shows the FCA's own published fuel surcharge % next to the FCA Weekly price: TL (truckload, 10,000 to 54,999 lb), Hvy TL (55,000 lb or more) and LTL (under 10,000 lb), for the same week. They come from the weekly FCA email (dbo.FuelPriceFcaDetail, loaded by the fuel import) and show a dash before the first week on file.
 - The price trend chart can also show those three FCA % lines: tick FCA TL %, FCA Heavy TL % or FCA LTL % in the metric list at the top right of the chart. They are off by default. When one is ticked, a second scale appears on the right side of the chart in %, and the dollar scale stays on the left. Hover over the chart to see the % for each week.
 
-## Ultramar stations
-The Ultramar stations button on the Summary by location tile opens the price at each Ontario and Quebec station for a day, cheapest first, from Ultramar's price report. Stations we filled at in the last 30 days are in bold.
+## External Stations
+The External Stations button on the Summary by location tile opens what outside suppliers charge at each station, cheapest first. Only Ultramar's Ontario and Quebec stations are loaded so far.
+- The price is the one on the last day of the chosen dates that has prices. Average and Low - high cover all the chosen dates. Stations we filled at in those dates are in bold.
 - These prices are only for looking up and checking. They do not change the prices on this page, Broker Chargeback or broker pay.
 - Our purchases against the price report compares what we paid per litre with the report. A difference of more than 10 cents on a purchase is shown in red at the top, and on Data Health.
 - On Sunday and Monday, Saturday's prices are used. Ultramar's report lists higher ones for those days, but Monday's fills were billed at Saturday's price.
