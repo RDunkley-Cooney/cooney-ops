@@ -41,7 +41,7 @@ BASE = os.environ.get("ON511_BASE", "https://511on.ca").rstrip("/")
 SQL_SERVER = os.environ.get("SQL_SERVER", "CnySQL1")
 SQL_PORT = int(os.environ.get("SQL_PORT", "1433"))
 SQL_DATABASE = os.environ.get("SQL_DATABASE", "DBA")
-SQL_USER = os.environ.get("SQL_USER", "import_svc")
+SQL_USER = os.environ.get("SQL_USER", "on511_svc")
 TASK_NUMBER = int(os.environ.get("TASK_NUMBER", "28"))
 
 # 1 ---------------------------------------------------------------------------
@@ -68,11 +68,11 @@ try:
                     "'usp_Ontario511FeedStatus', 'usp_Ontario511Purge') AND HAS_PERMS_BY_NAME('dbo.' + name, 'OBJECT', 'EXECUTE') = 1")
         procs = cur.fetchone()[0]
         result("2 SQL login", procs == 4, "%s on %s/%s: %d feed row(s), %d of 4 procedures runnable%s"
-               % (SQL_USER, SQL_SERVER, SQL_DATABASE, n, procs, "" if procs == 4 else " (run sql/04 after sql/06)"))
+               % (SQL_USER, SQL_SERVER, SQL_DATABASE, n, procs, "" if procs == 4 else " (run sql/02 and sql/04)"))
     finally:
         conn.close()
 except Exception as e:
-    result("2 SQL login", False, "%s  (port %d to %s open? sql/01-06 and 04 run? password?)" % (e, SQL_PORT, SQL_SERVER))
+    result("2 SQL login", False, "%s  (port %d to %s open? sql/01-04 run? password?)" % (e, SQL_PORT, SQL_SERVER))
 
 # 3 ---------------------------------------------------------------------------
 try:

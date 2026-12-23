@@ -23,8 +23,9 @@ Parsers so far (com.mobility.transportation.apiservices. ...):
   violations.add / .delete, violations.probable.add / .update / .delete
                                  -> dbo.PSViolationEvent, PSViolation, PSViolationRange
                                     (2026-11-04, queues int.8 / int.2; sql/14)
-  vehicleposition.update.v1      -> dbo.PSVehiclePosition (+ PSVehiclePositionDay); parked points
-                                    thinned (POSITION_PARKED_EVERY_MIN)   (2026-11-04, int.17; sql/16)
+  vehicleposition.update.v1      -> dbo.PSVehiclePosition (+ PSVehiclePositionDay); identical
+                                    stationary runs kept as first + last point
+                                    (POSITION_COLLAPSE_SAME)   (2026-11-04, int.17; sql/16, 21)
 
 Every other event type is left at Processed = 0 until a parser is added,
 so nothing is lost and it is picked up automatically once one exists.
@@ -785,11 +786,15 @@ def parse_violation(doc, raw_id):
 # --------------------------------------------------------------------------
 # One-minute breadcrumbs (queue int.17) -> dbo.PSVehiclePosition (2026-11-04)
 # --------------------------------------------------------------------------
-# Parked thinning: ignition off and not moving -> keep one point every this many
-# minutes (or when it moved more than PARKED_MOVE_METRES). 0 = keep every point.
-PARKED_EVERY_MIN = int(os.environ.get("POSITION_PARKED_EVERY_MIN", "15"))
-PARKED_MOVE_METRES = 50
-_LAST_KEPT = {}          # VehicleNumber -> (utc, lat, lon, parked); loaded from SQL on first use
+# Identical stationary points (2026-11-04): a truck standing still (0 mph) reports the
+# same point every minute. A run of identical points is stored as its FIRST and LAST
+# point only: the last one is moved forward to each new minute instead of adding a
+# row, so arrival, departure, idle / parked duration and "latest ping" stay exact.
+# Same = 0 mph and same ignition, driver(s), duty status, trailer and odometer, within
+# SAME_POINT_METRES of the run's first point. POSITION_COLLAPSE_SAME=0 keeps every point.
+COLLAPSE_SAME = os.environ.get("POSITION_COLLAPSE_SAME", "1") != "0"
+SAME_POINT_METRES = 30
+_RUNS = {}      # VehicleNumber -> {"sig", "first_utc", "lat", "lon", "tail_utc", "last_utc"}
 
 POSITION_COLUMNS = [
     "VehicleNumber", "PositionUTC", "PositionLocal", "ReceivedUTC", "DeviceSerial", "VIN", "Latitude",
@@ -864,18 +869,22 @@ def _metres(lat1, lon1, lat2, lon2):
     return math.sqrt(x * x + y * y) * 6371000.0
 
 
-def _is_parked(row):
-    return row["Ignition"] == 0 and (row["GPSSpeed"] or 0) == 0 and (row["ECMSpeed"] or 0) == 0
+def _stationary(row):
+    return (row["GPSSpeed"] or 0) == 0 and (row["ECMSpeed"] or 0) == 0
 
 
-def keep_position(row, last):
-    """Thinning rule. last = (utc, lat, lon, parked) of the truck's last kept point, or None."""
-    if PARKED_EVERY_MIN <= 0 or last is None or not _is_parked(row) or not last[3]:
-        return True                         # moving, ignition on/unknown, or first parked point
-    age = (row["PositionUTC"] - last[0]).total_seconds()
-    if age < 0 or age >= PARKED_EVERY_MIN * 60:
-        return True
-    return _metres(float(last[1]), float(last[2]), float(row["Latitude"]), float(row["Longitude"])) > PARKED_MOVE_METRES
+def _signature(row):
+    """What must match for two stationary points to count as the same."""
+    return (row["Ignition"], row["DriverIDAlpha"], row["DutyStatus"], row["Driver2IDAlpha"],
+            row["TrailerNumber"], row["ECMOdometer"], row["GPSOdometer"])
+
+
+def same_run(run, row):
+    """True when row continues the identical stationary run."""
+    if not COLLAPSE_SAME or run is None or not _stationary(row) or run["sig"] != _signature(row):
+        return False
+    return _metres(float(run["lat"]), float(run["lon"]), float(row["Latitude"]), float(row["Longitude"])) <= SAME_POINT_METRES
+
 
 
 def insert_sql(table, columns):
@@ -1051,28 +1060,84 @@ def write_violation(cur, parsed, is_update=False):
     return "parsed", 1
 
 
+def _load_run(cur, v):
+    """Rebuilds a truck's open run from its last two stored points (after a restart)."""
+    cur.execute("SELECT TOP 2 PositionUTC, Latitude, Longitude, GPSSpeed, ECMSpeed, Ignition, DriverIDAlpha, "
+                "DutyStatus, Driver2IDAlpha, TrailerNumber, ECMOdometer, GPSOdometer "
+                "FROM dbo.PSVehiclePosition WHERE VehicleNumber = %s ORDER BY PositionUTC DESC", (v,))
+    rows = []
+    for r in cur.fetchall():
+        rows.append({"PositionUTC": r[0], "Latitude": r[1], "Longitude": r[2], "GPSSpeed": r[3], "ECMSpeed": r[4],
+                     "Ignition": None if r[5] is None else int(r[5]), "DriverIDAlpha": r[6], "DutyStatus": r[7],
+                     "Driver2IDAlpha": r[8], "TrailerNumber": r[9],
+                     "ECMOdometer": None if r[10] is None else int(r[10]),
+                     "GPSOdometer": None if r[11] is None else int(r[11])})
+    if not rows:
+        return None
+    last = rows[0]
+    if not _stationary(last):
+        return {"sig": None, "first_utc": None, "lat": 0, "lon": 0, "tail_utc": None, "last_utc": last["PositionUTC"]}
+    run = {"sig": _signature(last), "first_utc": last["PositionUTC"], "lat": last["Latitude"],
+           "lon": last["Longitude"], "tail_utc": None, "last_utc": last["PositionUTC"]}
+    if len(rows) > 1 and same_run({"sig": _signature(rows[1]), "lat": rows[1]["Latitude"], "lon": rows[1]["Longitude"]}, last):
+        run.update({"first_utc": rows[1]["PositionUTC"], "lat": rows[1]["Latitude"], "lon": rows[1]["Longitude"],
+                    "tail_utc": last["PositionUTC"]})
+    return run
+
+
+def _new_run(row):
+    if _stationary(row):
+        return {"sig": _signature(row), "first_utc": row["PositionUTC"], "lat": row["Latitude"],
+                "lon": row["Longitude"], "tail_utc": None, "last_utc": row["PositionUTC"]}
+    return {"sig": None, "first_utc": None, "lat": 0, "lon": 0, "tail_utc": None, "last_utc": row["PositionUTC"]}
+
+
 def write_vehicle_position(cur, row, is_update=False):
-    """Stores the breadcrumb unless it's a repeat or thinned away (parked), and
-    keeps the per-day coverage that vGPSPosition uses."""
+    """Stores the breadcrumb, collapsing identical stationary runs to first + last
+    point, and keeps the per-day coverage that vGPSPosition uses.
+    Returns ("parsed", rows added) or ("already", 0)."""
     if row is None:
         return "already", 0                         # no position fix
     v = row["VehicleNumber"]
+    t_utc = row["PositionUTC"]
     cur.execute("SELECT COUNT(*) FROM dbo.PSVehiclePosition WHERE VehicleNumber = %s AND PositionUTC = %s "
-                "AND DeviceSerial = %s", (v, row["PositionUTC"], row["DeviceSerial"]))
+                "AND DeviceSerial = %s", (v, t_utc, row["DeviceSerial"]))
     if cur.fetchone()[0] > 0:
         return "already", 0
-    last = _LAST_KEPT.get(v)
-    if last is None and PARKED_EVERY_MIN > 0:
-        cur.execute("SELECT TOP 1 PositionUTC, Latitude, Longitude, Ignition, GPSSpeed, ECMSpeed "
-                    "FROM dbo.PSVehiclePosition WHERE VehicleNumber = %s ORDER BY PositionUTC DESC", (v,))
-        r = cur.fetchone()
-        if r is not None:
-            last = (r[0], r[1], r[2], r[3] == 0 and (r[4] or 0) == 0 and (r[5] or 0) == 0)
-    kept = keep_position(row, last)
-    if kept:
+    run = _RUNS.get(v)
+    if run is None and v not in _RUNS:
+        run = _load_run(cur, v)
+    added = 0
+    if run is not None and t_utc <= run["last_utc"]:
+        # late / out of order: inside a collapsed identical run -> nothing new; else store it
+        if run["tail_utc"] and run["first_utc"] <= t_utc <= run["tail_utc"] and same_run(run, row):
+            return "already", 0
         cur.execute(INS_POSITION, tuple(row[c] for c in POSITION_COLUMNS))
-        if last is None or row["PositionUTC"] >= last[0]:
-            _LAST_KEPT[v] = (row["PositionUTC"], row["Latitude"], row["Longitude"], _is_parked(row))
+        added = 1
+    elif same_run(run, row) and run["tail_utc"] is not None:
+        # continue the run: move its last point forward to this minute
+        cur.execute("UPDATE dbo.PSVehiclePosition SET PositionUTC = %s, PositionLocal = %s, ReceivedUTC = %s, "
+                    "Latitude = %s, Longitude = %s, HeadingDegrees = %s, ECMFuelGallons = %s, TotalIdle = %s "
+                    "WHERE VehicleNumber = %s AND PositionUTC = %s",
+                    (t_utc, row["PositionLocal"], row["ReceivedUTC"], row["Latitude"], row["Longitude"],
+                     row["HeadingDegrees"], row["ECMFuelGallons"], row["TotalIdle"], v, run["tail_utc"]))
+        if cur.rowcount == 0:                       # tail not found (deleted?) -> store as a new point
+            cur.execute(INS_POSITION, tuple(row[c] for c in POSITION_COLUMNS))
+            added = 1
+        run["tail_utc"] = t_utc
+        run["last_utc"] = t_utc
+    elif same_run(run, row):
+        # second identical point: stored, becomes the run's last point
+        cur.execute(INS_POSITION, tuple(row[c] for c in POSITION_COLUMNS))
+        added = 1
+        run["tail_utc"] = t_utc
+        run["last_utc"] = t_utc
+    else:
+        cur.execute(INS_POSITION, tuple(row[c] for c in POSITION_COLUMNS))
+        added = 1
+        run = _new_run(row)
+    _RUNS[v] = run if run is not None else _new_run(row)
+
     t = row["PositionLocal"]
     day = t.date()
     cur.execute("UPDATE dbo.PSVehiclePositionDay SET "
@@ -1080,11 +1145,11 @@ def write_vehicle_position(cur, row, is_update=False):
                 "LastLocal = CASE WHEN %s > LastLocal THEN %s ELSE LastLocal END, "
                 "Received = Received + 1, Stored = Stored + %s "
                 "WHERE VehicleNumber = %s AND PositionDate = %s",
-                (t, t, t, t, 1 if kept else 0, v, day))
+                (t, t, t, t, added, v, day))
     if cur.rowcount == 0:
         cur.execute("INSERT INTO dbo.PSVehiclePositionDay (VehicleNumber, PositionDate, FirstLocal, LastLocal, "
-                    "Received, Stored) VALUES (%s, %s, %s, %s, 1, %s)", (v, day, t, t, 1 if kept else 0))
-    return "parsed", 1 if kept else 0
+                    "Received, Stored) VALUES (%s, %s, %s, %s, 1, %s)", (v, day, t, t, added))
+    return "parsed", added
 
 
 INSPECTION_UPDATE = "com.mobility.transportation.apiservices.instinctinspections.update.v1"
@@ -1225,7 +1290,30 @@ class Parser:
         #    next pass (or the nightly job) matches them.
         if counts["inspections"] or counts["updated"] or counts["repairs"]:
             self.match_units()
+        # 4. Place names on new breadcrumbs (2026-11-04, sql/17). Same: a failure
+        #    is warned once and the rows are picked up by the next pass / nightly.
+        if counts["positions"]:
+            self.fill_places()
         return counts
+
+    def fill_places(self):
+        """Runs dbo.usp_PSFillPositionPlace (Location on breadcrumbs inside a known place)."""
+        try:
+            conn = self._connection()
+            cur = conn.cursor()
+            cur.execute("EXEC dbo.usp_PSFillPositionPlace")
+            conn.commit()
+            self._place_warned = False
+            return True
+        except Exception as e:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            if not getattr(self, "_place_warned", False):
+                self._log("Breadcrumb place names (usp_PSFillPositionPlace) failed, left for later: %s" % e, "WARNING")
+                self._place_warned = True
+            return False
 
     def match_units(self):
         """Runs dbo.usp_PSMatchUnits (fills TMTUnitNumber / UnitMatch). Returns True if it ran."""

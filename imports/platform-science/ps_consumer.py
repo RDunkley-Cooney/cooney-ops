@@ -37,6 +37,11 @@ prefetch, poison-message handling). Added here:
     PSInspectionRepairEvent). Runs on its own SQL connection;
     a parse problem is logged and never stops messages being received.
 
+  - FeedRun (2026-12-02): one dbo.FeedRun row per day (vFeedRun) at midnight, and one for the part
+    of the day when the service stops, through the shared module /opt/cooney-lib/cooney_import.py
+    (COONEY_LIB): messages stored (Inserted), already stored (Duplicate), rejected (each in
+    FeedRowException with the reason). Without the module the consumer runs as before, with a WARNING.
+
 Requires: Python 3.8+, pip install pika requests pymssql
 Configuration: environment variables, normally from /etc/ps-consumer/env
 (see env.example). Nothing secret is stored in this file.
@@ -50,6 +55,7 @@ import random
 import signal
 import socket
 import ssl
+import sys
 import time
 from datetime import datetime
 
@@ -58,6 +64,14 @@ import pymssql
 import requests
 
 import ps_parse
+
+# Shared import framework (FeedRun rows, as the PowerShell imports): /opt/cooney-lib, or COONEY_LIB
+sys.path.insert(0, os.environ.get("COONEY_LIB", "/opt/cooney-lib"))
+try:
+    import cooney_import
+except ImportError:
+    cooney_import = None
+RUNS = None                  # cooney_import.FeedRunLog, set in run()
 from pika.exceptions import (
     AMQPChannelError,
     AMQPConnectionError,
@@ -434,6 +448,9 @@ def make_on_message(store, tasklog, stats):
         except PermanentMessageError as e:
             stats.rejected += 1
             tasklog.write("Rejected message (not requeued): %s. First 200 bytes: %r" % (e, body[:200]), "WARNING")
+            if RUNS is not None:
+                RUNS.exception(record_key=(method.routing_key or "")[:100] if method is not None else None,
+                               field="body", value=repr(body[:200]), code="BAD_MESSAGE", text=str(e))
             # Goes to the dead-letter queue if Platform Science configured one
             channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
             return
@@ -569,10 +586,26 @@ class Reporter:
         self.err_total = 0
         self.next_at = time.time() + STATUS_EVERY_MIN * 60
 
+    def _feed_run(self, partial=False):
+        """2026-12-02: one dbo.FeedRun row for the day (or the part of it until the service stopped)."""
+        if RUNS is None:
+            return
+        s = self.day
+        received = s.stored + s.duplicates + s.rejected
+        item = "Platform Science messages %s" % self.run_date.isoformat()
+        if partial:
+            item += " (to %s, service stopped)" % datetime.now().strftime("%H:%M")
+        types = ", ".join("%s %d" % (k.replace("com.mobility.transportation.apiservices.", ""), v)
+                          for k, v in sorted(s.by_type.items())) or "none"
+        RUNS.write(item, result="Success" if received else "NoData", source_type="Queue", started_at=self.run_stamp,
+                   detail="By type: %s. %d reconnect(s)." % (types, s.reconnects),
+                   received=received, inserted=s.stored, updated=0, rejected=s.rejected, duplicate=s.duplicates, skipped=0)
+
     def _new_day(self):
         """Midnight: day total, End Task, Start Task. The intranet shows one run per day."""
         self._close_window(True)
         self.tasklog.write("Day total %s: %s" % (self.run_date.isoformat(), self._counts(self.day)))
+        self._feed_run()
         self._header()
         duration = format_duration(time.time() - self.run_start)
         self.tasklog.detail("End Task", duration)
@@ -590,6 +623,7 @@ class Reporter:
         if final:
             self._close_window(True)
             self.tasklog.write("Stopping. Today: " + self._counts(self.day))
+            self._feed_run(partial=True)
             self._header(final=True)
             return
         if DAILY_RUN and datetime.now().date() != self.run_date:
@@ -727,6 +761,11 @@ def run():
     global SERVICE_STARTED
     run_stamp = datetime.now()
     SERVICE_STARTED = run_stamp
+    global RUNS
+    if cooney_import is not None:
+        RUNS = cooney_import.load(TASK_NUMBER, lambda: pymssql.connect(
+            server=SQL_SERVER, port=SQL_PORT, user=TASK_SQL_USER, password=TASK_SQL_PASSWORD, database=SQL_DATABASE,
+            login_timeout=15, timeout=60, autocommit=True, appname="ps_consumer_feedrun"), host=SERVER_NAME)
     reporter = Reporter(tasklog, stats, run_stamp)
     on_message = make_on_message(store, tasklog, stats)
 
@@ -736,6 +775,9 @@ def run():
                   % (", ".join(QUEUES), AMQP_HOST, AMQP_PORT, AMQP_VHOST, SQL_SERVER, SQL_DATABASE,
                      ("%d s" % PARSE_EVERY_SEC) if PARSE_EVERY_SEC > 0 else "off", STATUS_EVERY_MIN)
                   + "; summary line every %d min when busy; %s" % (LOG_EVERY_MIN, "new run daily" if DAILY_RUN else "one run"))
+    if RUNS is None:
+        tasklog.write("cooney_import.py not found in %s: no FeedRun rows (copy it there, see DEPLOY_NOTES)"
+                      % os.environ.get("COONEY_LIB", "/opt/cooney-lib"), "WARNING")
 
     attempt = 0
     try:
@@ -784,6 +826,8 @@ def run():
         store.close()
         reporter.close()
         tasklog.close()
+        if RUNS is not None:
+            RUNS.close()
 
 
 if __name__ == "__main__":

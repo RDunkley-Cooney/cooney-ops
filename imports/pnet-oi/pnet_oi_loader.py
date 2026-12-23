@@ -29,6 +29,11 @@ must be approved by PeopleNet (integration@peoplenetonline.com).
 Task logging (Task 30): TaskHeader every run; warnings and errors to TaskExecutionLog; the first
 run after midnight writes Start Task, a summary of yesterday, the raw purge, End Task.
 
+FeedRun (2026-12-02): the first run after midnight writes one dbo.FeedRun row per feed for yesterday (vFeedRun),
+through the shared module /opt/cooney-lib/cooney_import.py (COONEY_LIB). Counted in packets: received, parsed
+(Inserted), parse failed (Rejected, each in FeedRowException with its packet id), stored without parsing (Skipped);
+the rows parsed are in the Detail. Without the module the loader runs as before, with a WARNING.
+
 Requires: Python 3.8+, pip install requests pymssql
 """
 
@@ -45,6 +50,14 @@ try:
     import pymssql
 except ImportError:
     pymssql = None
+
+# Shared import framework (FeedRun rows, as the PowerShell imports): /opt/cooney-lib, or COONEY_LIB
+sys.path.insert(0, os.environ.get("COONEY_LIB", "/opt/cooney-lib"))
+try:
+    import cooney_import
+except ImportError:
+    cooney_import = None
+RUNS = None                  # cooney_import.FeedRunLog, set in main()
 
 OI_CID = os.environ.get("PNET_CID", "")
 OI_PW = os.environ.get("PNET_PW", "")
@@ -74,6 +87,11 @@ TASK_NUMBER = int(os.environ.get("TASK_NUMBER", "30"))
 
 HOST = socket.gethostname()
 WARNINGS, ERRORS, DONE = [], [], []
+# 2026-12-02: PeopleNet's alarms service now and then answers <status><code>-1 (a general error on its side) and is
+# fine on the next call. Such a code is retried next run, quietly, while the feed has had a successful call within
+# TRANSIENT_GRACE_MIN; after that it is an ERROR as before (so a feed that stays broken is still reported).
+TRANSIENT_CODES = {-1}
+TRANSIENT_GRACE_MIN = int(os.environ.get("TRANSIENT_GRACE_MIN", "120"))
 
 
 def mask(text):
@@ -518,17 +536,24 @@ def feed_row(conn, feed):
     return (r[0] if r and r[0] is not None else 0), r is not None
 
 
+def minutes_since_success(conn, feed):
+    cur = conn.cursor()
+    cur.execute("SELECT DATEDIFF(minute, LastSuccessAt, GETDATE()) FROM dbo.PNetOIFeed WHERE Feed = %s", (feed,))
+    r = cur.fetchone()
+    return r[0] if r and r[0] is not None else None
+
+
 def feed_status(conn, feed, status, packets, message, last_packet):
     cur = conn.cursor()
     now = datetime.datetime.now().replace(microsecond=0)
     cur.execute("""
 IF EXISTS (SELECT 1 FROM dbo.PNetOIFeed WHERE Feed = %s)
     UPDATE dbo.PNetOIFeed SET LastPacketID = COALESCE(%s, LastPacketID), ExpectedEveryMin = %s, LastAttemptAt = %s,
-        LastSuccessAt = CASE WHEN %s <> 'FAILED' THEN %s ELSE LastSuccessAt END,
+        LastSuccessAt = CASE WHEN %s NOT IN ('FAILED', 'RETRY') THEN %s ELSE LastSuccessAt END,
         LastPackets = %s, LastStatus = %s, LastMessage = %s WHERE Feed = %s
 ELSE
     INSERT INTO dbo.PNetOIFeed (Feed, LastPacketID, ExpectedEveryMin, LastAttemptAt, LastSuccessAt, LastPackets, LastStatus, LastMessage)
-    VALUES (%s, %s, %s, %s, CASE WHEN %s <> 'FAILED' THEN %s END, %s, %s, %s)""",
+    VALUES (%s, %s, %s, %s, CASE WHEN %s NOT IN ('FAILED', 'RETRY') THEN %s END, %s, %s, %s)""",
                 (feed, last_packet, EVERY_MIN, now, status, now, packets, status, (message or "")[:500], feed,
                  feed, last_packet, EVERY_MIN, now, status, now, packets, status, (message or "")[:500]))
     conn.commit()
@@ -593,6 +618,17 @@ class FeedRun:
                 % self.feed)
             self.last = 0
             return
+        if code in TRANSIENT_CODES:
+            mins = minutes_since_success(self.conn, self.feed)
+            if mins is not None and mins <= TRANSIENT_GRACE_MIN:
+                self.note = " (PeopleNet: temporary error, code %d; next run)" % code
+                if self.stored == 0:
+                    self.status = "RETRY"           # not a success: LastSuccessAt stays as it was
+                self.done = True
+                return
+            raise OIError("%s: PeopleNet answered: %s (%s)" % (
+                self.feed, mask(error_of(text) or "code %d" % code),
+                "no successful call for %d min" % mins if mins is not None else "no successful call yet"))
         if code not in (None, 0, 50103, 50104):  # 50103 / 50104: wrong id; the reply carries the right one and its packet
             raise OIError("%s: PeopleNet answered: %s" % (self.feed, mask(error_of(text) or "code %d" % code)))
         err = error_of(text)
@@ -627,6 +663,37 @@ class FeedRun:
             self.feed, self.stored, ", %d row(s)" % self.rows if self.feed in PARSERS else "", more, self.last, self.note)
 
 
+def feed_runs(conn, y0, y1):
+    """2026-12-02: one FeedRun row per feed for yesterday, in packets (before the purge removes them)."""
+    if RUNS is None:
+        return
+    cur = conn.cursor()
+    cur.execute("SELECT Feed, PacketID, Processed, Message, PayloadBytes FROM dbo.PNetOIRawPacket "
+                "WHERE ReceivedAt >= %s AND ReceivedAt < %s ORDER BY Feed, PNetOIRawPacketID", (y0, y1))
+    by_feed = {}
+    for feed, pid, processed, msg, size in cur.fetchall():
+        by_feed.setdefault(feed, []).append((pid, processed, msg or "", size or 0))
+    for feed, _, _ in feeds():
+        by_feed.setdefault(feed, [])
+    for feed, pk in sorted(by_feed.items()):
+        if feed.startswith("_"):
+            continue
+        ok = [p for p in pk if p[1] == 1]
+        bad = [p for p in pk if p[1] == 2]
+        rows = 0
+        for p in ok:
+            m = re.match(r"(\d+) row", p[2])
+            rows += int(m.group(1)) if m else 0
+        for p in bad:
+            RUNS.exception(record_key="packet %s" % p[0], field="packet", code="PARSE_FAILED", text=p[2])
+        detail = "%d packet(s), %d row(s) parsed%s%s" % (len(pk), rows, ", %d parse failed (kept)" % len(bad) if bad else "",
+                                                        ", %d stored without parsing" % (len(pk) - len(ok) - len(bad))
+                                                        if len(pk) - len(ok) - len(bad) else "")
+        RUNS.write("PeopleNet %s %s" % (feed, y0.date().isoformat()), result="Success" if pk else "NoData", detail=detail,
+                   source_type="API", started_at=y0, received=len(pk), inserted=len(ok), updated=0, rejected=len(bad),
+                   duplicate=0, skipped=len(pk) - len(ok) - len(bad), size_bytes=sum(p[3] for p in pk))
+
+
 def daily(conn):
     cur = conn.cursor()
     cur.execute("SELECT LastSuccessAt FROM dbo.PNetOIFeed WHERE Feed = '_daily'")
@@ -641,6 +708,10 @@ def daily(conn):
     cur.execute("SELECT Feed, COUNT(*), SUM(CAST(PayloadBytes AS bigint)) FROM dbo.PNetOIRawPacket "
                 "WHERE ReceivedAt >= %s AND ReceivedAt < %s GROUP BY Feed ORDER BY Feed", (y0, y1))
     parts = ["%s %d packet(s) %.1f MB" % (f, n, (b or 0) / 1048576.0) for f, n, b in cur.fetchall()]
+    try:
+        feed_runs(conn, y0, y1)
+    except Exception as e:
+        log("WARNING", "FeedRun rows for %s not written: %s" % (y0.date(), e))
     purge = ""
     try:
         cur.execute("EXEC dbo.usp_PNetOIPurge %s", (RAW_KEEP_DAYS,))
@@ -668,6 +739,14 @@ def main():
         log("ERROR", "Cannot connect to %s/%s as %s: %s" % (SQL_SERVER, SQL_DATABASE, SQL_USER, e))
         task_header("FAILED", "Cannot connect to SQL: %s" % mask(e))
         return 1
+    global RUNS
+    if cooney_import is not None:
+        RUNS = cooney_import.load(TASK_NUMBER, lambda: pymssql.connect(
+            server=SQL_SERVER, port=SQL_PORT, user=TASK_SQL_USER, password=TASK_SQL_PASSWORD, database=SQL_DATABASE,
+            login_timeout=15, autocommit=True), host=HOST, mask=mask)
+    if RUNS is None:
+        log("WARNING", "cooney_import.py not found in %s: no FeedRun rows this run (copy it there, see DEPLOY_NOTES)"
+            % os.environ.get("COONEY_LIB", "/opt/cooney-lib"))
     oi = OI()
     try:
         try:
@@ -724,6 +803,8 @@ def main():
                 _task_conn.close()
             except Exception:
                 pass
+        if RUNS is not None:
+            RUNS.close()
 
 
 if __name__ == "__main__":

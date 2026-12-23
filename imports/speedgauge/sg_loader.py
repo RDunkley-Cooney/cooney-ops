@@ -34,6 +34,10 @@ Task logging (Task 29, shared Task tables, as TaskUser):
     once a day     (first run after midnight) Start Task, a summary of the day before yesterday (its reports are
                    in by then), the purge, End Task. Reports are also checked at REPORT_HOURS (2026-12-01).
 
+FeedRun (2026-12-02): one dbo.FeedRun row per report loaded (vFeedRun), through the shared module
+/opt/cooney-lib/cooney_import.py (COONEY_LIB): rows read / new / already loaded / skipped, the CSV's SHA-256,
+and the skipped incident rows in FeedRowException. Without the module the loader runs as before, with a WARNING.
+
 Requires: Python 3.8+, pip install requests pymssql
 Configuration: environment variables, normally from /etc/speedgauge/env (see env.example).
 """
@@ -56,6 +60,14 @@ try:
     import pymssql
 except ImportError:          # lets the parsing be tested without the driver
     pymssql = None
+
+# Shared import framework (FeedRun rows, as the PowerShell imports): /opt/cooney-lib, or COONEY_LIB
+sys.path.insert(0, os.environ.get("COONEY_LIB", "/opt/cooney-lib"))
+try:
+    import cooney_import
+except ImportError:
+    cooney_import = None
+RUNS = None                  # cooney_import.FeedRunLog, set in main()
 
 SG_USERNAME = os.environ.get("SG_USERNAME", "")
 SG_PASSWORD = os.environ.get("SG_PASSWORD", "")
@@ -737,6 +749,15 @@ VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 
                           r["inc_hwy"], r["obs_hwy"]) for r in rows])
 
 
+def report_run(gid, d, typ, freq, started, result, detail, data=None, **counts):
+    """One FeedRun row for a report (2026-12-02). Never stops the load."""
+    if RUNS is None:
+        return
+    RUNS.write("SpeedGauge %s %s %s group %d" % (typ, freq, d.isoformat(), gid), result=result, detail=detail,
+               source_type="Report", started_at=started, file_hash=cooney_import.text_sha256(data),
+               size_bytes=len(data.encode("utf-8")) if data else None, **counts)
+
+
 def report_wanted(typ, freq):
     f = REPORT_LOAD.get(typ)
     return f is not None and ("*" in f or freq in f)
@@ -776,6 +797,8 @@ def job_reports(conn, sg):
     n = {"fetched": 0, "inc": 0, "inc_new": 0, "veh": 0, "drv": 0, "other": 0, "failed": 0}
     for d, gid, typ, freq, summ in todo[:MAX_REPORTS_PER_RUN]:
         path = "/api/group/%d/report/%s/%s/%s/csv" % (gid, d.isoformat(), typ, freq)
+        started = datetime.datetime.now().replace(microsecond=0)
+        data = None
         try:
             data, tz = report_csv(sg.get(path), path)
         except SGError as e:
@@ -784,6 +807,7 @@ def job_reports(conn, sg):
             conn.commit()
             if n["failed"] <= 3:
                 log("WARNING", "report %s: %s" % (path, mask(e)))
+            report_run(gid, d, typ, freq, started, "Failed", "not fetched: %s" % mask(e))
             continue
         try:
             if "incident" in typ:
@@ -791,20 +815,26 @@ def job_reports(conn, sg):
                 msg = "%d incident(s)%s%s" % (len(rows), ", %d row(s) without vehicle / time skipped" % skipped if skipped else "",
                                                ", other columns: %s" % ", ".join(unknown) if unknown else "")
                 rid = save_report(conn, gid, d, typ, freq, summ, tz or tz2, len(rows), "OK" if rows else "EMPTY", msg, data)
-                n["inc_new"] += save_incidents(conn, rid, rows)
+                new = save_incidents(conn, rid, rows)
+                n["inc_new"] += new
                 n["inc"] += len(rows)
                 if skipped:
                     log("WARNING", "report %s %s %s group %d: %d row(s) skipped (no vehicle or time not read)" % (d, typ, freq, gid, skipped))
+                # incidents overlap between reports: an event already stored is Duplicate (its blanks are filled in)
+                done = dict(received=len(rows) + skipped, inserted=new, duplicate=len(rows) - new, skipped=skipped,
+                            updated=0, rejected=0, detail=msg)
             elif typ == "summary":
                 rows, tz2 = parse_vehicle_summary(data)
                 rid = save_report(conn, gid, d, typ, freq, summ, tz or tz2, len(rows), "OK" if rows else "EMPTY", "%d truck(s)" % len(rows), data)
                 save_vehicle_summary(conn, rid, gid, freq, d, rows)
                 n["veh"] += len(rows)
+                done = dict(received=len(rows), inserted=len(rows), detail="%d truck(s) (period replaced)" % len(rows))
             elif typ == "driver-trend":
                 rows = parse_driver_trend(data)
                 rid = save_report(conn, gid, d, typ, freq, summ, tz, len(rows), "OK" if rows else "EMPTY", "%d driver row(s)" % len(rows), data)
                 save_driver_trend(conn, rid, gid, freq, d, rows)
                 n["drv"] += len(rows)
+                done = dict(received=len(rows), inserted=len(rows), detail="%d driver row(s) (period replaced)" % len(rows))
             else:
                 cells = parse_summary(data)
                 nrows = len(set(c[0] for c in cells))
@@ -814,14 +844,18 @@ def job_reports(conn, sg):
                     cur.executemany("INSERT INTO dbo.SpeedGaugeSummaryRow (ReportID, RowNo, ColNo, ColumnName, Value) VALUES (%s, %s, %s, %s, %s)",
                                     [(rid,) + c for c in cells])
                 n["other"] += nrows
+                done = dict(received=nrows, inserted=nrows, detail="%d row(s)" % nrows)
             conn.commit()
             n["fetched"] += 1
+            detail = done.pop("detail")
+            report_run(gid, d, typ, freq, started, "Success" if done.get("received") else "NoData", detail, data, **done)
         except Exception as e:
             conn.rollback()
             n["failed"] += 1
             save_report(conn, gid, d, typ, freq, summ, tz, None, "FAILED", "load failed: %s" % mask(e), data)
             conn.commit()
             log("WARNING", "report %s %s %s group %d: load failed: %s" % (d, typ, freq, gid, mask(e)))
+            report_run(gid, d, typ, freq, started, "Failed", "load failed: %s" % mask(e), data)
     left = max(0, len(todo) - MAX_REPORTS_PER_RUN)
     msg = "reports: %d fetched (%d incidents, %d new; %d truck summaries; %d driver trends%s)%s%s" % (
         n["fetched"], n["inc"], n["inc_new"], n["veh"], n["drv"], "; %d other rows" % n["other"] if n["other"] else "",
@@ -908,6 +942,14 @@ def main():
         log("ERROR", "Cannot connect to %s/%s as %s: %s" % (SQL_SERVER, SQL_DATABASE, SQL_USER, e))
         task_header("FAILED", "Cannot connect to SQL: %s" % mask(e))
         return 1
+    global RUNS
+    if cooney_import is not None:
+        RUNS = cooney_import.load(TASK_NUMBER, lambda: pymssql.connect(
+            server=SQL_SERVER, port=SQL_PORT, user=TASK_SQL_USER, password=TASK_SQL_PASSWORD, database=SQL_DATABASE,
+            login_timeout=15, autocommit=True), host=HOST, mask=mask)
+    if RUNS is None:
+        log("WARNING", "cooney_import.py not found in %s: no FeedRun rows this run (copy it there, see DEPLOY_NOTES)"
+            % os.environ.get("COONEY_LIB", "/opt/cooney-lib"))
     sg = SpeedGauge()
     try:
         try:
@@ -949,6 +991,8 @@ def main():
                 _task_conn.close()
             except Exception:
                 pass
+        if RUNS is not None:
+            RUNS.close()
 
 
 if __name__ == "__main__":

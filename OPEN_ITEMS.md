@@ -5,9 +5,12 @@ Update this file when something is finished or started. Newest first within each
 ## Repo vs live scripts (found 2026-12-23)
 - **SYSTEMS-PC: done.** All scripts in `C:\PS1` and `C:\Imports\Lib` were compared; 8 imports and the shared module were older in the repo
   and now hold the live versions (snapshot 2026-12-23).
-- **Esso invoice import:** rebuilt (`imports/fuel-yard/DEPLOY_NOTES_20261223_EssoInvoices.md`), not yet deployed.
-- **lamp: not compared yet.** `debian/` and `imports/<feed>/` hold different versions of ps_consumer.py, pnet_oi_loader.py and
-  sg_loader.py, and the Intranet site itself hasn't been compared with `/var/www/intranet`. Don't deploy either until it has.
+- **Esso invoice import:** rebuilt and in `C:\PS1` since 2026-12-23; first real file expected 2026-12-24.
+- **lamp: done.** 334 Intranet files identical; the only differences were our own undeployed changes. The Python loaders in
+  `/opt` were newer than `imports/<feed>/`, which now hold the live versions (`debian/` already matched lamp: keep the two the same).
+  `/opt/ps-consumer/ps_peek.py` and `/usr/local/sbin/intranet-health.php` were missing and are added.
+- `customer-summary/server.py` and two `deploy/` files on lamp still held the old LocationIQ key (rotated and deleted 2026-12-21); the
+  clean versions go with the Fuel Cards deploy.
 - `Import-GPSData.ps1` and `Import-TruckData.ps1` are in the repo but not in `C:\PS1`, and have no scheduled task there: ask Rob if they are retired.
 - `C:\PS1\tools\256_Import-CustomerRates.sql` (generated, customer rates) is left out of the repo; `rates_import.py` there is older than `Intranet/tools/`.
 - Still not in the repo: Data Health checks, feed schedules, the task list and SQL Agent jobs (Rob's Windows login was denied; needs an
