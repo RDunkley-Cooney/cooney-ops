@@ -134,7 +134,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$AccessPath = "\\SERVER\Share\Fuel\Fuel.mdb",      # *** EDIT: the pump system's database ***
+    [string]$AccessPath = "\\CnyDC\Company\ProFuel\mainc6000.mdb",      # *** EDIT: the pump system's database ***
     [string]$WorkPath   = "C:\Imports\FuelYard\Work",
     [string]$ConfigPath = "C:\Imports\sqlcred.xml",
     [string]$SqlServer  = "CnySQL1",

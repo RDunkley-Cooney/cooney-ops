@@ -5,8 +5,11 @@
 
 .DESCRIPTION
     Task 27, same conventions as the Broker Pay import (Task 23): ImportExcel (EPPlus)
-    to read the workbooks, import_svc for the data load, the shared Task tables for
-    logging, files moved to Processed\ or Failed\ with a yyyyMMdd_HHmmss_ prefix.
+    to read the workbooks, import_svc for the data load, files moved to Processed\ or
+    Failed\ with a yyyyMMdd_HHmmss_ prefix. Logging (2026-12-02) through the shared
+    import module C:\Imports\Lib\CooneyImport.psm1: Task status, the per-file log and one
+    FeedRun row per file (drivers / employees read, loaded, already loaded; SHA-256).
+    TaskUser comes from the DPAPI file -TaskCredentialPath.
 
     Drop any of these in C:\Imports\DriverPay (the type is found from the contents):
       U_Tank_DRI_<Month>_<D>_<YYYY>.xlsx   sheets "Drivers" + "Dr Summary"
@@ -54,6 +57,8 @@
     employee ("DOWD, ART" / "DOWD, ARTHUR"). Matched per pay period against the TK
     employees paid in it that no name points to yet; last tier = same last name, one left.
     Then the leftovers against employees with no name at all. Rows are only added.
+    2026-11-12: cross-reference Dept comes from the latest TKEAST / TKWEST / BROKERS row (CBS-NEW
+    and "001" rows don't change it) and is never changed when MatchMethod = 'Manual'.
 
     The file FAILS and nothing from it is saved when: a workbook's sheets or headings
     can't be found, a needed formula has no saved value, the PDF has no pay period, or
@@ -68,7 +73,8 @@
     - Scripts 01, 01a, 02, 03 (TaskHeader row 27) on CnySQL1.
     - ImportExcel module (Install-Module ImportExcel -Scope AllUsers).
     - pdftotext.exe from Poppler for Windows at $PdfToTextPath (not the Xpdf one).
-    - $TaskSqlPassword below set to the real TaskUser password.
+    - C:\Imports\Lib\CooneyImport.psm1 and C:\Imports\taskcred.xml (shared module and
+      TaskUser credential; no password in this script).
 
 .EXAMPLE
     .\Import-DriverPay.ps1
@@ -95,32 +101,23 @@ param(
     [string]$PdfToTextPath = "C:\Tools\poppler\Library\bin\pdftotext.exe",
 
     # Hours paid for one sick / personal day (= the Stat hours on the sheets)
-    [decimal]$DayHours = 11
+    [decimal]$DayHours = 11,
+
+    [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
+
+    [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
 )
 
 $ErrorActionPreference = "Stop"
 
 # ----------------------------------------------------------------------------
-# Task logging configuration (shared Task framework). SQL1 = CnySQL1.
+# Task 27 (logging through CooneyImport). The data load itself uses import_svc (-ConfigPath) against -SqlServer.
 # ----------------------------------------------------------------------------
 
-$TaskNumber      = 27
-$Description     = "ImportDriverPay"
-$ServerName      = $env:COMPUTERNAME
-if (-not $ServerName) { $ServerName = [Environment]::MachineName }
-$TaskSqlServer   = "SQL1"
-$TaskSqlDatabase = "DBA"
-$TaskSqlUser     = "TaskUser"
-$TaskSqlPassword = "Password"       # *** REPLACE with the real TaskUser password ***
+$TaskNumber  = 27
+$Description = "ImportDriverPay"
 
-$script:TaskSqlEnabled  = $false
-$script:TaskConnection  = $null
-$script:TaskSqlMessages = New-Object System.Collections.Generic.List[string]
-$script:TaskSqlFailures = 0
-$script:WarningCount    = 0
-$script:ErrorCount      = 0
-$script:UncalcHits      = New-Object System.Collections.Generic.List[string]
-$IP = $null
+$script:UncalcHits = New-Object System.Collections.Generic.List[string]
 
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
@@ -158,125 +155,15 @@ $DayFields = @('Hours', 'TrainingHours', 'StatHours', 'CdnMiles', 'CdnLoadedMile
                'UsEmptyMiles', 'BTrainMiles', 'TankUnloads', 'BorderCrossings', 'TruckWash', 'WeekendUnder6', 'WeekendOver6')
 
 # ----------------------------------------------------------------------------
-# Credential handling + Task helpers (same as Import-BrokerPay.ps1)
+# Shared import framework (2026-12-02): logging, Task status, the per-file log and FeedRun counts live in
+# C:\Imports\Lib\CooneyImport.psm1 (-LibPath). See that file's header. Until Start-ImportTask runs (e.g. when this
+# script is dot-sourced to test the readers), Write-Log only writes to the console. This import keeps its own file
+# move: the Processed\ name is chosen before the load, because it is saved as SourceFile.
 # ----------------------------------------------------------------------------
 
-function Get-ImportCredential {
-    param([string]$Path)
-    if (-not (Test-Path $Path)) {
-        throw "Credential file not found at $Path. Run the credential-provisioning step for import_svc first (see GPS import DEPLOY_NOTES for the Export-Clixml step)."
-    }
-    return Import-Clixml -Path $Path
-}
-
-function Get-LocalIPv4 {
-    try {
-        $addr = [System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) |
-            Where-Object { $_.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
-                           $_.ToString() -notlike '127.*' -and $_.ToString() -notlike '169.254.*' } |
-            Select-Object -First 1
-        if ($addr) { return $addr.ToString() }
-    }
-    catch { }
-    return "0.0.0.0"
-}
-
-function SqlStr {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "N'" + ([string]$Value).Replace("'", "''") + "'"
-}
-
-function SqlDate {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "'" + ([datetime]$Value).ToString("yyyy-MM-ddTHH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + "'"
-}
-
-function Get-TaskConnection {
-    if ($null -eq $script:TaskConnection) {
-        $cs = "Server=$TaskSqlServer;Database=$TaskSqlDatabase;User Id=$TaskSqlUser;Password=$TaskSqlPassword;Connect Timeout=15;Application Name=$Description"
-        $script:TaskConnection = New-Object System.Data.SqlClient.SqlConnection($cs)
-        $messages = $script:TaskSqlMessages
-        $handler = [System.Data.SqlClient.SqlInfoMessageEventHandler] { param($sender, $e) [void]$messages.Add($e.Message) }.GetNewClosure()
-        $script:TaskConnection.add_InfoMessage($handler)
-    }
-    if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Open) {
-        if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Closed) { $script:TaskConnection.Close() }
-        $script:TaskConnection.Open()
-    }
-    return $script:TaskConnection
-}
-
-function Execute-SqlBatch {
-    param([string]$Sql)
-    $conn = Get-TaskConnection
-    $script:TaskSqlMessages.Clear()
-    $cmd = $conn.CreateCommand()
-    $cmd.CommandText = $Sql
-    $cmd.CommandTimeout = 120
-    [void]$cmd.ExecuteNonQuery()
-    return @($script:TaskSqlMessages | ForEach-Object { [string]$_ })
-}
-
-function Execute-Sql {
-    param([string]$Query)
-    return Execute-SqlBatch -Sql $Query
-}
-
-function Write-Log {
-    param(
-        [Parameter(Mandatory = $false, Position = 0)][string]$Message,
-        [ValidateSet("INFO", "WARNING", "ERROR")][string]$Level = "INFO"
-    )
-    if ($Level -eq "WARNING") { $script:WarningCount++ }
-    if ($Level -eq "ERROR")   { $script:ErrorCount++ }
-    switch ($Level) {
-        "WARNING" { Microsoft.PowerShell.Utility\Write-Warning $Message }
-        "ERROR"   { Write-Host $Message -ForegroundColor Red }
-        default   { Write-Host $Message }
-    }
-    if ($script:TaskSqlEnabled) {
-        $msg = $Message
-        if ($msg.Length -gt 4000) { $msg = $msg.Substring(0, 3997) + "..." }
-        try {
-            Execute-Sql ("EXEC dbo.InsertTaskExecutionLog {0}, {1}, {2}, {3}, {4};" -f `
-                $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Level), (SqlStr $msg)) | Out-Null
-            $script:TaskSqlFailures = 0
-        }
-        catch {
-            $script:TaskSqlFailures++
-            Microsoft.PowerShell.Utility\Write-Warning "SQL logging failed: $($_.Exception.Message)"
-            if ($script:TaskSqlFailures -ge 3) {
-                $script:TaskSqlEnabled = $false
-                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console only."
-            }
-        }
-    }
-}
-
-function Write-Warning {
-    param([Parameter(Position = 0)][string]$Message)
-    Write-Log -Message $Message -Level WARNING
-}
-
-function Write-TaskDetail {
-    param([string]$Step, [string]$Duration)
-    Execute-Sql ("EXEC dbo.InsertTaskDetailRecord {0}, {1}, {2}, {3}, {4}, {5};" -f `
-        $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Step), (SqlStr $Duration), (SqlStr $Description)) | Out-Null
-}
-
-function Set-TaskHeaderStatus {
-    param([string]$Status, [string]$Message, [string]$FileName, [object]$FileDate, [int]$FileCount, [datetime]$RunStamp)
-    if ($Message -and $Message.Length -gt 4000) { $Message = $Message.Substring(0, 3997) + "..." }
-    Execute-Sql ("EXEC dbo.UpdateTaskHeaderStatus @TaskNumber = {0}, @Status = {1}, @Message = {2}, @FileName = {3}, @FileDate = {4}, @FileCount = {5}, @RunStamp = {6};" -f `
-        $TaskNumber, (SqlStr $Status), (SqlStr $Message), (SqlStr $FileName), (SqlDate $FileDate), $FileCount, (SqlDate $RunStamp)) | Out-Null
-}
-
-function Format-Duration {
-    param([TimeSpan]$Span)
-    return "{0:00}:{1:00}:{2:00}.{3:00}" -f [Math]::Floor($Span.TotalHours), $Span.Minutes, $Span.Seconds, [Math]::Floor($Span.Milliseconds / 10)
-}
+if (-not (Test-Path -LiteralPath $LibPath)) { throw "Shared import module not found at $LibPath (copy imports\lib\CooneyImport.psm1 there)." }
+Import-Module $LibPath -Force -DisableNameChecking
+Initialize-ImportTask -TaskNumber $TaskNumber -Description $Description -TaskCredentialPath $TaskCredentialPath
 
 # ----------------------------------------------------------------------------
 # Cell helpers: a sheet is read once into a grid ("row,col" -> value). A formula
@@ -705,6 +592,7 @@ function Read-DriWorkbook {
         }
     }
     if ($drivers.Count -eq 0) { throw "Dr Summary: no drivers found." }
+    Add-ImportDataDay $periodEnd                    # FeedRun DataFrom / DataTo: the pay period end (2026-12-02)
     return [PSCustomObject]@{ Workbook = 'DRI'; PeriodEnd = $periodEnd; Drivers = $drivers }
 }
 
@@ -863,6 +751,7 @@ function Read-WestWorkbook {
         $drivers.Add([PSCustomObject]@{ Settlement = $s; Days = $days; Items = $items })
     }
     if ($drivers.Count -eq 0) { throw "summary: no drivers found." }
+    Add-ImportDataDay $periodEnd                    # FeedRun DataFrom / DataTo: the pay period end (2026-12-02)
     return [PSCustomObject]@{ Workbook = 'WEST'; PeriodEnd = $periodEnd; Drivers = $drivers }
 }
 
@@ -1041,6 +930,7 @@ function Read-Journal {
     . $finish
     if (-not $end) { throw "no 'Pay period: nn (d MMM yyyy to d MMM yyyy)' line found. Is this a Paymate payroll journal?" }
     if ($emps.Count -eq 0) { throw "no employees found in the journal." }
+    Add-ImportDataDay $end                          # FeedRun DataFrom / DataTo: the period end, as PayrollJournal is dated (2026-12-02)
     return [PSCustomObject]@{ PayPeriodNo = $period; PeriodStart = $start; PeriodEnd = $end; PaymentDate = $payment; PayGroup = $payGroup; Employees = $emps }
 }
 
@@ -1323,7 +1213,9 @@ function Update-EmployeeXref {
     # 1. every journal employee, with the latest name / department
     $cmd = $Connection.CreateCommand()
     $cmd.CommandText = @"
-;WITH L AS (SELECT EmpCode, EmployeeName, Dept, ROW_NUMBER() OVER (PARTITION BY EmpCode ORDER BY PeriodEnd DESC, JournalID DESC) AS rn
+;WITH L AS (SELECT EmpCode, EmployeeName, Dept,
+                   ROW_NUMBER() OVER (PARTITION BY EmpCode ORDER BY CASE WHEN Dept IN ('TKEAST', 'TKWEST', 'BROKERS') THEN 0 ELSE 1 END,
+                                                                PeriodEnd DESC, JournalID DESC) AS rn
             FROM dbo.PayrollJournal)
 INSERT INTO dbo.PayrollEmployeeXref (EmpCode, EmployeeName, Dept)
 SELECT L.EmpCode, L.EmployeeName, L.Dept FROM L
@@ -1335,9 +1227,16 @@ SELECT @@ROWCOUNT;
     $cmd.CommandText = @"
 ;WITH L AS (SELECT EmpCode, EmployeeName, Dept, ROW_NUMBER() OVER (PARTITION BY EmpCode ORDER BY PeriodEnd DESC, JournalID DESC) AS rn
             FROM dbo.PayrollJournal)
-UPDATE X SET EmployeeName = L.EmployeeName, Dept = L.Dept, UpdatedAt = GETDATE()
+UPDATE X SET EmployeeName = L.EmployeeName, UpdatedAt = GETDATE()
 FROM dbo.PayrollEmployeeXref X JOIN L ON L.EmpCode = X.EmpCode AND L.rn = 1
-WHERE X.EmployeeName <> L.EmployeeName OR ISNULL(X.Dept, '') <> ISNULL(L.Dept, '');
+WHERE X.EmployeeName <> L.EmployeeName;
+-- Dept (2026-11-12): from the employee's latest row with a real department (TKEAST / TKWEST / BROKERS), so
+-- rows filed under CBS-NEW or the pay group "001" don't change it; never when set by hand (MatchMethod = 'Manual').
+;WITH D AS (SELECT EmpCode, Dept, ROW_NUMBER() OVER (PARTITION BY EmpCode ORDER BY PeriodEnd DESC, JournalID DESC) AS rn
+            FROM dbo.PayrollJournal WHERE Dept IN ('TKEAST', 'TKWEST', 'BROKERS'))
+UPDATE X SET Dept = D.Dept, UpdatedAt = GETDATE()
+FROM dbo.PayrollEmployeeXref X JOIN D ON D.EmpCode = X.EmpCode AND D.rn = 1
+WHERE ISNULL(X.Dept, '') <> D.Dept AND ISNULL(X.MatchMethod, '') <> 'Manual';
 "@
     [void]$cmd.ExecuteNonQuery()
     if ($added -gt 0) { Write-Log ("Employee cross-reference: {0} new employee(s) from the journal." -f $added) }
@@ -1398,7 +1297,7 @@ WHERE EmpCode = @E AND WorkbookName IS NULL AND ISNULL(MatchMethod, '') <> 'Manu
 SELECT J.EmpCode, J.EmployeeName, J.Dept
 FROM dbo.PayrollJournal J
 JOIN dbo.PayrollEmployeeXref X ON X.EmpCode = J.EmpCode AND X.Active = 1
-WHERE J.PeriodEnd = '$ps' AND J.Dept IN ('TKEAST', 'TKWEST')
+WHERE J.PeriodEnd = '$ps' AND (J.Dept IN ('TKEAST', 'TKWEST') OR X.Dept IN ('TKEAST', 'TKWEST'))
   AND NOT EXISTS (SELECT 1 FROM dbo.DriverPaySettlement S
                   JOIN dbo.vPayrollEmployeeName N ON N.Workbook = S.Workbook AND N.WorkbookName = S.DriverName
                   WHERE S.PayPeriodEnd = J.PeriodEnd AND N.EmpCode = J.EmpCode);
@@ -1506,8 +1405,8 @@ function Import-DriverPayFile {
     param([string]$FilePath, $Connection, [string]$StoredName)
     $fileName = $(if ($StoredName) { $StoredName } else { [IO.Path]::GetFileName($FilePath) })
     $status = "Success"; $errorMessage = $null; $kind = $null; $period = $null
-    $loaded = 0; $dupes = 0; $amount = [decimal]0
-    $warnBefore = $script:WarningCount; $script:JournalText = $null
+    $loaded = 0; $dupes = 0; $amount = [decimal]0; $read = 0; $startTime = Get-Date
+    $warnBefore = Get-ImportWarningCount; $script:JournalText = $null
     try {
         $script:UncalcHits.Clear()
         $sheets = $null
@@ -1516,8 +1415,8 @@ function Import-DriverPayFile {
             'JOURNAL' {
                 $script:JournalText = Get-JournalLines $FilePath
                 $j = Read-Journal -Lines $script:JournalText -FileName $fileName
-                if ($script:WarningCount -eq $warnBefore) { $script:JournalText = $null }   # read cleanly: no need to keep the text
-                $period = $j.PeriodEnd
+                if ((Get-ImportWarningCount) -eq $warnBefore) { $script:JournalText = $null }   # read cleanly: no need to keep the text
+                $period = $j.PeriodEnd; $read = $j.Employees.Count
                 $depts = ($j.Employees | Group-Object { $_.Header.Dept } | ForEach-Object { "{0} {1}" -f $_.Name, $_.Count }) -join ', '
                 Write-Log ("  Journal: pay period {0} ({1} to {2}), paid {3}: {4} employee(s) ({5})." -f $j.PayPeriodNo, $j.PeriodStart.ToString('yyyy-MM-dd'), $j.PeriodEnd.ToString('yyyy-MM-dd'),
                     $(if ($j.PaymentDate) { $j.PaymentDate.ToString('yyyy-MM-dd') } else { '?' }), $j.Employees.Count, $depts)
@@ -1529,7 +1428,7 @@ function Import-DriverPayFile {
                 if ($script:UncalcHits.Count -gt 0) {
                     throw ("{0} formula cell(s) used by the import have no saved value (e.g. {1}). Open the workbook in Excel, save it, and drop it again." -f $script:UncalcHits.Count, (($script:UncalcHits | Select-Object -First 3) -join ', '))
                 }
-                $period = $wb.PeriodEnd
+                $period = $wb.PeriodEnd; $read = $wb.Drivers.Count
                 $t = [decimal]0; foreach ($d in $wb.Drivers) { $t += (Nz $d.Settlement.TotalPay) }
                 Write-Log ("  {0} workbook: pay period ending {1}, {2} driver(s), total pay {3}." -f $kind, $wb.PeriodEnd.ToString('yyyy-MM-dd'), $wb.Drivers.Count, (Format-Money $t))
                 $r = Save-Workbook -Connection $Connection -Wb $wb -FileName $fileName
@@ -1544,14 +1443,15 @@ function Import-DriverPayFile {
         $errorMessage = "$($_.Exception.Message)$lineInfo"
     }
     # A journal that failed or warned: keep the extracted text in Failed\ for checking the layout
-    if ($script:JournalText -and ($status -eq 'Failed' -or $script:WarningCount -gt $warnBefore)) {
+    if ($script:JournalText -and ($status -eq 'Failed' -or (Get-ImportWarningCount) -gt $warnBefore)) {
         try {
             $txtPath = Join-Path $ErrorPath ([IO.Path]::GetFileNameWithoutExtension($fileName) + '.txt')
             Set-Content -Path $txtPath -Value $script:JournalText -Encoding UTF8
             Write-Log ("  Extracted journal text saved to {0}" -f $txtPath)
         } catch { }
     }
-    return [PSCustomObject]@{ FileName = $fileName; Kind = $kind; Period = $period; Status = $status; Loaded = $loaded; Duplicates = $dupes; Amount = $amount; ErrorMessage = $errorMessage }
+    return [PSCustomObject]@{ FileName = $fileName; Kind = $kind; Period = $period; Status = $status; Loaded = $loaded; Duplicates = $dupes; Amount = $amount; ErrorMessage = $errorMessage
+                             Read = $read; StartTime = $startTime }
 }
 
 # ----------------------------------------------------------------------------
@@ -1560,17 +1460,11 @@ function Import-DriverPayFile {
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-$script:TaskSqlEnabled = $true
-$IP        = Get-LocalIPv4
-$RunStart  = Get-Date
-$RunStamp  = $RunStart
 $exitCode  = 1
-$statusRecorded = $false
 $connection = $null
 
 try {
-    Write-TaskDetail -Step "Start Task" -Duration "0"
-    Write-Log ("===== {0} (Task {1}) started on {2} ({3}) =====" -f $Description, $TaskNumber, $ServerName, $IP)
+    Start-ImportTask
     Write-Log ("Input: {0} | Processed: {1} | Failed: {2} | Target: {3}/{4}" -f $InputPath, $ArchivePath, $ErrorPath, $SqlServer, $Database)
 
     if (-not (Test-Path $InputPath)) { throw "Input path not found: $InputPath" }
@@ -1616,6 +1510,17 @@ try {
             Write-Log ("  Moved to {0}" -f (Join-Path $destFolder $destName))
         }
         catch { Write-Warning "Could not move $($file.Name) to $destFolder (is it open?): $($_.Exception.Message)" }
+        # one TaskExecutionLog row for this file (Intranet Import Schedule)
+        $fileDetail = $(if ($result.Status -eq "Failed") { $result.ErrorMessage }
+            else { "{0} {1}: {2} {3} inserted, {4} duplicate" -f $result.Kind, $(if ($result.Period) { ([datetime]$result.Period).ToString("yyyy-MM-dd") } else { "" }),
+                $result.Loaded, $(if ($result.Kind -eq "JOURNAL") { "employees" } else { "drivers" }), $result.Duplicates })
+        # + its FeedRun row (CooneyImport). Source rows = drivers (workbook) or employees (journal).
+        $counts = $null
+        if ($result.Status -ne "Failed") {
+            $counts = @{ Received = $result.Read; Inserted = $result.Loaded; Updated = 0; Rejected = 0; Duplicate = $result.Duplicates; Skipped = 0 }
+        }
+        Write-FileLog -File $file -Result $result.Status -Detail $fileDetail -Destination (Join-Path $destFolder $destName) `
+            -Counts $counts -StartedAt $result.StartTime
     }
 
     $okFiles = @($results | Where-Object { $_.Status -ne "Failed" })
@@ -1627,34 +1532,20 @@ try {
     $ok     = @($results | Where-Object { $_.Status -eq "Success" })
     $dups   = @($results | Where-Object { $_.Status -eq "Duplicate" })
     $failed = @($results | Where-Object { $_.Status -eq "Failed" })
-    $status = $(if ($failed.Count -gt 0 -or $script:ErrorCount -gt 0) { "FAILED" } elseif ($script:WarningCount -gt 0) { "WARNING" } else { "OK" })
+    # --- TaskHeader status, End Task (CooneyImport): FAILED / WARNING / OK from what was logged ---------
     $message = $(if ($results.Count -eq 0) { "No files to import." } else {
         "Files: {0} loaded, {1} duplicate, {2} failed." -f $ok.Count, $dups.Count, $failed.Count })
-    if ($script:WarningCount -gt 0) { $message += " $($script:WarningCount) warning(s), see TaskExecutionLog." }
-
-    Set-TaskHeaderStatus -Status $status -Message $message `
+    $exitCode = Complete-ImportTask -Message $message -Failed:($failed.Count -gt 0) `
         -FileName $(if ($lastImported) { $lastImported.Name } else { $null }) `
         -FileDate $(if ($lastImported) { $lastImported.LastWriteTime } else { $null }) `
-        -FileCount $results.Count -RunStamp $RunStamp
-    $statusRecorded = $true
-    Write-Log ("Status: {0} -- {1}" -f $status, $message) -Level $(if ($status -eq "FAILED") { "ERROR" } elseif ($status -eq "WARNING") { "WARNING" } else { "INFO" })
-
-    $duration = Format-Duration ((Get-Date) - $RunStart)
-    Write-TaskDetail -Step "End Task" -Duration $duration
-    Write-Log ("===== {0} finished in {1} =====" -f $Description, $duration)
-    $exitCode = $(if ($status -eq "OK") { 0 } else { 1 })
+        -FileCount $results.Count
 }
 catch {
-    Write-Log ("TASK FAILED: {0}" -f $_.Exception.Message) -Level ERROR
-    if (-not $statusRecorded) {
-        try { Set-TaskHeaderStatus -Status "FAILED" -Message ("TASK FAILED: " + $_.Exception.Message) -FileName $null -FileDate $null -FileCount 0 -RunStamp $RunStamp }
-        catch { Write-Log ("Could not record FAILED in TaskHeader: {0}" -f $_.Exception.Message) -Level ERROR }
-    }
-    $exitCode = 1
+    $exitCode = Stop-ImportTaskFailed $_
 }
 finally {
     if ($connection) { try { $connection.Close() } catch { } }
-    if ($script:TaskConnection) { try { $script:TaskConnection.Close() } catch { } }
+    Close-ImportTask
 }
 
 exit $exitCode

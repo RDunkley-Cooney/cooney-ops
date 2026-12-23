@@ -21,12 +21,14 @@
     (C:\Tools\poppler\Library\bin). The parser was checked against Poppler's layout; the Xpdf tool of the same name
     lays text out differently.
 
-    Logging: shared Task framework, same helpers as Import-FuelYard.ps1 / Import-GateData.ps1. Data as import_svc.
+    Logging (2026-12-02): the shared import module C:\Imports\Lib\CooneyImport.psm1 (-LibPath): Task status, file
+    moves, the per-file log and one FeedRun row per file (rows read / new / already loaded, SHA-256). TaskUser comes
+    from the DPAPI file -TaskCredentialPath; no password in this script. Data as import_svc (-ConfigPath).
 
     *** REQUIRES ***
     - 01_FuelTank_Tables.sql and 02_TaskHeader_Row_TankReport.sql run on CnySQL1 / DBA.
     - pdftotext.exe at -PdfToText.
-    - $TaskSqlPassword set to the real TaskUser password.
+    - C:\Imports\Lib\CooneyImport.psm1 and C:\Imports\taskcred.xml (already there for the gate and fuel yard imports).
 
 .EXAMPLE
     .\Import-TankReport.ps1
@@ -40,30 +42,18 @@ param(
     [string]$PdfToText   = "C:\Tools\poppler\Library\bin\pdftotext.exe",    # same Poppler install as the driver pay import
     [string]$ConfigPath  = "C:\Imports\sqlcred.xml",
     [string]$SqlServer   = "CnySQL1",
-    [string]$Database    = "DBA"
+    [string]$Database    = "DBA",
+    [string]$LibPath     = "C:\Imports\Lib\CooneyImport.psm1",     # shared import framework
+    [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"       # TaskUser (DPAPI, New-TaskCredential.ps1)
 )
 
 $ErrorActionPreference = "Stop"
 
 # ----------------------------------------------------------------------------
-# Task logging configuration
+# Task 32 (logging through CooneyImport)
 # ----------------------------------------------------------------------------
-$TaskNumber      = 32
-$Description     = "ImportTankReport"
-$ServerName      = $env:COMPUTERNAME
-if (-not $ServerName) { $ServerName = [Environment]::MachineName }
-$TaskSqlServer   = "SQL1"
-$TaskSqlDatabase = "DBA"
-$TaskSqlUser     = "TaskUser"
-$TaskSqlPassword = "Password"       # *** REPLACE with the real TaskUser password ***
-
-$script:TaskSqlEnabled  = $false
-$script:TaskConnection  = $null
-$script:TaskSqlMessages = New-Object System.Collections.Generic.List[string]
-$script:TaskSqlFailures = 0
-$script:WarningCount    = 0
-$script:ErrorCount      = 0
-$IP = $null
+$TaskNumber  = 32
+$Description = "ImportTankReport"
 
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
@@ -75,117 +65,12 @@ $SiteMap = [ordered]@{
 }
 
 # ----------------------------------------------------------------------------
-# Credential / Task framework helpers (copied from Import-GateData.ps1)
+# Shared import framework (2026-12-02): logging, Task status, file moves, the per-file log and FeedRun counts live
+# in C:\Imports\Lib\CooneyImport.psm1 (-LibPath). See that file's header.
 # ----------------------------------------------------------------------------
-function Get-ImportCredential {
-    param([string]$Path)
-    if (-not (Test-Path $Path)) { throw "Credential file not found at $Path (import_svc, Export-Clixml)." }
-    return Import-Clixml -Path $Path
-}
-
-function Get-LocalIPv4 {
-    try {
-        $addr = [System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) |
-            Where-Object { $_.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
-                           $_.ToString() -notlike '127.*' -and $_.ToString() -notlike '169.254.*' } |
-            Select-Object -First 1
-        if ($addr) { return $addr.ToString() }
-    }
-    catch { }
-    return "0.0.0.0"
-}
-
-function SqlStr {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "N'" + ([string]$Value).Replace("'", "''") + "'"
-}
-
-function SqlDate {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "'" + ([datetime]$Value).ToString("yyyy-MM-ddTHH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + "'"
-}
-
-function Get-TaskConnection {
-    if ($null -eq $script:TaskConnection) {
-        $cs = "Server=$TaskSqlServer;Database=$TaskSqlDatabase;User Id=$TaskSqlUser;Password=$TaskSqlPassword;Connect Timeout=15;Application Name=$Description"
-        $script:TaskConnection = New-Object System.Data.SqlClient.SqlConnection($cs)
-        $messages = $script:TaskSqlMessages
-        $handler = [System.Data.SqlClient.SqlInfoMessageEventHandler] { param($sender, $e) [void]$messages.Add($e.Message) }.GetNewClosure()
-        $script:TaskConnection.add_InfoMessage($handler)
-    }
-    if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Open) {
-        if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Closed) { $script:TaskConnection.Close() }
-        $script:TaskConnection.Open()
-    }
-    return $script:TaskConnection
-}
-
-function Execute-Sql {
-    param([string]$Query)
-    $conn = Get-TaskConnection
-    $script:TaskSqlMessages.Clear()
-    $cmd = $conn.CreateCommand()
-    $cmd.CommandText = $Query
-    $cmd.CommandTimeout = 120
-    [void]$cmd.ExecuteNonQuery()
-    return @($script:TaskSqlMessages | ForEach-Object { [string]$_ })
-}
-
-function Write-Log {
-    param(
-        [Parameter(Mandatory = $false, Position = 0)][string]$Message,
-        [ValidateSet("INFO", "WARNING", "ERROR")][string]$Level = "INFO"
-    )
-    if ($Level -eq "WARNING") { $script:WarningCount++ }
-    if ($Level -eq "ERROR")   { $script:ErrorCount++ }
-    switch ($Level) {
-        "WARNING" { Microsoft.PowerShell.Utility\Write-Warning $Message }
-        "ERROR"   { Write-Host $Message -ForegroundColor Red }
-        default   { Write-Host $Message }
-    }
-    if ($script:TaskSqlEnabled) {
-        $msg = $Message
-        if ($msg.Length -gt 4000) { $msg = $msg.Substring(0, 3997) + "..." }
-        try {
-            Execute-Sql ("EXEC dbo.InsertTaskExecutionLog {0}, {1}, {2}, {3}, {4};" -f `
-                $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Level), (SqlStr $msg)) | Out-Null
-            $script:TaskSqlFailures = 0
-        }
-        catch {
-            $script:TaskSqlFailures++
-            Microsoft.PowerShell.Utility\Write-Warning "SQL logging failed: $($_.Exception.Message)"
-            if ($script:TaskSqlFailures -ge 3) {
-                $script:TaskSqlEnabled = $false
-                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console only."
-            }
-        }
-    }
-}
-
-function Write-Warning {
-    param([Parameter(Position = 0)][string]$Message)
-    Write-Log -Message $Message -Level WARNING
-}
-
-function Write-TaskDetail {
-    param([string]$Step, [string]$Duration)
-    Execute-Sql ("EXEC dbo.InsertTaskDetailRecord {0}, {1}, {2}, {3}, {4}, {5};" -f `
-        $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Step), (SqlStr $Duration), (SqlStr $Description)) | Out-Null
-}
-
-function Set-TaskHeaderStatus {
-    param([string]$Status, [string]$Message, [string]$FileName, [object]$FileDate, [int]$FileCount, [datetime]$RunStamp)
-    if ($Message -and $Message.Length -gt 4000) { $Message = $Message.Substring(0, 3997) + "..." }
-    Execute-Sql ("EXEC dbo.UpdateTaskHeaderStatus @TaskNumber = {0}, @Status = {1}, @Message = {2}, @FileName = {3}, @FileDate = {4}, @FileCount = {5}, @RunStamp = {6};" -f `
-        $TaskNumber, (SqlStr $Status), (SqlStr $Message), (SqlStr $FileName), (SqlDate $FileDate), $FileCount, (SqlDate $RunStamp)) | Out-Null
-}
-
-function Format-Duration {
-    param([TimeSpan]$Span)
-    return "{0:00}:{1:00}:{2:00}.{3:00}" -f [Math]::Floor($Span.TotalHours), $Span.Minutes, $Span.Seconds, [Math]::Floor($Span.Milliseconds / 10)
-}
+if (-not (Test-Path -LiteralPath $LibPath)) { throw "Shared import module not found at $LibPath (copy imports\lib\CooneyImport.psm1 there)." }
+Import-Module $LibPath -Force -DisableNameChecking
+Initialize-ImportTask -TaskNumber $TaskNumber -Description $Description -TaskCredentialPath $TaskCredentialPath
 
 # ----------------------------------------------------------------------------
 # PDF parsing
@@ -333,7 +218,7 @@ function Save-Row {
 function Import-TankReportFile {
     param([string]$FilePath, $Conn)
     $lines = $null
-    $res = @{ Status = "Failed"; Kind = $null; Site = $null; Read = 0; Inserted = 0; Repeats = 0; ErrorMessage = $null }
+    $res = @{ Status = "Failed"; Kind = $null; Site = $null; Read = 0; Inserted = 0; Repeats = 0; ErrorMessage = $null; StartTime = (Get-Date) }
     try {
         $lines = Get-PdfLines -Path $FilePath
         $rep = Read-TankReport -Lines $lines
@@ -347,6 +232,7 @@ function Import-TankReportFile {
                 foreach ($k in $d.Keys) { $row[$k] = $d[$k] }
                 $row.ReportTime = $(if ($rep.ReportTime) { $rep.ReportTime } else { [DBNull]::Value }); $row.SourceFile = $file
                 $res.Read++
+                Add-ImportDataDay $row.StartTime          # FeedRun DataFrom / DataTo (2026-12-02)
                 $res.Inserted += Save-Row -Conn $Conn -Table "dbo.FuelTankDelivery" -KeyCols @("Site", "TankName", "StartTime") -Row $row
             }
         }
@@ -356,6 +242,7 @@ function Import-TankReportFile {
                 foreach ($k in $d.Keys) { $row[$k] = $d[$k] }
                 $row.ReportTime = $(if ($rep.ReportTime) { $rep.ReportTime } else { [DBNull]::Value }); $row.SourceFile = $file
                 $res.Read++
+                Add-ImportDataDay $row.ReadingTime        # FeedRun DataFrom / DataTo (2026-12-02)
                 $res.Inserted += Save-Row -Conn $Conn -Table "dbo.FuelTankInventory" -KeyCols @("Site", "TankName", "ReadingTime") -Row $row
             }
         }
@@ -377,17 +264,12 @@ function Import-TankReportFile {
 # ----------------------------------------------------------------------------
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-$script:TaskSqlEnabled = $true
-$IP        = Get-LocalIPv4
-$RunStart  = Get-Date
-$RunStamp  = $RunStart
-$exitCode  = 1
-$statusRecorded = $false
+$exitCode   = 1
 $connection = $null
 
 try {
-    Write-TaskDetail -Step "Start Task" -Duration "0"
-    Write-Log ("===== {0} (Task {1}) started on {2} ({3}) =====" -f $Description, $TaskNumber, $ServerName, $IP)
+    Start-ImportTask
+    Write-Log ("Input: {0} | Processed: {1} | Failed: {2} | Target: {3}/{4}" -f $InputPath, $ArchivePath, $ErrorPath, $SqlServer, $Database)
 
     if (-not (Test-Path $InputPath)) { throw "Input path not found: $InputPath" }
     if (-not (Test-Path $PdfToText)) { throw "pdftotext.exe not found at $PdfToText (Poppler for Windows, as used by Import-DriverPay.ps1, or pass -PdfToText)." }
@@ -410,42 +292,35 @@ try {
             Write-Log ("{0}: FAILED -- {1}" -f $file.Name, $r.ErrorMessage) -Level ERROR
         }
         else {
-            $last = $file
+            $last = @{ Name = $file.Name; LastWriteTime = $file.LastWriteTime }
             Write-Log ("{0}: {1} report, {2}: {3} row(s), {4} new, {5} already loaded." -f $file.Name, $r.Kind, $r.Site, $r.Read, $r.Inserted, $r.Repeats)
         }
+        # move + one per-file log row (Intranet Import Schedule) + its FeedRun row (counts, SHA-256)
         $dest = $(if ($r.Status -eq "Failed") { $ErrorPath } else { $ArchivePath })
-        $destName = "{0}_{1}" -f [datetime]::Now.ToString("yyyyMMdd_HHmmss"), ($file.Name -replace '^(\d{8}_\d{6}_)+', '')
-        try { Move-Item -Path $file.FullName -Destination (Join-Path $dest $destName) -Force }
-        catch { Write-Warning "Could not move $($file.Name) to $dest`: $($_.Exception.Message)" }
+        $fileDetail = $(if ($r.Status -eq "Failed") { $r.ErrorMessage }
+            else { "{0} report, {1}: {2} rows inserted, {3} duplicate" -f $r.Kind, $r.Site, $r.Inserted, $r.Repeats })
+        $counts = $null
+        if ($r.Status -ne "Failed") {
+            $counts = @{ Received = $r.Read; Inserted = $r.Inserted; Updated = 0; Rejected = 0; Duplicate = $r.Repeats; Skipped = 0 }
+        }
+        [void](Complete-ImportFile -File $file -Folder $dest -Result $r.Status -Detail $fileDetail -Counts $counts -StartedAt $r.StartTime)
     }
 
     $failed = @($results | Where-Object { $_.Status -eq "Failed" })
     $sum = { param($p) $t = 0; foreach ($x in $results) { $t += [int]$x.$p }; $t }
-    $status = $(if ($failed.Count -gt 0 -or $script:ErrorCount -gt 0) { "FAILED" } elseif ($script:WarningCount -gt 0) { "WARNING" } else { "OK" })
     $message = $(if ($results.Count -eq 0) { "No files to import." } else {
         "Files: {0} ({1} failed). Rows: {2} new, {3} already loaded." -f $results.Count, $failed.Count, (& $sum "Inserted"), (& $sum "Repeats") })
-
-    Set-TaskHeaderStatus -Status $status -Message $message -FileName $(if ($last) { $last.Name } else { $null }) `
-        -FileDate $(if ($last) { $last.LastWriteTime } else { $null }) -FileCount $results.Count -RunStamp $RunStamp
-    $statusRecorded = $true
-    Write-Log ("Status: {0} -- {1}" -f $status, $message) -Level $(if ($status -eq "FAILED") { "ERROR" } elseif ($status -eq "WARNING") { "WARNING" } else { "INFO" })
-
-    $duration = Format-Duration ((Get-Date) - $RunStart)
-    Write-TaskDetail -Step "End Task" -Duration $duration
-    Write-Log ("===== {0} finished in {1} =====" -f $Description, $duration)
-    $exitCode = $(if ($status -eq "OK") { 0 } else { 1 })
+    $exitCode = Complete-ImportTask -Message $message -Failed:($failed.Count -gt 0) `
+        -FileName $(if ($last) { $last.Name } else { $null }) `
+        -FileDate $(if ($last) { $last.LastWriteTime } else { $null }) `
+        -FileCount $results.Count
 }
 catch {
-    Write-Log ("TASK FAILED: {0}" -f $_.Exception.Message) -Level ERROR
-    if (-not $statusRecorded) {
-        try { Set-TaskHeaderStatus -Status "FAILED" -Message ("TASK FAILED: " + $_.Exception.Message) -FileName $null -FileDate $null -FileCount 0 -RunStamp $RunStamp }
-        catch { Write-Log ("Could not record FAILED in TaskHeader: {0}" -f $_.Exception.Message) -Level ERROR }
-    }
-    $exitCode = 1
+    $exitCode = Stop-ImportTaskFailed $_
 }
 finally {
     if ($connection) { try { $connection.Close() } catch { } }
-    if ($script:TaskConnection) { try { $script:TaskConnection.Close() } catch { } }
+    Close-ImportTask
 }
 
 exit $exitCode

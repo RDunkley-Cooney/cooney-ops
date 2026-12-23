@@ -5,8 +5,11 @@
 
 .DESCRIPTION
     Task 21, same conventions as the Gate and Fuel imports: import_svc for
-    the data load, the shared Task tables for logging, files moved to
-    Processed\ or Failed\ with a yyyyMMdd_HHmmss_ prefix.
+    the data load, files moved to Processed\ or Failed\ with a
+    yyyyMMdd_HHmmss_ prefix. Logging (2026-12-02) through the shared import
+    module C:\Imports\Lib\CooneyImport.psm1: Task status, the per-file log and
+    one FeedRun row per PDF (shift lines read / inserted / duplicate,
+    SHA-256). TaskUser comes from the DPAPI file -TaskCredentialPath.
 
     Source: the invoice PDF (made in Excel), first seen as Under The Leaf
     Transport Business Solutions invoice AR110. The PDF's text is read with
@@ -19,9 +22,13 @@
       - bill to            must mention Cooney, else the file fails
       - shift lines   [date] driver start end hours, e.g.
                         2026-08-24  Qasim  2:00:00 AM  2:45:00 PM  12:45:00
+                        10-19-2026  Qasim  4:45:00 AM  4:45:00 PM  12:00:00
                       a line without a date belongs to the date above it.
                       Rows of 0:00:00 only (blank template rows) are ignored.
       - Bonus: $600.00, Total Hours, Total Amount, HST, TOTAL
+    Dates: yyyy-MM-dd, M/d/yyyy, yyyy/MM/dd, and (2026-11-10, AR114) M-d-yyyy
+    with dashes (10-19-2026 = Oct 19; read as month-day like the slash dates,
+    day-month only when the first number is over 12).
     One invoice header + one row per shift, loaded in ONE transaction.
 
     Checks (the file FAILS and nothing is saved):
@@ -57,7 +64,8 @@
       https://github.com/oschwartz10612/poppler-windows/releases). NOT the
       Xpdf build: its -layout output splits the invoice lines differently
       and the file fails on the hours check (seen 2026-10-16).
-    - $TaskSqlPassword below set to the real TaskUser password.
+    - C:\Imports\Lib\CooneyImport.psm1 and C:\Imports\taskcred.xml (shared
+      module and TaskUser credential; no password in this script).
 
 .PARAMETER InputPath
     A single PDF, or a folder whose *.pdf files are imported (root only).
@@ -94,34 +102,21 @@ param(
 
     [string]$Database = "DBA",
 
-    [string]$PdfToTextPath = "C:\Tools\poppler\Library\bin\pdftotext.exe"
+    [string]$PdfToTextPath = "C:\Tools\poppler\Library\bin\pdftotext.exe",
+
+    [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
+
+    [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
 )
 
 $ErrorActionPreference = "Stop"
 
 # ----------------------------------------------------------------------------
-# Task logging configuration (shared Task framework -- same as the Gate and
-# Fuel imports). SQL1 and CnySQL1 are the same server.
+# Task 21 (logging through CooneyImport). The data load itself uses import_svc (-ConfigPath) against -SqlServer.
 # ----------------------------------------------------------------------------
 
-$TaskNumber      = 21
-$Description     = "ImportServiceDrivers"
-$ServerName      = $env:COMPUTERNAME
-if (-not $ServerName) { $ServerName = [Environment]::MachineName }
-$TaskSqlServer   = "SQL1"
-$TaskSqlDatabase = "DBA"
-$TaskSqlUser     = "TaskUser"
-$TaskSqlPassword = "Password"       # *** REPLACE with the real TaskUser password ***
-
-$MaxDuplicateDetail = 10
-
-$script:TaskSqlEnabled  = $false
-$script:TaskConnection  = $null
-$script:TaskSqlMessages = New-Object System.Collections.Generic.List[string]
-$script:TaskSqlFailures = 0
-$script:WarningCount    = 0
-$script:ErrorCount      = 0
-$IP = $null
+$TaskNumber  = 21
+$Description = "ImportServiceDrivers"
 
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
@@ -149,171 +144,24 @@ $HoursToleranceMinutes = 1
 $MaxLen = @{ Vendor = 50; VendorName = 100; InvoiceNumber = 20; Terms = 50; DriverName = 50; SourceFile = 260; Notes = 1000 }
 
 # ----------------------------------------------------------------------------
-# Credential handling (DPAPI, same pattern as the other imports)
+# Shared import framework (2026-12-02): logging, Task status, file moves, the per-file log and FeedRun counts live
+# in C:\Imports\Lib\CooneyImport.psm1 (-LibPath). See that file's header. Until Start-ImportTask runs (e.g. when
+# this script is dot-sourced to test the reader), Write-Log only writes to the console.
 # ----------------------------------------------------------------------------
 
-function Get-ImportCredential {
-    param([string]$Path)
-
-    if (-not (Test-Path $Path)) {
-        throw "Credential file not found at $Path. Run the credential-provisioning step for import_svc first (see GPS import DEPLOY_NOTES for the Export-Clixml step)."
-    }
-
-    return Import-Clixml -Path $Path
-}
-
-# ----------------------------------------------------------------------------
-# Task framework helpers -- copied from Import-FuelTaxData.ps1 (same pattern
-# as BackupDegama.ps1):
-#   Write-Log        console + InsertTaskExecutionLog (a SQL logging
-#                    failure never stops the task). No local log file.
-#   Execute-Sql      one statement, throws on failure
-#   Execute-SqlBatch a multi-statement batch; returns its PRINT output
-#   Both go over one System.Data.SqlClient connection to SQL1 as TaskUser
-#   (the same .NET client the data load uses), so sqlcmd.exe isn't needed
-#   on the machine that runs the import.
-#   SqlStr           N'...' literal (quotes escaped) or NULL
-# ----------------------------------------------------------------------------
-
-function Get-LocalIPv4 {
-    try {
-        $addr = [System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) |
-            Where-Object { $_.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
-                           $_.ToString() -notlike '127.*' -and $_.ToString() -notlike '169.254.*' } |
-            Select-Object -First 1
-        if ($addr) { return $addr.ToString() }
-    }
-    catch { }
-    return "0.0.0.0"
-}
-
-function SqlStr {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "N'" + ([string]$Value).Replace("'", "''") + "'"
-}
-
-function SqlDate {
-    # DATETIME literal in the unambiguous yyyy-MM-ddTHH:mm:ss form, or NULL.
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "'" + ([datetime]$Value).ToString("yyyy-MM-ddTHH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + "'"
-}
-
-function Get-TaskConnection {
-    # One connection to SQL1 for the whole run; reopened if it has dropped.
-    if ($null -eq $script:TaskConnection) {
-        $cs = "Server=$TaskSqlServer;Database=$TaskSqlDatabase;User Id=$TaskSqlUser;Password=$TaskSqlPassword;Connect Timeout=15;Application Name=$Description"
-        $script:TaskConnection = New-Object System.Data.SqlClient.SqlConnection($cs)
-        # PRINT output (the RESULT|new|missing line) arrives as info messages.
-        $messages = $script:TaskSqlMessages
-        $handler = [System.Data.SqlClient.SqlInfoMessageEventHandler] { param($sender, $e) [void]$messages.Add($e.Message) }.GetNewClosure()
-        $script:TaskConnection.add_InfoMessage($handler)
-    }
-    if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Open) {
-        if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Closed) { $script:TaskConnection.Close() }
-        $script:TaskConnection.Open()
-    }
-    return $script:TaskConnection
-}
-
-function Execute-SqlBatch {
-    # Runs a batch on SQL1 and returns any PRINT output as lines. Throws on
-    # a SQL error (e.g. UpdateTaskHeaderStatus raising for a missing row).
-    param([string]$Sql)
-    $conn = Get-TaskConnection
-    $script:TaskSqlMessages.Clear()
-    $cmd = $conn.CreateCommand()
-    $cmd.CommandText = $Sql
-    $cmd.CommandTimeout = 120
-    [void]$cmd.ExecuteNonQuery()
-    return @($script:TaskSqlMessages | ForEach-Object { [string]$_ })
-}
-
-function Execute-Sql {
-    param([string]$Query)
-    return Execute-SqlBatch -Sql $Query
-}
-
-function Write-Log {
-    param(
-        [Parameter(Mandatory = $false, Position = 0)][string]$Message,
-        [ValidateSet("INFO", "WARNING", "ERROR")][string]$Level = "INFO"
-    )
-
-    if ($Level -eq "WARNING") { $script:WarningCount++ }
-    if ($Level -eq "ERROR")   { $script:ErrorCount++ }
-
-    switch ($Level) {
-        "WARNING" { Microsoft.PowerShell.Utility\Write-Warning $Message }
-        "ERROR"   { Write-Host $Message -ForegroundColor Red }
-        default   { Write-Host $Message }
-    }
-
-    # TaskExecutionLog. Never lets a logging failure stop the task; after
-    # three failures in a row it stops trying for the rest of the run (each
-    # attempt could otherwise wait on a connection timeout).
-    if ($script:TaskSqlEnabled) {
-        $msg = $Message
-        if ($msg.Length -gt 4000) { $msg = $msg.Substring(0, 3997) + "..." }
-        try {
-            Execute-Sql ("EXEC dbo.InsertTaskExecutionLog {0}, {1}, {2}, {3}, {4};" -f `
-                $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Level), (SqlStr $msg)) | Out-Null
-            $script:TaskSqlFailures = 0
-        }
-        catch {
-            $script:TaskSqlFailures++
-            $note = "SQL logging failed: $($_.Exception.Message)"
-            Microsoft.PowerShell.Utility\Write-Warning $note
-            if ($script:TaskSqlFailures -ge 3) {
-                $script:TaskSqlEnabled = $false
-                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console only."
-            }
-        }
-    }
-}
-
-# Every Write-Warning in this script (row-level data warnings from the
-# parsers, overflow clamps, etc.) goes through Write-Log, so it lands in
-# TaskExecutionLog and counts toward the run's WARNING status.
-function Write-Warning {
-    param([Parameter(Position = 0)][string]$Message)
-    Write-Log -Message $Message -Level WARNING
-}
-
-function Write-TaskDetail {
-    # 'Start Task' (Duration 0) / 'End Task' (Duration hh:mm:ss.cc) in TaskDetails.
-    # Deliberately does NOT catch its own failures (same as
-    # Import-FuelTaxData.ps1) -- e.g. a missing TaskHeader row for
-    # $TaskNumber is a real problem, not something to silently swallow.
-    param([string]$Step, [string]$Duration)
-    Execute-Sql ("EXEC dbo.InsertTaskDetailRecord {0}, {1}, {2}, {3}, {4}, {5};" -f `
-        $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Step), (SqlStr $Duration), (SqlStr $Description)) | Out-Null
-}
-
-function Set-TaskHeaderStatus {
-    # Throws if the TaskHeader row for $TaskNumber is missing (the procedure
-    # raises an error) -- the caller decides what to do with that. Also
-    # deliberately does NOT catch its own failures.
-    param([string]$Status, [string]$Message, [string]$FileName, [object]$FileDate, [int]$FileCount, [datetime]$RunStamp)
-    if ($Message -and $Message.Length -gt 4000) { $Message = $Message.Substring(0, 3997) + "..." }
-    Execute-Sql ("EXEC dbo.UpdateTaskHeaderStatus @TaskNumber = {0}, @Status = {1}, @Message = {2}, @FileName = {3}, @FileDate = {4}, @FileCount = {5}, @RunStamp = {6};" -f `
-        $TaskNumber, (SqlStr $Status), (SqlStr $Message), (SqlStr $FileName), (SqlDate $FileDate), $FileCount, (SqlDate $RunStamp)) | Out-Null
-}
-
-function Format-Duration {
-    # hh:mm:ss.cc, 24-hour style, for TaskDetails.
-    param([TimeSpan]$Span)
-    return "{0:00}:{1:00}:{2:00}.{3:00}" -f [Math]::Floor($Span.TotalHours), $Span.Minutes, $Span.Seconds, [Math]::Floor($Span.Milliseconds / 10)
-}
+if (-not (Test-Path -LiteralPath $LibPath)) { throw "Shared import module not found at $LibPath (copy imports\lib\CooneyImport.psm1 there)." }
+Import-Module $LibPath -Force -DisableNameChecking
+Initialize-ImportTask -TaskNumber $TaskNumber -Description $Description -TaskCredentialPath $TaskCredentialPath
 
 # ----------------------------------------------------------------------------
 # Value conversion helpers
 # ----------------------------------------------------------------------------
 
-$DateFormats = [string[]]@('yyyy-MM-dd', 'yyyy-M-d', 'M/d/yyyy', 'MM/dd/yyyy', 'yyyy/MM/dd')
+# Month-day first for the dash dates, like the slash dates (10-19-2026 = Oct 19);
+# day-month (19-10-2026) only when the first number can't be a month.
+$DateFormats = [string[]]@('yyyy-MM-dd', 'yyyy-M-d', 'M/d/yyyy', 'MM/dd/yyyy', 'yyyy/MM/dd', 'M-d-yyyy', 'MM-dd-yyyy', 'd-M-yyyy')
+$DatePattern = '\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{4}|\d{4}/\d{1,2}/\d{1,2}|\d{1,2}-\d{1,2}-\d{4}'
 $TimeFormats = [string[]]@('h:mm:ss tt', 'hh:mm:ss tt', 'h:mm tt', 'hh:mm tt')
-$DatePattern = '\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{4}|\d{4}/\d{1,2}/\d{1,2}'
 # Header dates can also be written out: "18th March,26", "March 18, 2026" (AR097).
 $MonthPattern = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?'
 $HeaderDatePattern = $DatePattern + '|\d{1,2}(?:st|nd|rd|th)?\s+' + $MonthPattern + ',?\s*\d{2,4}|' + $MonthPattern + '\s+\d{1,2}(?:st|nd|rd|th)?,?\s*\d{2,4}'
@@ -325,8 +173,11 @@ function ConvertTo-DateValue {
     param([string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
     $d = [datetime]::MinValue
-    if ([datetime]::TryParseExact($Text.Trim(), $DateFormats, $Invariant, [System.Globalization.DateTimeStyles]::None, [ref]$d)) {
-        return $d.Date
+    # one format at a time, in order, so month-day wins over day-month
+    foreach ($f in $DateFormats) {
+        if ([datetime]::TryParseExact($Text.Trim(), $f, $Invariant, [System.Globalization.DateTimeStyles]::None, [ref]$d)) {
+            return $d.Date
+        }
     }
     # Written-out dates: "18th March,26", "March 18, 2026", "18 Mar 2026"
     $day = $null; $mon = $null; $yr = $null
@@ -647,6 +498,7 @@ function Read-ServiceInvoice {
     $noteText = $(if ($notes.Count -gt 0) { $notes -join ' | ' } else { $null })
     if ($noteText -and $noteText.Length -gt $MaxLen.Notes) { $noteText = $noteText.Substring(0, $MaxLen.Notes - 3) + "..." }
     $dates = @($shifts | ForEach-Object { $_.WorkDate } | Sort-Object)
+    if ($dates.Count -gt 0) { Add-ImportDataDay $dates[0]; Add-ImportDataDay $dates[-1] }     # FeedRun DataFrom / DataTo (2026-12-02)
     $header = [PSCustomObject]@{
         Vendor          = $vendor.Substring(0, [Math]::Min($vendor.Length, $MaxLen.Vendor))
         VendorName      = $vendorName.Substring(0, [Math]::Min($vendorName.Length, $MaxLen.VendorName))
@@ -695,13 +547,13 @@ function Import-ServiceInvoiceFile {
     $fileName = [IO.Path]::GetFileName($FilePath)
     $status = "Success"; $errorMessage = $null
     $shiftsInserted = 0; $invoiceNumber = $null; $total = $null; $hours = $null; $invoiceId = $null
-    $lines = $null
+    $lines = $null; $shiftCount = 0; $startTime = Get-Date
 
     try {
         $lines = Get-PdfLines -PdfPath $FilePath
         $inv = Read-ServiceInvoice -Lines $lines -FileName $fileName
         $h = $inv.Header
-        $invoiceNumber = $h.InvoiceNumber; $total = $h.Total; $hours = $h.TotalHours
+        $invoiceNumber = $h.InvoiceNumber; $total = $h.Total; $hours = $h.TotalHours; $shiftCount = $inv.Shifts.Count
         Write-Log ("  " + $inv.Summary)
 
         # Already loaded?
@@ -845,6 +697,8 @@ VALUES (@InvoiceID, @Vendor, @InvoiceNumber, @LineNumber, @WorkDate, @DriverName
         InvoiceNumber  = $invoiceNumber
         InvoiceID      = $invoiceId
         ShiftsInserted = $shiftsInserted
+        ShiftCount     = $shiftCount
+        StartTime      = $startTime
         TotalHours     = $hours
         Total          = $total
         ErrorMessage   = $errorMessage
@@ -863,17 +717,11 @@ VALUES (@InvoiceID, @Vendor, @InvoiceNumber, @LineNumber, @WorkDate, @DriverName
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-$script:TaskSqlEnabled = $true
-$IP        = Get-LocalIPv4
-$RunStart  = Get-Date
-$RunStamp  = $RunStart
 $exitCode  = 1
-$statusRecorded = $false
 $connection = $null
 
 try {
-    Write-TaskDetail -Step "Start Task" -Duration "0"
-    Write-Log ("===== {0} (Task {1}) started on {2} ({3}) =====" -f $Description, $TaskNumber, $ServerName, $IP)
+    Start-ImportTask
     Write-Log ("Input: {0} | Processed: {1} | Failed: {2} | Target: {3}/{4}" -f $InputPath, $ArchivePath, $ErrorPath, $SqlServer, $Database)
 
     # --- Prerequisites ---------------------------------------------------
@@ -923,15 +771,21 @@ try {
         }
 
         $destFolder = if ($result.Status -eq "Failed") { $ErrorPath } else { $ArchivePath }
-        $baseName = [IO.Path]::GetFileNameWithoutExtension($file.Name) -replace '^(\d{8}_\d{6}_)+', ''
-        $destName = "{0}_{1}{2}" -f [datetime]::Now.ToString("yyyyMMdd_HHmmss"), $baseName, $file.Extension
-        try {
-            Move-Item -Path $file.FullName -Destination (Join-Path $destFolder $destName) -Force
-            Write-Log ("  Moved to {0}" -f (Join-Path $destFolder $destName))
+        # move + one per-file log row (Intranet Import Schedule) + its FeedRun row (CooneyImport)
+        $fileDetail = $(switch ($result.Status) {
+            "Failed"    { $result.ErrorMessage }
+            "Duplicate" { "invoice {0} already loaded: 0 shift rows inserted, {1} duplicate" -f $result.InvoiceNumber, $result.ShiftCount }
+            default     { "invoice {0}: {1} shift rows inserted, 0 duplicate, total {2:N2}" -f $result.InvoiceNumber, $result.ShiftsInserted, $result.Total } })
+        # source rows = the invoice's shift lines (a bad line fails the whole file, so nothing is rejected row by row)
+        $counts = $null
+        if ($result.Status -eq "Duplicate") {
+            $counts = @{ Received = $result.ShiftCount; Inserted = 0; Updated = 0; Rejected = 0; Duplicate = $result.ShiftCount; Skipped = 0 }
         }
-        catch {
-            Write-Warning "Could not move $($file.Name) to $destFolder (is it open?): $($_.Exception.Message)"
+        elseif ($result.Status -ne "Failed") {
+            $counts = @{ Received = $result.ShiftCount; Inserted = $result.ShiftsInserted; Updated = 0; Rejected = 0; Duplicate = 0
+                         Skipped = ($result.ShiftCount - $result.ShiftsInserted) }
         }
+        [void](Complete-ImportFile -File $file -Folder $destFolder -Result $result.Status -Detail $fileDetail -Counts $counts -StartedAt $result.StartTime)
     }
 
     $ok     = @($results | Where-Object { $_.Status -eq "Success" })
@@ -942,44 +796,20 @@ try {
     Write-Log ("Imports: {0} file(s), {1} loaded, {2} duplicate, {3} failed. Shifts inserted: {4}." -f `
         $results.Count, $ok.Count, $dups.Count, $failed.Count, $shiftTotal)
 
-    # --- TaskHeader status -------------------------------------------------
-    $status = $(if ($failed.Count -gt 0 -or $script:ErrorCount -gt 0) { "FAILED" }
-                elseif ($script:WarningCount -gt 0) { "WARNING" }
-                else { "OK" })
+    # --- TaskHeader status, End Task (CooneyImport): FAILED / WARNING / OK from what was logged ---------
     $message = $(if ($results.Count -eq 0) { "No files to import." } else {
         "Invoices: {0} loaded, {1} duplicate, {2} failed. Shifts: {3} inserted." -f $ok.Count, $dups.Count, $failed.Count, $shiftTotal })
-    if ($script:WarningCount -gt 0) { $message += " $($script:WarningCount) warning(s), see TaskExecutionLog." }
-
-    Set-TaskHeaderStatus -Status $status -Message $message `
+    $exitCode = Complete-ImportTask -Message $message -Failed:($failed.Count -gt 0) `
         -FileName $(if ($lastImported) { $lastImported.Name } else { $null }) `
         -FileDate $(if ($lastImported) { $lastImported.LastWriteTime } else { $null }) `
-        -FileCount $results.Count -RunStamp $RunStamp
-    $statusRecorded = $true
-    Write-Log ("Status: {0} -- {1}" -f $status, $message) -Level $(if ($status -eq "FAILED") { "ERROR" } elseif ($status -eq "WARNING") { "WARNING" } else { "INFO" })
-
-    # --- End Task ------------------------------------------------------------
-    $duration = Format-Duration ((Get-Date) - $RunStart)
-    Write-TaskDetail -Step "End Task" -Duration $duration
-    Write-Log ("===== {0} finished in {1} =====" -f $Description, $duration)
-
-    $exitCode = $(if ($status -eq "OK") { 0 } else { 1 })
+        -FileCount $results.Count
 }
 catch {
-    Write-Log ("TASK FAILED: {0}" -f $_.Exception.Message) -Level ERROR
-    if (-not $statusRecorded) {
-        try {
-            Set-TaskHeaderStatus -Status "FAILED" -Message ("TASK FAILED: " + $_.Exception.Message) `
-                -FileName $null -FileDate $null -FileCount 0 -RunStamp $RunStamp
-        }
-        catch {
-            Write-Log ("Could not record FAILED in TaskHeader: {0}" -f $_.Exception.Message) -Level ERROR
-        }
-    }
-    $exitCode = 1
+    $exitCode = Stop-ImportTaskFailed $_
 }
 finally {
     if ($connection) { try { $connection.Close() } catch { } }
-    if ($script:TaskConnection) { try { $script:TaskConnection.Close() } catch { } }
+    Close-ImportTask
 }
 
 exit $exitCode

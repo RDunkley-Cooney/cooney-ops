@@ -428,6 +428,17 @@ try {
         [void](Complete-ImportFile -File $file -Folder $dest -Result $r.Status -Detail $detail -Counts $counts -StartedAt $r.StartTime)
     }
 
+    # 3. Caller names from the driver list (dbo.PhoneContact, 03_PhoneContact.sql): rebuilt every run so a phone
+    #    number added to DriverAssetInfo names its calls, old ones too. A failure here is a warning only.
+    try {
+        $rc = $connection.CreateCommand()
+        $rc.CommandTimeout = 120
+        $rc.CommandText = "IF OBJECT_ID('dbo.usp_PhoneContactRefresh', 'P') IS NOT NULL EXEC dbo.usp_PhoneContactRefresh;"
+        $rd = $rc.ExecuteReader()
+        try { if ($rd.Read()) { Write-Log ("Caller names: {0} ({1} driver number(s), {2} learned from caller ID)." -f $rd.GetValue(0), $rd.GetValue(1), $(if ($rd.FieldCount -gt 2) { $rd.GetValue(2) } else { 0 })) } } finally { $rd.Close() }
+    }
+    catch { Write-Warning ("Caller name refresh (usp_PhoneContactRefresh) failed: {0}" -f $_.Exception.Message) }
+
     $failed = @($results | Where-Object { $_.Status -eq "Failed" })
     $lines = 0; foreach ($x in $results) { $lines += [int]$x.Inserted }
     $message = $(if ($results.Count -eq 0) { "No CDR files to import." } else {

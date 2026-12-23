@@ -5,14 +5,18 @@
 
 .DESCRIPTION
     Task 23, same conventions as the Fuel and Gate imports: ImportExcel
-    (EPPlus) to read the workbook, import_svc for the data load, the shared
-    Task tables for logging, files moved to Processed\ or Failed\ with a
-    yyyyMMdd_HHmmss_ prefix.
+    (EPPlus) to read the workbook, import_svc for the data load, files moved
+    to Processed\ or Failed\ with a yyyyMMdd_HHmmss_ prefix. Logging
+    (2026-12-02) through the shared import module
+    C:\Imports\Lib\CooneyImport.psm1: Task status, the per-file log and one
+    FeedRun row per workbook (unit sheets read / loaded / already loaded /
+    skipped, SHA-256). TaskUser comes from the DPAPI file -TaskCredentialPath.
 
     Source: CBS_Owner_Operator_<Month>_<D>-<YYYY>_ppe.xlsx, one worksheet per
     unit (sheet name = unit number). "Template ..." sheets and sheets with no
-    unit / driver are skipped. Payroll saves the workbook as .xlsx (an .xls
-    fails with a note to re-save it; EPPlus can't read .xls).
+    unit / driver are skipped. An old-format .xls is converted to a temporary
+    .xlsx: with Excel when it is installed, otherwise (2026-12-10) with the
+    Access Database Engine, logged as a WARNING to check its totals.
 
     Every block on a sheet is found by its label, not a fixed row (the rows
     shift from unit to unit):
@@ -28,6 +32,9 @@
       net pay    "Net Pay"; "Holdback" in column A = holdback balance
       fuel       "CANADIAN FUEL" (Date / Location / Yard / Road litres /
                  vendor), "DEF PURCHASES" (Yard gallons / Road litres),
+                 yard and road on one line = two purchases; a second
+                 Location / Date after Road (2026-12-07) is the road
+                 purchase's own place / day ("Toronto/ Esso" = place / vendor),
                  "FUEL SUMMARY" (litres and price per litre)
       payments   the "Order #" table (Order #, Date/Time, Shipper City,
                  Consignee City, Tractor, Trailer, Gross, Hourly, Bonus,
@@ -47,11 +54,19 @@
         or from the file name
     Duplicate: a unit + pay period already loaded is skipped (WARNING); the
     others in the file still load. A re-dropped file loads nothing.
+    Carried forward: a unit sheet identical to the unit's previous loaded
+    settlement (same driver, totals, payment lines and fuel; a sheet payroll
+    didn't clear) is loaded with a WARNING and reviewed on the intranet
+    (vBrokerPaySettlementRepeat). -SkipRepeats skips it instead. An order
+    paid again on a later sheet (missed billing) is normal and loads quietly.
+    Order # "-" or "0" = work with no order (stored blank).
+    A folder of workbooks loads oldest pay period first.
 
     *** REQUIRES ***
     - Scripts 01 (tables + grants) and 02 (TaskHeader row 23) on CnySQL1.
     - ImportExcel module (Install-Module ImportExcel -Scope AllUsers).
-    - $TaskSqlPassword below set to the real TaskUser password.
+    - C:\Imports\Lib\CooneyImport.psm1 and C:\Imports\taskcred.xml (shared
+      module and TaskUser credential; no password in this script).
 
 .EXAMPLE
     .\Import-BrokerPay.ps1
@@ -71,33 +86,25 @@ param(
 
     [string]$SqlServer = "CnySQL1",
 
-    [string]$Database = "DBA"
+    [string]$Database = "DBA",
+
+    # Skip unit sheets identical to the previous pay period instead of loading
+    # them with a warning (see Test-CarriedForward)
+    [switch]$SkipRepeats,
+
+    [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
+
+    [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
 )
 
 $ErrorActionPreference = "Stop"
 
 # ----------------------------------------------------------------------------
-# Task logging configuration (shared Task framework). SQL1 = CnySQL1.
+# Task 23 (logging through CooneyImport). The data load itself uses import_svc (-ConfigPath) against -SqlServer.
 # ----------------------------------------------------------------------------
 
-$TaskNumber      = 23
-$Description     = "ImportBrokerPay"
-$ServerName      = $env:COMPUTERNAME
-if (-not $ServerName) { $ServerName = [Environment]::MachineName }
-$TaskSqlServer   = "SQL1"
-$TaskSqlDatabase = "DBA"
-$TaskSqlUser     = "TaskUser"
-$TaskSqlPassword = "Password"       # *** REPLACE with the real TaskUser password ***
-
-$MaxDuplicateDetail = 10
-
-$script:TaskSqlEnabled  = $false
-$script:TaskConnection  = $null
-$script:TaskSqlMessages = New-Object System.Collections.Generic.List[string]
-$script:TaskSqlFailures = 0
-$script:WarningCount    = 0
-$script:ErrorCount      = 0
-$IP = $null
+$TaskNumber  = 23
+$Description = "ImportBrokerPay"
 
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
@@ -148,163 +155,15 @@ $EarningCategories = @(
 $EarningSubtotalLabels = @('weekend', 'gross- cement', 'gross - cement', 'gross-cement', 'gross cement')
 
 # ----------------------------------------------------------------------------
-# Credential handling (DPAPI, same pattern as the other imports) + Task helpers
+# Shared import framework (2026-12-02): logging, Task status, the per-file log and FeedRun counts live in
+# C:\Imports\Lib\CooneyImport.psm1 (-LibPath). See that file's header. Until Start-ImportTask runs (e.g. when this
+# script is dot-sourced to test the readers), Write-Log only writes to the console. This import keeps its own file
+# move: the Processed\ name is chosen before the load, because it is saved as SourceFile.
 # ----------------------------------------------------------------------------
 
-function Get-ImportCredential {
-    param([string]$Path)
-
-    if (-not (Test-Path $Path)) {
-        throw "Credential file not found at $Path. Run the credential-provisioning step for import_svc first (see GPS import DEPLOY_NOTES for the Export-Clixml step)."
-    }
-
-    return Import-Clixml -Path $Path
-}
-
-# ----------------------------------------------------------------------------
-# Task framework helpers -- copied from Import-FuelTaxData.ps1 (same pattern
-# as BackupDegama.ps1):
-#   Write-Log        console + InsertTaskExecutionLog (a SQL logging
-#                    failure never stops the task). No local log file.
-#   Execute-Sql      one statement, throws on failure
-#   Execute-SqlBatch a multi-statement batch; returns its PRINT output
-#   Both go over one System.Data.SqlClient connection to SQL1 as TaskUser
-#   (the same .NET client the data load uses), so sqlcmd.exe isn't needed
-#   on the machine that runs the import.
-#   SqlStr           N'...' literal (quotes escaped) or NULL
-# ----------------------------------------------------------------------------
-
-function Get-LocalIPv4 {
-    try {
-        $addr = [System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) |
-            Where-Object { $_.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
-                           $_.ToString() -notlike '127.*' -and $_.ToString() -notlike '169.254.*' } |
-            Select-Object -First 1
-        if ($addr) { return $addr.ToString() }
-    }
-    catch { }
-    return "0.0.0.0"
-}
-
-function SqlStr {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "N'" + ([string]$Value).Replace("'", "''") + "'"
-}
-
-function SqlDate {
-    # DATETIME literal in the unambiguous yyyy-MM-ddTHH:mm:ss form, or NULL.
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "'" + ([datetime]$Value).ToString("yyyy-MM-ddTHH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + "'"
-}
-
-function Get-TaskConnection {
-    # One connection to SQL1 for the whole run; reopened if it has dropped.
-    if ($null -eq $script:TaskConnection) {
-        $cs = "Server=$TaskSqlServer;Database=$TaskSqlDatabase;User Id=$TaskSqlUser;Password=$TaskSqlPassword;Connect Timeout=15;Application Name=$Description"
-        $script:TaskConnection = New-Object System.Data.SqlClient.SqlConnection($cs)
-        # PRINT output (the RESULT|new|missing line) arrives as info messages.
-        $messages = $script:TaskSqlMessages
-        $handler = [System.Data.SqlClient.SqlInfoMessageEventHandler] { param($sender, $e) [void]$messages.Add($e.Message) }.GetNewClosure()
-        $script:TaskConnection.add_InfoMessage($handler)
-    }
-    if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Open) {
-        if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Closed) { $script:TaskConnection.Close() }
-        $script:TaskConnection.Open()
-    }
-    return $script:TaskConnection
-}
-
-function Execute-SqlBatch {
-    # Runs a batch on SQL1 and returns any PRINT output as lines. Throws on
-    # a SQL error (e.g. UpdateTaskHeaderStatus raising for a missing row).
-    param([string]$Sql)
-    $conn = Get-TaskConnection
-    $script:TaskSqlMessages.Clear()
-    $cmd = $conn.CreateCommand()
-    $cmd.CommandText = $Sql
-    $cmd.CommandTimeout = 120
-    [void]$cmd.ExecuteNonQuery()
-    return @($script:TaskSqlMessages | ForEach-Object { [string]$_ })
-}
-
-function Execute-Sql {
-    param([string]$Query)
-    return Execute-SqlBatch -Sql $Query
-}
-
-function Write-Log {
-    param(
-        [Parameter(Mandatory = $false, Position = 0)][string]$Message,
-        [ValidateSet("INFO", "WARNING", "ERROR")][string]$Level = "INFO"
-    )
-
-    if ($Level -eq "WARNING") { $script:WarningCount++ }
-    if ($Level -eq "ERROR")   { $script:ErrorCount++ }
-
-    switch ($Level) {
-        "WARNING" { Microsoft.PowerShell.Utility\Write-Warning $Message }
-        "ERROR"   { Write-Host $Message -ForegroundColor Red }
-        default   { Write-Host $Message }
-    }
-
-    # TaskExecutionLog. Never lets a logging failure stop the task; after
-    # three failures in a row it stops trying for the rest of the run (each
-    # attempt could otherwise wait on a connection timeout).
-    if ($script:TaskSqlEnabled) {
-        $msg = $Message
-        if ($msg.Length -gt 4000) { $msg = $msg.Substring(0, 3997) + "..." }
-        try {
-            Execute-Sql ("EXEC dbo.InsertTaskExecutionLog {0}, {1}, {2}, {3}, {4};" -f `
-                $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Level), (SqlStr $msg)) | Out-Null
-            $script:TaskSqlFailures = 0
-        }
-        catch {
-            $script:TaskSqlFailures++
-            $note = "SQL logging failed: $($_.Exception.Message)"
-            Microsoft.PowerShell.Utility\Write-Warning $note
-            if ($script:TaskSqlFailures -ge 3) {
-                $script:TaskSqlEnabled = $false
-                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console only."
-            }
-        }
-    }
-}
-
-# Every Write-Warning in this script (row-level data warnings from the
-# parsers, overflow clamps, etc.) goes through Write-Log, so it lands in
-# TaskExecutionLog and counts toward the run's WARNING status.
-function Write-Warning {
-    param([Parameter(Position = 0)][string]$Message)
-    Write-Log -Message $Message -Level WARNING
-}
-
-function Write-TaskDetail {
-    # 'Start Task' (Duration 0) / 'End Task' (Duration hh:mm:ss.cc) in TaskDetails.
-    # Deliberately does NOT catch its own failures (same as
-    # Import-FuelTaxData.ps1) -- e.g. a missing TaskHeader row for
-    # $TaskNumber is a real problem, not something to silently swallow.
-    param([string]$Step, [string]$Duration)
-    Execute-Sql ("EXEC dbo.InsertTaskDetailRecord {0}, {1}, {2}, {3}, {4}, {5};" -f `
-        $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Step), (SqlStr $Duration), (SqlStr $Description)) | Out-Null
-}
-
-function Set-TaskHeaderStatus {
-    # Throws if the TaskHeader row for $TaskNumber is missing (the procedure
-    # raises an error) -- the caller decides what to do with that. Also
-    # deliberately does NOT catch its own failures.
-    param([string]$Status, [string]$Message, [string]$FileName, [object]$FileDate, [int]$FileCount, [datetime]$RunStamp)
-    if ($Message -and $Message.Length -gt 4000) { $Message = $Message.Substring(0, 3997) + "..." }
-    Execute-Sql ("EXEC dbo.UpdateTaskHeaderStatus @TaskNumber = {0}, @Status = {1}, @Message = {2}, @FileName = {3}, @FileDate = {4}, @FileCount = {5}, @RunStamp = {6};" -f `
-        $TaskNumber, (SqlStr $Status), (SqlStr $Message), (SqlStr $FileName), (SqlDate $FileDate), $FileCount, (SqlDate $RunStamp)) | Out-Null
-}
-
-function Format-Duration {
-    # hh:mm:ss.cc, 24-hour style, for TaskDetails.
-    param([TimeSpan]$Span)
-    return "{0:00}:{1:00}:{2:00}.{3:00}" -f [Math]::Floor($Span.TotalHours), $Span.Minutes, $Span.Seconds, [Math]::Floor($Span.Milliseconds / 10)
-}
+if (-not (Test-Path -LiteralPath $LibPath)) { throw "Shared import module not found at $LibPath (copy imports\lib\CooneyImport.psm1 there)." }
+Import-Module $LibPath -Force -DisableNameChecking
+Initialize-ImportTask -TaskNumber $TaskNumber -Description $Description -TaskCredentialPath $TaskCredentialPath
 
 # ----------------------------------------------------------------------------
 # Cell helpers. A sheet is read once into a "grid": a hashtable keyed
@@ -362,8 +221,23 @@ function Get-CellDate {
     }
     $t = ([string]$v).Trim()
     $dt = [datetime]::MinValue
-    foreach ($f in @('yyyy-MM-dd', 'yyyy-MM-dd HH:mm', 'M/d/yyyy', 'M/d/yyyy H:mm', 'd-MMM-yy', 'MMM d, yyyy')) {
+    foreach ($f in @('yyyy-MM-dd', 'yyyy-MM-dd HH:mm', 'yyyy-MM-dd HH:mm:ss', 'M/d/yyyy', 'M/d/yyyy H:mm', 'M/d/yyyy h:mm:ss tt', 'd-MMM-yy', 'd-MMM-yyyy', 'MMM d, yyyy')) {
         if ([datetime]::TryParseExact($t, $f, $Invariant, [System.Globalization.DateTimeStyles]::None, [ref]$dt)) { return $dt }
+    }
+    # 2026-12-11: a date with no year ("23-Nov", "1-Dec", "Nov 23"), e.g. a d-mmm cell read as text from an old .xls. The year
+    # is the one that puts it closest to the sheet's pay period end ($script:DateYearRef, set per sheet): a "28-Dec" on a
+    # sheet ending Jan 3 is last year's, a "2-Jan" on a sheet ending Dec 27 next year's.
+    foreach ($f in @('d-MMM', 'dd-MMM', 'd MMM', 'dd MMM', 'MMM d', 'MMM dd', 'MMM-d', 'MMM-dd', 'd/MMM')) {
+        if ([datetime]::TryParseExact($t, $f, $Invariant, [System.Globalization.DateTimeStyles]::None, [ref]$dt)) {
+            $ref = $(if ($script:DateYearRef) { [datetime]$script:DateYearRef } else { (Get-Date).Date })
+            $best = $null
+            foreach ($y in @(($ref.Year - 1), $ref.Year, ($ref.Year + 1))) {
+                if ($dt.Month -eq 2 -and $dt.Day -eq 29 -and -not [datetime]::IsLeapYear($y)) { continue }
+                $c = New-Object DateTime ($y, $dt.Month, $dt.Day)
+                if ($null -eq $best -or [Math]::Abs(($c - $ref).TotalDays) -lt [Math]::Abs(($best - $ref).TotalDays)) { $best = $c }
+            }
+            return $best
+        }
     }
     return $null
 }
@@ -405,6 +279,11 @@ function Repair-TypoYear {
     if ($d.Date -gt $Latest.AddDays(31)) {
         $back = $d.AddYears(-1)
         if ($back.Date -ge $Earliest -and $back.Date -le $Latest) { return @{ Date = $back; Fixed = $true } }
+        # 2026-12-13: a late charge of last year's fill, typed without a year so Excel gave it this year
+        # (870, pay period 2026-03-28: "6-Oct" read as 2026-10-06 for the 2025-10-06 Stinson fill).
+        # Only when that lands within ~6 months before the sheet: a month typo (871, 2025-06-21 sheet: Jun 11 typed as
+        # Sep 11) is left as typed, with the warning below, rather than moved to 2024.
+        if ($back.Date -le $Latest -and $back.Date -ge $Latest.AddDays(-200)) { return @{ Date = $back; Fixed = $true } }
     }
     return @{ Date = $d; Fixed = $false }
 }
@@ -488,6 +367,7 @@ function Read-UnitSheet {
     $periodEnd = Get-CellDate $Sheet $hdr.PeriodEnd.Row ($hdr.PeriodEnd.Col + 1)
     if (-not $periodEnd) { throw "sheet ${name}: 'Pay Period End:' has no date" }
     $periodEnd = $periodEnd.Date
+    $script:DateYearRef = $periodEnd           # the year for dates typed without one (Get-CellDate), 2026-12-11
     $payDate = if ($hdr.PayDate) { $d = Get-CellDate $Sheet $hdr.PayDate.Row ($hdr.PayDate.Col + 1); if ($d) { $d.Date } else { $null } } else { $null }
     if (-not $unit) { $unit = $name.Trim() }
     if ($unit -ne $name.Trim()) {
@@ -603,19 +483,25 @@ function Read-UnitSheet {
         for ($c = $blk.Head.Col; $c -le $blk.Head.Col + 8; $c++) {
             $t = Get-CellText $Sheet $hr $c
             if (-not $t) { continue }
-            if ($t -match '(?i)^date$') { $cols.Date = $c }
-            elseif ($t -match '(?i)^location$') { $cols.Loc = $c }
+            # 2026-12-07: a second Location / Date AFTER the Road column (unit 860, March 14 2026) belongs to the road
+            # purchase on that line: yard and road bought on different days at different places
+            $afterRoad = ($cols.Road -and $c -gt $cols.Road)
+            if ($t -match '(?i)^date$') { if ($afterRoad) { if (-not $cols.RoadDate) { $cols.RoadDate = $c } } elseif (-not $cols.Date) { $cols.Date = $c } }
+            elseif ($t -match '(?i)^location$') { if ($afterRoad) { if (-not $cols.RoadLoc) { $cols.RoadLoc = $c } } elseif (-not $cols.Loc) { $cols.Loc = $c } }
             elseif ($t -match '(?i)^yard') { $cols.Yard = $c }
             elseif ($t -match '(?i)^road') { $cols.Road = $c }
         }
         if (-not $cols.Date) { continue }
-        $vendorCol = $(if ($cols.Road) { $cols.Road + 1 } else { $null })
+        # vendor: the unlabelled column after Road; not there when the road purchase has its own Location column
+        $vendorCol = $(if ($cols.Road -and -not $cols.RoadLoc -and -not $cols.RoadDate) { $cols.Road + 1 } else { $null })
         if ($blk.Type -eq 'DEF') { $vendorCol = $null }
         $endRow = $(if ($blk.End -gt 0) { $blk.End - 1 } else { [Math]::Min($hr + 15, $Sheet.MaxRow) })
         for ($r = $hr + 1; $r -le $endRow; $r++) {
             $dt  = Get-CellDate $Sheet $r $cols.Date
             $loc = $(if ($cols.Loc) { Get-CellText $Sheet $r $cols.Loc } else { $null })
-            if (-not $dt -and -not $loc) { continue }
+            $rdt  = $(if ($cols.RoadDate) { Get-CellDate $Sheet $r $cols.RoadDate } else { $null })
+            $rloc = $(if ($cols.RoadLoc) { Get-CellText $Sheet $r $cols.RoadLoc } else { $null })
+            if (-not $dt -and -not $loc -and -not $rdt -and -not $rloc) { continue }
             $yard = $(if ($cols.Yard) { Round2 (Get-CellNumber $Sheet $r $cols.Yard) } else { $null })
             $road = $(if ($cols.Road) { Round2 (Get-CellNumber $Sheet $r $cols.Road) } else { $null })
             $vc = $vendorCol
@@ -627,14 +513,46 @@ function Read-UnitSheet {
             if ((-not $yard) -and (-not $road)) { continue }     # a note, not a purchase
             $fix = Repair-TypoYear $dt $earliest $latest
             if ($fix.Fixed) { $yearFixes.Add(("{0} {1}" -f $blk.Type, $dt.ToString("yyyy-MM-dd"))); $dt = $fix.Date }
-            $litres = $(if ($blk.Type -eq 'DEF') { [decimal]$(if ($yard) { $yard * 3.785 } else { 0 }) + [decimal]$(if ($road) { $road } else { 0 }) }
-                        else { [decimal]$(if ($yard) { $yard } else { 0 }) + [decimal]$(if ($road) { $road } else { 0 }) })
-            if ($dt -and ($dt.Date -lt $earliest -or $dt.Date -gt $latest)) {
-                Write-Warning ("{0} -- {1} purchase dated {2} ({3}) is outside the pay period ending {4}; stored as typed (a typo year?)." -f $where, $blk.Type, $dt.ToString("yyyy-MM-dd"), $loc, $periodEnd.ToString("yyyy-MM-dd"))
+            # 2026-12-07: warn for any date after the pay period end (817, Dec 20 2025: Dec 16 typed as Dec 26)
+            if ($dt -and ($dt.Date -lt $earliest -or $dt.Date -gt $periodEnd)) {
+                Write-Warning ("{0} -- {1} purchase dated {2} ({3}) is outside the pay period ending {4}; stored as typed (a typo?)." -f $where, $blk.Type, $dt.ToString("yyyy-MM-dd"), $loc, $periodEnd.ToString("yyyy-MM-dd"))
             }
-            $fuel.Add([PSCustomObject]@{ FuelType = $blk.Type; PurchaseDate = $(if ($dt) { $dt.Date } else { $null }); Location = $loc
-                YardQty = $yard; RoadQty = $road; Litres = (Round2 $litres)
-                Vendor = $(if ($vc) { Get-CellText $Sheet $r $vc } else { $null }) })
+            $vendor = $(if ($vc) { Get-CellText $Sheet $r $vc } else { $null })
+            $pDate = $(if ($dt) { $dt.Date } else { $null })
+            # the road purchase's own date / place when the sheet has them (else the line's); "Toronto/ Esso" = place / vendor
+            $rDate = $pDate; $rLoc = $loc
+            if ($road -and $rdt) {
+                $fx = Repair-TypoYear $rdt $earliest $latest
+                if ($fx.Fixed) { $yearFixes.Add(("{0} road {1}" -f $blk.Type, $rdt.ToString("yyyy-MM-dd"))); $rdt = $fx.Date }
+                if ($rdt.Date -lt $earliest -or $rdt.Date -gt $periodEnd) {
+                    Write-Warning ("{0} -- {1} road purchase dated {2} ({3}) is outside the pay period ending {4}; stored as typed (a typo?)." -f $where, $blk.Type, $rdt.ToString("yyyy-MM-dd"), $rloc, $periodEnd.ToString("yyyy-MM-dd"))
+                }
+                $rDate = $rdt.Date
+            }
+            if ($road -and $rloc) {
+                $parts = @($rloc -split '/', 2 | ForEach-Object { $_.Trim() })
+                $rLoc = $(if ($parts[0]) { $parts[0] } else { $rloc })
+                if ($parts.Count -gt 1 -and $parts[1] -and -not $vendor) { $vendor = $parts[1] }
+            }
+            # Yard and road on the same line are two purchases: one row each
+            # (2026-10-20). The vendor column belongs to the road purchase.
+            # DEF yard is in gallons (x 3.785 = litres).
+            if ($yard) {
+                $yl = $(if ($blk.Type -eq 'DEF') { [decimal]$yard * 3.785 } else { [decimal]$yard })
+                $fuel.Add([PSCustomObject]@{ FuelType = $blk.Type; PurchaseDate = $pDate; Location = $loc
+                    YardQty = $yard; RoadQty = $(if ($road) { [decimal]0 } else { $road }); Litres = (Round2 $yl)
+                    Vendor = $(if ($road) { $null } else { $vendor }) })
+            }
+            if ($road) {
+                $fuel.Add([PSCustomObject]@{ FuelType = $blk.Type; PurchaseDate = $rDate; Location = $rLoc
+                    YardQty = $(if ($yard) { [decimal]0 } else { $yard }); RoadQty = $road; Litres = (Round2 $road)
+                    Vendor = $vendor })
+            }
+            if ($yard -and $road) {
+                Write-Log ("{0} -- {1}: yard {2} ({3} {4}) and road {5} ({6} {7}) on one line; saved as two purchases." -f $where, $blk.Type,
+                    $yard, $(if ($pDate) { $pDate.ToString("yyyy-MM-dd") } else { '?' }), $loc,
+                    $road, $(if ($rDate) { $rDate.ToString("yyyy-MM-dd") } else { '?' }), $(if ($vendor) { "$rLoc, $vendor" } else { $rLoc }))
+            }
         }
     }
     # Fuel summary: litres, price per litre, subtotal, HST, total for Yard /
@@ -750,7 +668,7 @@ function Read-UnitSheet {
         }
         $lines.Add([PSCustomObject]@{
             LineNumber = $lines.Count + 1
-            OrderNumber = $(if ($order -and $order -match '\d') { $order } else { $null })      # "-" = pay with no order
+            OrderNumber = $(if ($order -and $order -match '[1-9]') { $order } else { $null })    # "-" or "0" = work with no order
             OrderDateTime = $dt
             ShipperCity   = $(if ($pc.Shipper)   { $x = Get-CellText $Sheet $r $pc.Shipper;   if ($x) { $x.TrimEnd('/', ' ') } else { $null } } else { $null })
             ConsigneeCity = $(if ($pc.Consignee) { $x = Get-CellText $Sheet $r $pc.Consignee; if ($x) { $x.TrimEnd('/', ' ') } else { $null } } else { $null })
@@ -790,6 +708,7 @@ function Read-BrokerPayWorkbook {
     if ($units.Count -eq 0) { throw "no unit sheets found (only: $($skipped -join ', '))" }
 
     $periods = @($units | ForEach-Object { $_.Settlement.PayPeriodEnd } | Sort-Object -Unique)
+    foreach ($pe in $periods) { Add-ImportDataDay $pe }        # FeedRun DataFrom / DataTo: the pay period end (2026-12-02)
     if ($periods.Count -gt 1) {
         $groups = $units | Group-Object { $_.Settlement.PayPeriodEnd.ToString("yyyy-MM-dd") } | Sort-Object Count
         $detail = ($groups | ForEach-Object { "{0}: units {1}" -f $_.Name, (($_.Group | ForEach-Object { $_.Settlement.Unit }) -join ', ') }) -join '; '
@@ -833,20 +752,209 @@ function Cut {
     return $t
 }
 
+# ----------------------------------------------------------------------------
+# Carried-forward check (2026-10-20). A unit sheet that wasn't cleared (the
+# driver quit) comes back in the next workbook unchanged. When it is identical
+# to the unit's previous loaded settlement it is loaded with a WARNING (the
+# intranet reviews repeats; -SkipRepeats skips it instead):
+# same driver and Emp ID, same total earnings / deductions / net pay, and the
+# same payment lines (order #, date/time, total) and fuel purchases (type,
+# date, litres). It needs payment lines or fuel to compare, so an idle unit
+# with only its usual deductions is never flagged. Orders paid again on a later
+# sheet (missed billing) and no-order work are normal and are not flagged.
+# ----------------------------------------------------------------------------
+
+function Get-LineKey {
+    param($OrderNumber, $OrderDateTime, $Total)
+    $o = $(if ($null -ne $OrderNumber -and $OrderNumber -isnot [DBNull]) { ([string]$OrderNumber).Trim().ToUpperInvariant() } else { '' })
+    # nearest minute: Excel times can be a hair under the minute, SQL datetime rounds them
+    $d = $(if ($OrderDateTime -is [datetime]) { $OrderDateTime.AddSeconds(30).ToString('yyyy-MM-ddTHH:mm', $Invariant) } else { '' })
+    $t = $(if ($null -ne $Total -and $Total -isnot [DBNull]) { ([decimal]$Total).ToString('F2', $Invariant) } else { '0.00' })
+    return "$o|$d|$t"
+}
+
+function Get-FuelKey {
+    param($FuelType, $PurchaseDate, $Litres)
+    $d = $(if ($PurchaseDate -is [datetime]) { $PurchaseDate.ToString('yyyy-MM-dd', $Invariant) } else { '' })
+    $l = $(if ($null -ne $Litres -and $Litres -isnot [DBNull]) { ([decimal]$Litres).ToString('F2', $Invariant) } else { '0.00' })
+    return "$FuelType|$d|$l"
+}
+
+function Test-SameMoney {
+    param($A, $B)
+    $x = $(if ($null -eq $A -or $A -is [DBNull]) { [decimal]0 } else { [decimal]$A })
+    $y = $(if ($null -eq $B -or $B -is [DBNull]) { [decimal]0 } else { [decimal]$B })
+    return ([Math]::Abs($x - $y) -lt 0.005)
+}
+
+function Test-CarriedForward {
+    # $Unit: a unit read from the workbook; $Prev: from Get-PreviousSettlement.
+    # Returns $true when the sheet is identical to the previous settlement.
+    param($Unit, $Prev)
+    if ($null -eq $Prev) { return $false }
+    $s = $Unit.Settlement
+    if ($Unit.Lines.Count -eq 0 -and $Unit.Fuel.Count -eq 0) { return $false }
+    if (([string]$s.DriverName).Trim() -ne ([string]$Prev.DriverName).Trim()) { return $false }
+    if (([string]$s.EmpID).Trim() -ne ([string]$Prev.EmpID).Trim()) { return $false }
+    foreach ($k in @('TotalEarnings', 'Deductions', 'NetPay')) { if (-not (Test-SameMoney $s.$k $Prev.$k)) { return $false } }
+    $a = @($Unit.Lines | ForEach-Object { Get-LineKey $_.OrderNumber $_.OrderDateTime $_.Total } | Sort-Object)
+    $b = @($Prev.LineKeys | Sort-Object)
+    if (($a -join "`n") -ne ($b -join "`n")) { return $false }
+    $a = @($Unit.Fuel | ForEach-Object { Get-FuelKey $_.FuelType $_.PurchaseDate $_.Litres } | Sort-Object)
+    $b = @($Prev.FuelKeys | Sort-Object)
+    if (($a -join "`n") -ne ($b -join "`n")) { return $false }
+    return $true
+}
+
+function Get-PreviousSettlement {
+    # The unit's latest loaded settlement before this pay period, with its line
+    # and fuel keys; $null when there is none.
+    param($Connection, [string]$Unit, [datetime]$PayPeriodEnd)
+    $cmd = $Connection.CreateCommand()
+    $cmd.CommandText = "SELECT TOP 1 SettlementID, PayPeriodEnd, DriverName, EmpID, TotalEarnings, Deductions, NetPay, PaymentLines, SourceFile FROM $SettlementTable WHERE Unit = @U AND PayPeriodEnd < @P ORDER BY PayPeriodEnd DESC;"
+    Add-SqlParam $cmd "@U" ([System.Data.SqlDbType]::VarChar) (Cut $Unit 10) 10
+    Add-SqlParam $cmd "@P" ([System.Data.SqlDbType]::Date) $PayPeriodEnd
+    $prev = $null
+    $rd = $cmd.ExecuteReader()
+    try {
+        if ($rd.Read()) {
+            $prev = [PSCustomObject]@{
+                SettlementID = $rd.GetInt32(0); PayPeriodEnd = $rd.GetDateTime(1)
+                DriverName = $rd.GetValue(2); EmpID = $rd.GetValue(3)
+                TotalEarnings = $rd.GetValue(4); Deductions = $rd.GetValue(5); NetPay = $rd.GetValue(6)
+                PaymentLines = $rd.GetValue(7); SourceFile = $rd.GetValue(8)
+                LineKeys = New-Object System.Collections.Generic.List[string]
+                FuelKeys = New-Object System.Collections.Generic.List[string]
+            }
+        }
+    } finally { $rd.Close() }
+    if ($null -eq $prev) { return $null }
+
+    $cmd = $Connection.CreateCommand()
+    $cmd.CommandText = "SELECT OrderNumber, OrderDateTime, Total FROM $LineTable WHERE SettlementID = @S; SELECT FuelType, PurchaseDate, Litres FROM $FuelTable WHERE SettlementID = @S;"
+    Add-SqlParam $cmd "@S" ([System.Data.SqlDbType]::Int) $prev.SettlementID
+    $rd = $cmd.ExecuteReader()
+    try {
+        while ($rd.Read()) { $prev.LineKeys.Add((Get-LineKey $rd.GetValue(0) $rd.GetValue(1) $rd.GetValue(2))) }
+        if ($rd.NextResult()) { while ($rd.Read()) { $prev.FuelKeys.Add((Get-FuelKey ([string]$rd.GetValue(0)) $rd.GetValue(1) $rd.GetValue(2))) } }
+    } finally { $rd.Close() }
+    return $prev
+}
+
+function Get-FilePeriodDate {
+    # Pay period from a CBS_Owner_Operator_<Month>_<D>-<YYYY>_ppe file name, so a
+    # folder of workbooks loads oldest first (the carried-forward check compares
+    # with the previous period). $null when the name doesn't match.
+    param([string]$Name)
+    # underscores or spaces: CBS_Owner_Operator_September_26-2026_ppe / CBS Owner Operator September 26-2026 ppe
+    if ($Name -match '(?i)[_ ]([a-z]+)[_ ](\d{1,2})-(\d{4})[_ ]ppe') {
+        try { return [datetime]::ParseExact(("{0} {1} {2}" -f $Matches[1].Substring(0, 3), $Matches[2], $Matches[3]), 'MMM d yyyy', $Invariant) } catch { }
+    }
+    return $null
+}
+
+function Convert-XlsToXlsx {
+    # 2026-12-10: an old-format .xls is copied to a temporary .xlsx so the readers can open it.
+    # Excel is used when it is installed; otherwise the Access Database Engine (already needed for the pump database)
+    # reads every sheet cell by cell and EPPlus writes the .xlsx. No Excel needed.
+    param([string]$Path)
+    $tmp = Join-Path $env:TEMP ("brokerpay_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
+    $xl = $null
+    try { $xl = New-Object -ComObject Excel.Application } catch { $xl = $null }
+    if ($xl) {
+        $wb = $null
+        try {
+            $xl.Visible = $false; $xl.DisplayAlerts = $false; $xl.AskToUpdateLinks = $false
+            $wb = $xl.Workbooks.Open($Path, 0, $true)
+            $wb.SaveAs($tmp, 51)
+            return $tmp
+        }
+        finally {
+            if ($wb) { try { $wb.Close($false) } catch { }; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }
+            try { $xl.Quit() } catch { }; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($xl)
+            [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+        }
+    }
+
+    # --- no Excel: read with the Access Database Engine
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $conn = $null; $errs = @()
+    foreach ($prov in @("Microsoft.ACE.OLEDB.16.0", "Microsoft.ACE.OLEDB.12.0")) {
+        try {
+            $conn = New-Object System.Data.OleDb.OleDbConnection("Provider=$prov;Data Source=$Path;Extended Properties=`"Excel 8.0;HDR=NO;IMEX=1`";")
+            $conn.Open(); break
+        }
+        catch { $errs += "$prov`: $($_.Exception.Message)"; $conn = $null }
+    }
+    if (-not $conn) { throw ("this is an old-format .xls and neither Excel nor the Access Database Engine could open it. Open it in Excel, Save As .xlsx, and drop the .xlsx. (" + ($errs -join " | ") + ")") }
+    $pkg = $null
+    try {
+        $schema = $conn.GetOleDbSchemaTable([System.Data.OleDb.OleDbSchemaGuid]::Tables, $null)
+        $sheets = @($schema.Rows | ForEach-Object { [string]$_["TABLE_NAME"] } | Where-Object { $_ -match "\$'?$" -and $_ -notmatch '_xlnm' })
+        if (-not $sheets.Count) { throw "no sheets found in the .xls." }
+        $pkg = New-Object OfficeOpenXml.ExcelPackage
+        foreach ($sh in $sheets) {
+            $name = $sh.Trim("'").TrimEnd('$')
+            $cmd = $conn.CreateCommand()
+            $cmd.CommandText = "SELECT * FROM [" + $sh.Trim("'") + "A1:IV65536]"      # anchored at A1 so columns keep their places
+            $dt = New-Object System.Data.DataTable
+            try { [void](New-Object System.Data.OleDb.OleDbDataAdapter($cmd)).Fill($dt) } catch { continue }
+            $ws = $pkg.Workbook.Worksheets.Add($name)
+            for ($r = 0; $r -lt $dt.Rows.Count; $r++) {
+                for ($c = 0; $c -lt $dt.Columns.Count; $c++) {
+                    $v = $dt.Rows[$r][$c]
+                    if ($v -is [DBNull] -or $null -eq $v) { continue }
+                    $cell = $ws.Cells[($r + 1), ($c + 1)]
+                    if ($v -is [datetime]) { $cell.Value = $v; $cell.Style.Numberformat.Format = "yyyy-mm-dd hh:mm:ss"; continue }
+                    if ($v -is [string]) {
+                        $t = $v.Trim(); if ($t -eq "") { continue }
+                        $d = 0.0
+                        # numbers come back as text: write them as numbers, except long digit strings (card numbers) and leading zeros
+                        if ($t -match '^-?\d+(\.\d+)?$' -and -not ($t -match '^\d{16,}$') -and -not ($t -match '^0\d') -and [double]::TryParse($t, [System.Globalization.NumberStyles]::Float, $inv, [ref]$d)) { $cell.Value = $d }
+                        else { $cell.Value = $v }
+                        continue
+                    }
+                    $cell.Value = $v
+                }
+            }
+        }
+        if ($pkg.Workbook.Worksheets.Count -eq 0) { throw "no sheet in the .xls could be read." }
+        $pkg.SaveAs((New-Object System.IO.FileInfo($tmp)))
+        Write-Warning ("{0}: old-format .xls read without Excel (Access Database Engine). Check its totals on the import page; if anything looks off, Save As .xlsx in Excel and drop that instead." -f [IO.Path]::GetFileName($Path))
+        return $tmp
+    }
+    finally {
+        if ($pkg) { $pkg.Dispose() }
+        # 2026-12-11: close AND release the OLE DB pool, or the .xls stays locked and can't be moved to Processed
+        try { $conn.Close(); $conn.Dispose() } catch { }
+        [System.Data.OleDb.OleDbConnection]::ReleaseObjectPool()
+        [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+    }
+}
+
 function Import-BrokerPayFile {
-    param([string]$FilePath, $Connection)
+    # $StoredName: the name the file is filed under in Processed\ / Failed\
+    # (yyyyMMdd_HHmmss_<name>), saved as SourceFile so it points at a real file.
+    param([string]$FilePath, $Connection, [string]$StoredName)
 
-    $fileName = [IO.Path]::GetFileName($FilePath)
+    # Saved as SourceFile and used in the log: the name it is filed under
+    # (2026-10-25), else the name without any old yyyyMMdd_HHmmss_ stamp.
+    $fileName = $(if ($StoredName) { $StoredName } else { [IO.Path]::GetFileName($FilePath) -replace '^(\d{8}_\d{6}_)+', '' })
     $status = "Success"; $errorMessage = $null
-    $loaded = 0; $dupes = 0; $linesIn = 0; $netLoaded = [decimal]0
+    $loaded = 0; $dupes = 0; $repeats = 0; $linesIn = 0; $netLoaded = [decimal]0
+    $unitsRead = 0; $repeatsSkipped = 0; $startTime = Get-Date
 
+    $readPath = $FilePath; $tmpXlsx = $null
     try {
         if ([IO.Path]::GetExtension($FilePath) -ieq '.xls') {
-            throw "this is an old-format .xls workbook, which the import can't read. Open it in Excel, Save As .xlsx, and drop the .xlsx."
+            $tmpXlsx = Convert-XlsToXlsx -Path $FilePath
+            $readPath = $tmpXlsx
+            Write-Log ("  Old-format .xls: converted to a temporary .xlsx to read it (the original is filed as it is).")
         }
-        $sheets = Get-WorkbookSheets -Path $FilePath
+        $sheets = Get-WorkbookSheets -Path $readPath
         $wb = Read-BrokerPayWorkbook -Sheets $sheets -FileName $fileName
         Write-Log ("  " + $wb.Summary)
+        $unitsRead = $wb.Units.Count
 
         # Already loaded (unit + period)?
         $existing = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -869,6 +977,22 @@ function Import-BrokerPayFile {
         if ($dupes -gt 0) {
             Write-Warning ("{0} -- {1} unit(s) already loaded for this pay period were skipped: {2}." -f $fileName, $dupes, ($dupList -join ', '))
         }
+
+        # Carried forward: identical to the unit's previous settlement? Loaded
+        # with a WARNING (reviewed on the intranet), or skipped with -SkipRepeats.
+        $keep = New-Object System.Collections.Generic.List[object]
+        foreach ($u in $toLoad) {
+            $s = $u.Settlement
+            $prev = Get-PreviousSettlement -Connection $Connection -Unit $s.Unit -PayPeriodEnd $s.PayPeriodEnd
+            if (Test-CarriedForward -Unit $u -Prev $prev) {
+                $repeats++
+                Write-Warning ("{0} [{1}] -- {2}: identical to the pay period ending {3} ({4}, {5} payment line(s), {6} fuel purchase(s), net pay {7}, file {8}). Possible carried-forward sheet (not cleared); review it on the intranet." -f `
+                    $fileName, $s.Unit, $(if ($SkipRepeats) { 'SKIPPED' } else { 'LOADED' }), $prev.PayPeriodEnd.ToString('yyyy-MM-dd'), $s.DriverName, $u.Lines.Count, $u.Fuel.Count, (Format-Money $s.NetPay), $prev.SourceFile)
+                if ($SkipRepeats) { $repeatsSkipped++; continue }
+            }
+            $keep.Add($u)
+        }
+        $toLoad = $keep
 
         if ($toLoad.Count -gt 0) {
             $stamp = Get-Date
@@ -982,7 +1106,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
                 throw
             }
         }
-        if ($loaded -eq 0 -and $dupes -gt 0) { $status = "Duplicate" }
+        if ($loaded -eq 0 -and ($dupes + $(if ($SkipRepeats) { $repeats } else { 0 })) -gt 0) { $status = "Duplicate" }
     }
     catch {
         $status = "Failed"
@@ -991,10 +1115,14 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
         } else { "" }
         $errorMessage = "$($_.Exception.Message)$lineInfo"
     }
+    finally {
+        if ($tmpXlsx -and (Test-Path $tmpXlsx)) { Remove-Item $tmpXlsx -Force -ErrorAction SilentlyContinue }
+    }
 
     return [PSCustomObject]@{
-        FileName = $fileName; Status = $status; UnitsLoaded = $loaded; UnitsDuplicate = $dupes
+        FileName = $fileName; Status = $status; UnitsLoaded = $loaded; UnitsDuplicate = $dupes; UnitsRepeat = $repeats
         LinesInserted = $linesIn; NetPay = $netLoaded; ErrorMessage = $errorMessage
+        UnitsRead = $unitsRead; UnitsRepeatSkipped = $repeatsSkipped; StartTime = $startTime
     }
 }
 
@@ -1004,17 +1132,11 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-$script:TaskSqlEnabled = $true
-$IP        = Get-LocalIPv4
-$RunStart  = Get-Date
-$RunStamp  = $RunStart
 $exitCode  = 1
-$statusRecorded = $false
 $connection = $null
 
 try {
-    Write-TaskDetail -Step "Start Task" -Duration "0"
-    Write-Log ("===== {0} (Task {1}) started on {2} ({3}) =====" -f $Description, $TaskNumber, $ServerName, $IP)
+    Start-ImportTask
     Write-Log ("Input: {0} | Processed: {1} | Failed: {2} | Target: {3}/{4}" -f $InputPath, $ArchivePath, $ErrorPath, $SqlServer, $Database)
 
     if (-not (Test-Path $InputPath)) { throw "Input path not found: $InputPath" }
@@ -1033,7 +1155,10 @@ try {
 
     $files = @(if (Test-Path $InputPath -PathType Leaf) { Get-Item $InputPath }
                else { Get-ChildItem -Path $InputPath -File | Where-Object { $_.Extension -in @('.xlsx', '.xls') -and $_.Name -notlike '~$*' } })
-    Write-Log ("Files found: {0}" -f $files.Count)
+    # Oldest pay period first (from the file name, else the file date), so each
+    # unit is compared with the period before it.
+    $files = @($files | Sort-Object @{ Expression = { $d = Get-FilePeriodDate $_.Name; if ($d) { $d } else { $_.LastWriteTime } } }, Name)
+    Write-Log ("Files found: {0}{1}" -f $files.Count, $(if ($SkipRepeats) { " (-SkipRepeats: carried-forward sheets are skipped)" } else { "" }))
 
     $results = New-Object System.Collections.Generic.List[object]
     $lastImported = $null
@@ -1041,61 +1166,62 @@ try {
     foreach ($file in $files) {
         $i++
         Write-Log ("File {0} of {1}: {2} ({3:N0} KB, modified {4})" -f $i, $files.Count, $file.Name, ($file.Length / 1KB), $file.LastWriteTime.ToString("yyyy-MM-dd HH:mm"))
-        $result = Import-BrokerPayFile -FilePath $file.FullName -Connection $connection
+        # The name it will be filed under, decided first so SourceFile matches the
+        # file in Processed\ (any old stamp from a moved-back file is replaced).
+        $baseName = [IO.Path]::GetFileNameWithoutExtension($file.Name) -replace '^(\d{8}_\d{6}_)+', ''
+        $destName = "{0}_{1}{2}" -f [datetime]::Now.ToString("yyyyMMdd_HHmmss"), $baseName, $file.Extension
+        $result = Import-BrokerPayFile -FilePath $file.FullName -Connection $connection -StoredName $destName
         $results.Add($result)
-        if ($result.Status -ne "Failed") { $lastImported = @{ Name = $file.Name; LastWriteTime = $file.LastWriteTime } }
+        if ($result.Status -ne "Failed") { $lastImported = @{ Name = $result.FileName; LastWriteTime = $file.LastWriteTime } }
 
         switch ($result.Status) {
             "Failed"    { Write-Log ("  Result: FAILED -- {0} (nothing was saved; file moved to Failed)" -f $result.ErrorMessage) -Level ERROR }
-            "Duplicate" { Write-Log ("  Result: Duplicate -- every unit was already loaded; nothing saved.") }
-            default     { Write-Log ("  Result: Success. {0} unit(s) loaded, {1} payment line(s), net pay {2}; {3} already loaded." -f $result.UnitsLoaded, $result.LinesInserted, (Format-Money $result.NetPay), $result.UnitsDuplicate) }
+            "Duplicate" { Write-Log ("  Result: Duplicate -- nothing saved ({0} already loaded, {1} carried forward)." -f $result.UnitsDuplicate, $result.UnitsRepeat) }
+            default     { Write-Log ("  Result: Success. {0} unit(s) loaded, {1} payment line(s), net pay {2}; {3} already loaded, {4} possibly carried forward." -f $result.UnitsLoaded, $result.LinesInserted, (Format-Money $result.NetPay), $result.UnitsDuplicate, $result.UnitsRepeat) }
         }
 
         $destFolder = if ($result.Status -eq "Failed") { $ErrorPath } else { $ArchivePath }
-        $baseName = [IO.Path]::GetFileNameWithoutExtension($file.Name) -replace '^(\d{8}_\d{6}_)+', ''
-        $destName = "{0}_{1}{2}" -f [datetime]::Now.ToString("yyyyMMdd_HHmmss"), $baseName, $file.Extension
         try {
             Move-Item -Path $file.FullName -Destination (Join-Path $destFolder $destName) -Force
             Write-Log ("  Moved to {0}" -f (Join-Path $destFolder $destName))
         }
         catch { Write-Warning "Could not move $($file.Name) to $destFolder (is it open in Excel?): $($_.Exception.Message)" }
+        # one per-file log row (Intranet Import Schedule) + its FeedRun row (CooneyImport). Source rows = unit sheets:
+        # loaded = Inserted (a carried-forward sheet that is loaded counts here), already loaded = Duplicate,
+        # carried forward and skipped (-SkipRepeats) = Skipped.
+        $fileDetail = $(if ($result.Status -eq "Failed") { $result.ErrorMessage }
+            else { "{0} units ({1} payment lines) inserted, {2} duplicate, {3} possibly carried forward" -f $result.UnitsLoaded, $result.LinesInserted, $result.UnitsDuplicate, $result.UnitsRepeat })
+        $counts = $null
+        if ($result.Status -ne "Failed") {
+            $counts = @{ Received = $result.UnitsRead; Inserted = $result.UnitsLoaded; Updated = 0; Rejected = 0
+                         Duplicate = $result.UnitsDuplicate; Skipped = $result.UnitsRepeatSkipped }
+        }
+        Write-FileLog -File $file -Result $result.Status -Detail $fileDetail -Destination (Join-Path $destFolder $destName) `
+            -Counts $counts -StartedAt $result.StartTime
     }
 
     $ok     = @($results | Where-Object { $_.Status -eq "Success" })
     $dups   = @($results | Where-Object { $_.Status -eq "Duplicate" })
     $failed = @($results | Where-Object { $_.Status -eq "Failed" })
-    $units = 0; $lines = 0
-    foreach ($r in $results) { $units += [int]$r.UnitsLoaded; $lines += [int]$r.LinesInserted }
-    Write-Log ("Imports: {0} file(s), {1} loaded, {2} duplicate, {3} failed. Units loaded: {4}, payment lines: {5}." -f $results.Count, $ok.Count, $dups.Count, $failed.Count, $units, $lines)
+    $units = 0; $lines = 0; $repeatUnits = 0
+    foreach ($r in $results) { $units += [int]$r.UnitsLoaded; $lines += [int]$r.LinesInserted; $repeatUnits += [int]$r.UnitsRepeat }
+    Write-Log ("Imports: {0} file(s), {1} loaded, {2} duplicate, {3} failed. Units loaded: {4}, payment lines: {5}, possibly carried forward: {6}." -f $results.Count, $ok.Count, $dups.Count, $failed.Count, $units, $lines, $repeatUnits)
 
-    $status = $(if ($failed.Count -gt 0 -or $script:ErrorCount -gt 0) { "FAILED" } elseif ($script:WarningCount -gt 0) { "WARNING" } else { "OK" })
+    # --- TaskHeader status, End Task (CooneyImport): FAILED / WARNING / OK from what was logged ---------
     $message = $(if ($results.Count -eq 0) { "No files to import." } else {
         "Files: {0} loaded, {1} duplicate, {2} failed. Units: {3}, payment lines: {4}." -f $ok.Count, $dups.Count, $failed.Count, $units, $lines })
-    if ($script:WarningCount -gt 0) { $message += " $($script:WarningCount) warning(s), see TaskExecutionLog." }
-
-    Set-TaskHeaderStatus -Status $status -Message $message `
+    if ($repeatUnits -gt 0) { $message += " $repeatUnits unit sheet(s) possibly carried forward ($(if ($SkipRepeats) { 'skipped' } else { 'loaded, review on the intranet' }))." }
+    $exitCode = Complete-ImportTask -Message $message -Failed:($failed.Count -gt 0) `
         -FileName $(if ($lastImported) { $lastImported.Name } else { $null }) `
         -FileDate $(if ($lastImported) { $lastImported.LastWriteTime } else { $null }) `
-        -FileCount $results.Count -RunStamp $RunStamp
-    $statusRecorded = $true
-    Write-Log ("Status: {0} -- {1}" -f $status, $message) -Level $(if ($status -eq "FAILED") { "ERROR" } elseif ($status -eq "WARNING") { "WARNING" } else { "INFO" })
-
-    $duration = Format-Duration ((Get-Date) - $RunStart)
-    Write-TaskDetail -Step "End Task" -Duration $duration
-    Write-Log ("===== {0} finished in {1} =====" -f $Description, $duration)
-    $exitCode = $(if ($status -eq "OK") { 0 } else { 1 })
+        -FileCount $results.Count
 }
 catch {
-    Write-Log ("TASK FAILED: {0}" -f $_.Exception.Message) -Level ERROR
-    if (-not $statusRecorded) {
-        try { Set-TaskHeaderStatus -Status "FAILED" -Message ("TASK FAILED: " + $_.Exception.Message) -FileName $null -FileDate $null -FileCount 0 -RunStamp $RunStamp }
-        catch { Write-Log ("Could not record FAILED in TaskHeader: {0}" -f $_.Exception.Message) -Level ERROR }
-    }
-    $exitCode = 1
+    $exitCode = Stop-ImportTaskFailed $_
 }
 finally {
     if ($connection) { try { $connection.Close() } catch { } }
-    if ($script:TaskConnection) { try { $script:TaskConnection.Close() } catch { } }
+    Close-ImportTask
 }
 
 exit $exitCode

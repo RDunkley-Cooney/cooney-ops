@@ -697,6 +697,8 @@ function Import-GateDataFile {
         RowsDuplicateFile  = $rowsDuplicateFile
         RowsExcluded       = $rowsExcluded
         RowsRejected       = $rowsRejected      # part of RowsExcluded (the rest are blank template rows: Skipped)
+        DataFrom           = $minDate           # 2026-12-02: first / last gate day in the file (FeedRun DataFrom / DataTo)
+        DataTo             = $maxDate
         Status             = $status
         ErrorMessage       = $errorMessage
     }
@@ -921,6 +923,8 @@ function Import-GateCardFile {
         RowsDuplicateFile  = $rowsDuplicateFile
         RowsExcluded       = $rowsExcluded
         RowsRejected       = $rowsRejected
+        DataFrom           = $(if ($minDt) { $minDt.Date } else { $null })     # 2026-12-02: first / last swipe day in the file
+        DataTo             = $(if ($maxDt) { $maxDt.Date } else { $null })
         Status             = $status
         ErrorMessage       = $errorMessage
     }
@@ -1019,7 +1023,8 @@ try {
         $counts = $null
         if ($result.Status -ne "Failed") {
             $counts = @{ Received = $result.RowsRead; Inserted = $result.RowsInserted; Updated = 0; Rejected = $result.RowsRejected
-                         Duplicate = ($result.RowsDuplicateDb + $result.RowsDuplicateFile); Skipped = ($result.RowsExcluded - $result.RowsRejected) }
+                         Duplicate = ($result.RowsDuplicateDb + $result.RowsDuplicateFile); Skipped = ($result.RowsExcluded - $result.RowsRejected)
+                         DataFrom = $result.DataFrom; DataTo = $result.DataTo }
         }
         [void](Complete-ImportFile -File $file -Folder $destFolder -Result $result.Status -Detail $fileDetail -Counts $counts -StartedAt $result.StartTime)
     }

@@ -11,21 +11,24 @@
                                             Write-FileLog: the per-file log row + the FeedRun row (counts, SHA-256,
                                             archive path) + its rejected rows (Add-RowException)
       Add-RowException                      one rejected / skipped source row of the current file
+      Add-ImportDataDay $date               (1.0.2) a data day the current file holds; the first / last go on its FeedRun
+                                            row (DataFrom / DataTo) so every day in between counts as on file
       Complete-ImportTask -Message ...      TaskHeader status (FAILED / WARNING / OK from the errors and warnings
                                             logged), 'End Task'; returns the exit code (0 = OK)
       Stop-ImportTaskFailed $_              TASK FAILED: logged, TaskHeader FAILED (best effort); returns 1
       Close-ImportTask                      closes the Task connection (in the script's finally block)
       Get-ImportCredential -Path            the import_svc DPAPI file (data connection), unchanged
 
+    If SQL logging can't be reached, every line also goes to C:\Imports\Logs\<Description>_yyyyMMdd.log (1.0.1).
     TaskUser credential: a DPAPI file (default C:\Imports\taskcred.xml), made once with New-TaskCredential.ps1 by
     the Windows account the scheduled tasks run as (DPAPI files can only be read by that account on that PC). No
     password is kept in any script.
     Windows PowerShell 5.1.
 #>
 
-$script:ModuleVersion = "1.0.0 (2026-12-01)"
+$script:ModuleVersion = "1.0.4 (2026-12-03)"
 $script:Task = @{ Number = 0; Description = ""; ServerName = $env:COMPUTERNAME; IP = "0.0.0.0"
-                  SqlServer = "SQL1"; Database = "DBA"; CredentialPath = "C:\Imports\taskcred.xml" }
+                  SqlServer = "CnySQL1"; Database = "DBA"; CredentialPath = "C:\Imports\taskcred.xml"; LogDir = "C:\Imports\Logs" }
 $script:TaskSqlEnabled  = $false
 $script:TaskConnection  = $null
 $script:TaskSqlMessages = New-Object System.Collections.Generic.List[string]
@@ -36,26 +39,33 @@ $script:RowExceptions   = New-Object System.Collections.Generic.List[object]
 $script:RunGroupID      = $null
 $script:RunStart        = Get-Date
 $script:StatusRecorded  = $false
+$script:RunStarted      = $false
+$script:FileDataFrom    = $null      # 1.0.2: first / last data day of the current file (Add-ImportDataDay)
+$script:FileDataTo      = $null
 
 function Initialize-ImportTask {
     param(
         [Parameter(Mandatory = $true)][int]$TaskNumber,
         [Parameter(Mandatory = $true)][string]$Description,
-        [string]$TaskSqlServer = "SQL1",
+        [string]$TaskSqlServer = "CnySQL1",          # 1.0.1: was SQL1, which SYSTEMS-PC can't resolve
         [string]$TaskSqlDatabase = "DBA",
-        [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"
+        [string]$TaskCredentialPath = "C:\Imports\taskcred.xml",
+        [string]$LocalLogDir = "C:\Imports\Logs"   # fallback log when SQL logging can't be reached
     )
     $sn = $env:COMPUTERNAME; if (-not $sn) { $sn = [Environment]::MachineName }
     $script:Task = @{ Number = $TaskNumber; Description = $Description; ServerName = $sn; IP = (Get-LocalIPv4)
-                      SqlServer = $TaskSqlServer; Database = $TaskSqlDatabase; CredentialPath = $TaskCredentialPath }
+                      SqlServer = $TaskSqlServer; Database = $TaskSqlDatabase; CredentialPath = $TaskCredentialPath
+                      LogDir = $LocalLogDir }
     $script:TaskSqlEnabled = $false
     if ($script:TaskConnection) { try { $script:TaskConnection.Close() } catch { } }
     $script:TaskConnection = $null
     $script:TaskSqlFailures = 0; $script:WarningCount = 0; $script:ErrorCount = 0
     $script:RowExceptions.Clear()
+    $script:FileDataFrom = $null; $script:FileDataTo = $null
     $script:RunGroupID = [guid]::NewGuid().ToString()
     $script:RunStart = Get-Date
     $script:StatusRecorded = $false
+    $script:RunStarted = $false
 }
 
 function Get-TaskConnection {
@@ -156,6 +166,9 @@ function Write-Log {
     # TaskExecutionLog. Never lets a logging failure stop the task; after
     # three failures in a row it stops trying for the rest of the run (each
     # attempt could otherwise wait on a connection timeout).
+    # 1.0.1: a line that can't go to SQL (logging off after failures, or this write failed) goes to the local
+    # fallback log C:\Imports\Logs\<Description>_yyyyMMdd.log, so a run that can't reach SQL still leaves a trace.
+    $sqlOk = $false
     if ($script:TaskSqlEnabled) {
         $msg = $Message
         if ($msg.Length -gt 4000) { $msg = $msg.Substring(0, 3997) + "..." }
@@ -163,17 +176,34 @@ function Write-Log {
             Execute-Sql ("EXEC dbo.InsertTaskExecutionLog {0}, {1}, {2}, {3}, {4};" -f `
                 $script:Task.Number, (SqlStr $script:Task.ServerName), (SqlStr $script:Task.IP), (SqlStr $Level), (SqlStr $msg)) | Out-Null
             $script:TaskSqlFailures = 0
+            $sqlOk = $true
         }
         catch {
             $script:TaskSqlFailures++
             $note = "SQL logging failed: $($_.Exception.Message)"
             Microsoft.PowerShell.Utility\Write-Warning $note
+            Write-LocalLog "WARNING" $note
             if ($script:TaskSqlFailures -ge 3) {
                 $script:TaskSqlEnabled = $false
-                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console only."
+                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console and $($script:Task.LogDir)."
             }
         }
     }
+    if (-not $sqlOk -and $script:RunStarted) { Write-LocalLog $Level $Message }
+}
+
+function Write-LocalLog {
+    # Fallback log file (never throws): C:\Imports\Logs\<Description>_yyyyMMdd.log
+    param([string]$Level, [string]$Message)
+    try {
+        $dir = $script:Task.LogDir
+        if (-not $dir) { return }
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $name = $(if ($script:Task.Description) { $script:Task.Description } else { "Import" })
+        $file = Join-Path $dir ("{0}_{1}.log" -f $name, (Get-Date).ToString("yyyyMMdd"))
+        Add-Content -LiteralPath $file -Value ("{0} {1,-7} {2}" -f (Get-Date).ToString("yyyy-MM-dd HH:mm:ss"), $Level, $Message) -Encoding UTF8
+    }
+    catch { }
 }
 
 function Write-Warning {
@@ -213,7 +243,7 @@ function Write-FileLog {
     # Updated; Rejected; Duplicate; Skipped } (leave it out when the file failed), -StartedAt when the file was picked up.
     param([System.IO.FileInfo]$File, [string]$Result = "Success", [string]$Detail, [string]$Destination,
           [hashtable]$Counts = $null, [object]$StartedAt = $null, [string]$SourceType = "File")
-    if (-not $script:TaskSqlEnabled -or $null -eq $File) { return }
+    if (-not $script:TaskSqlEnabled -or $null -eq $File) { $script:RowExceptions.Clear(); $script:FileDataFrom = $null; $script:FileDataTo = $null; return }
     try {
         $verb = switch ($Result) { "Success" { "Imported" } "NoData" { "No data in" } "NotOurs" { "Not ours" } "" { "Imported" } default { $Result } }
         $name = $File.Name -replace '^(\d{8}_\d{6}_)+', ''
@@ -238,7 +268,7 @@ function Write-FeedRun {
     # arrival time and where the original now is. A logging failure never stops the import.
     param([System.IO.FileInfo]$File, [string]$Result, [string]$Detail, [string]$Destination, [hashtable]$Counts, [object]$StartedAt,
           [string]$SourceType = "File")
-    if (-not $script:TaskSqlEnabled -or $null -eq $File) { return }
+    if (-not $script:TaskSqlEnabled -or $null -eq $File) { $script:RowExceptions.Clear(); $script:FileDataFrom = $null; $script:FileDataTo = $null; return }
     try {
         if (-not $script:RunGroupID) { $script:RunGroupID = [guid]::NewGuid().ToString() }
         $name = $File.Name -replace '^(\d{8}_\d{6}_)+', ''
@@ -248,11 +278,18 @@ function Write-FeedRun {
         # no hash for the pump database (read every hour, large, on a share): files only
         try { if ($SourceType -eq "File" -and (Test-Path -LiteralPath $path)) { $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } } catch { }
         $n = { param($k) if ($null -ne $Counts -and $null -ne $Counts[$k]) { [string][int]$Counts[$k] } else { "NULL" } }
-        $cmdText = ("EXEC dbo.usp_FeedRunWrite @TaskNumber = {0}, @ServerName = {1}, @RunGroupID = {2}, @SourceType = {3}, @ItemName = {4}, @StartedAt = {5}, @Result = {6}, @Detail = {7}, @RowsReceived = {8}, @RowsInserted = {9}, @RowsUpdated = {10}, @RowsRejected = {11}, @RowsDuplicate = {12}, @RowsSkipped = {13}, @FileHash = {14}, @FileSizeBytes = {15}, @FileDate = {16}, @ArchivePath = {17};" -f `
+        # 1.0.2: the first / last data day the file holds (-Counts @{ ...; DataFrom = <date>; DataTo = <date> }), optional
+        #        or, when -Counts doesn't give them, the days the script reported with Add-ImportDataDay while reading the file
+        $dd = { param($k)
+            $v = $(if ($null -ne $Counts -and $Counts[$k] -is [datetime]) { $Counts[$k] }
+                   elseif ($Result -eq "Failed" -or $Result -eq "NotOurs") { $null }      # a file not loaded holds no days
+                   elseif ($k -eq "DataFrom") { $script:FileDataFrom } else { $script:FileDataTo })
+            if ($v -is [datetime]) { "'" + ([datetime]$v).ToString("yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture) + "'" } else { "NULL" } }
+        $cmdText = ("EXEC dbo.usp_FeedRunWrite @TaskNumber = {0}, @ServerName = {1}, @RunGroupID = {2}, @SourceType = {3}, @ItemName = {4}, @StartedAt = {5}, @Result = {6}, @Detail = {7}, @RowsReceived = {8}, @RowsInserted = {9}, @RowsUpdated = {10}, @RowsRejected = {11}, @RowsDuplicate = {12}, @RowsSkipped = {13}, @FileHash = {14}, @FileSizeBytes = {15}, @FileDate = {16}, @ArchivePath = {17}, @DataFrom = {18}, @DataTo = {19};" -f `
             $script:Task.Number, (SqlStr $script:Task.ServerName), (SqlStr $script:RunGroupID), (SqlStr $SourceType), (SqlStr $name), (SqlDate $StartedAt),
             (SqlStr $(if ($Result) { $Result } else { "Success" })), (SqlStr $Detail),
             (& $n "Received"), (& $n "Inserted"), (& $n "Updated"), (& $n "Rejected"), (& $n "Duplicate"), (& $n "Skipped"),
-            (SqlStr $hash), [long]$File.Length, (SqlDate $File.LastWriteTime), (SqlStr $path))
+            (SqlStr $hash), [long]$File.Length, (SqlDate $File.LastWriteTime), (SqlStr $path), (& $dd "DataFrom"), (& $dd "DataTo"))
         $cmd = (Get-TaskConnection).CreateCommand()
         $cmd.CommandText = $cmdText
         $cmd.CommandTimeout = 120
@@ -271,7 +308,26 @@ function Write-FeedRun {
     }
     finally {
         $script:RowExceptions.Clear()       # never carried over to the next file
+        $script:FileDataFrom = $null; $script:FileDataTo = $null
     }
+}
+
+function Add-ImportDataDay {
+    # 1.0.2: a day of data the current file holds (a row's date, or the start / end of the period the file covers).
+    # The first and last go on the file's FeedRun row (DataFrom / DataTo), so every day in between counts as on file,
+    # rows or not. Accepts [datetime] (or a date string); anything else is ignored. Cleared after each file.
+    param([Parameter(Position = 0)][object]$Date)
+    if ($null -eq $Date -or $Date -eq [DBNull]::Value) { return }
+    $d = $null
+    if ($Date -is [datetime]) { $d = $Date.Date }
+    else {
+        $p = [datetime]::MinValue
+        if ([datetime]::TryParse([string]$Date, [System.Globalization.CultureInfo]::InvariantCulture,
+                                 [System.Globalization.DateTimeStyles]::None, [ref]$p)) { $d = $p.Date }
+    }
+    if ($null -eq $d -or $d.Year -lt 2000 -or $d -gt (Get-Date).Date.AddDays(1)) { return }      # not a real data day
+    if ($null -eq $script:FileDataFrom -or $d -lt $script:FileDataFrom) { $script:FileDataFrom = $d }
+    if ($null -eq $script:FileDataTo   -or $d -gt $script:FileDataTo)   { $script:FileDataTo = $d }
 }
 
 function Add-RowException {
@@ -314,6 +370,7 @@ function Start-ImportTask {
     # SQL logging on, 'Start Task', the start line (with this module's version). Throws if TaskHeader / TaskDetails
     # can't be written: the script's catch then calls Stop-ImportTaskFailed.
     $script:RunStart = Get-Date
+    $script:RunStarted = $true
     $script:TaskSqlEnabled = $true
     Write-TaskDetail -Step "Start Task" -Duration "0"
     Write-Log ("===== {0} (Task {1}) started on {2} ({3}), CooneyImport {4} =====" -f $script:Task.Description, $script:Task.Number,
@@ -347,6 +404,10 @@ function Stop-ImportTaskFailed {
         }
         catch { Write-Log ("Could not record FAILED in TaskHeader: {0}" -f $_.Exception.Message) -Level ERROR }
     }
+    # 1.0.4: an 'End Task' row as well (best effort), so a failed run shows as finished, not "Still running"
+    if ($script:RunStarted -and $script:TaskSqlEnabled) {
+        try { Write-TaskDetail -Step "End Task" -Duration (Format-Duration ((Get-Date) - $script:RunStart)) } catch { }
+    }
     return 1
 }
 
@@ -361,5 +422,5 @@ function Get-ImportModuleVersion { return $script:ModuleVersion }
 
 Export-ModuleMember -Function Initialize-ImportTask, Start-ImportTask, Complete-ImportTask, Stop-ImportTaskFailed, Close-ImportTask,
     Get-TaskConnection, Execute-Sql, Execute-SqlBatch, SqlStr, SqlDate, Write-Log, Write-Warning, Write-TaskDetail, Set-TaskHeaderStatus,
-    Write-FileLog, Write-FeedRun, Add-RowException, Complete-ImportFile, Format-Duration, Get-ImportCredential, Get-LocalIPv4,
+    Write-FileLog, Write-FeedRun, Add-ImportDataDay, Add-RowException, Complete-ImportFile, Format-Duration, Get-ImportCredential, Get-LocalIPv4,
     Get-ImportWarningCount, Get-ImportErrorCount, Get-ImportModuleVersion

@@ -3,7 +3,13 @@
     Imports the fuel workbooks into SQL Server:
       - "Unit Tax Grid"      (TAX_CDN_8069_2026Jun.xlsx)     -> dbo.FuelTaxData
       - "Fuel Detail Report" (Fuel_Details_August2026.xlsx)  -> dbo.FuelDetail
-      - FCA Historical Data  (FCA_Historical_Data_...xlsx)   -> dbo.FuelPrice, Location = 'FCA' rows
+      - FCA Historical Data  (FCA_Historical_Data_...xlsx)   -> dbo.FuelPrice, Location = 'FCA Weekly'
+                                                               (every week) and 'FCA Monthly' (monthly average)
+      - FCA weekly e-mail    (Fuel Update Effective 2026-08-03.msg / .eml, 2026-12-05): the same rows, one week
+                                                               per e-mail. Drag the e-mail from Outlook into the folder.
+      - FCA surcharge detail (2026-12-09, both the export and the e-mail) -> dbo.FuelPriceFcaDetail: per week the
+                                                               LTL / TL / Heavy TL Est. cost impact %, change over base,
+                                                               and the Canada-USA set.
     All can sit in the same input folder; each file is routed by its
     filename (TAX_... / Fuel_Details... / FCA_...), or by its title row /
     sheet name if the name doesn't say.
@@ -17,9 +23,11 @@
           FuelTaxData: (PeriodStartDate, VehicleNumber, FuelType)
           FuelDetail:  (VehicleNumber, PurchaseDate, Quantity, StateProvince,
                         Location, Invoice) -- the export has no transaction ID
-      - Logs through the shared Task framework (Task 3, same as BackupDegama /
-        CleanupEDI): every log line to TaskExecutionLog (and the console), Start/End Task rows in TaskDetails, and the run result in
-        TaskHeader (OK / WARNING / FAILED). Exit code 0 only when OK.
+      - Logs through the shared import module C:\Imports\Lib\CooneyImport.psm1 (Task 3, 2026-12-02): every log
+        line to TaskExecutionLog (and the console), Start/End Task rows in TaskDetails, the run result in
+        TaskHeader (OK / WARNING / FAILED), one FeedRun row per workbook (rows read / inserted / updated /
+        rejected / duplicate, SHA-256) and the rejected rows with their reason (FeedRowException).
+        TaskUser comes from the DPAPI file -TaskCredentialPath; no password in this script. Exit code 0 only when OK.
         Only workbooks in the root of -InputPath are imported; Processed\
         and Failed\ are never scanned or recorded.
       - Moves processed files to Processed, failed files to Failed, with a
@@ -60,11 +68,17 @@
       - A row with no Unit or no parseable Purchase Date is skipped (both
         are part of the dedup key).
 
-    FCA price specifics (maintains the Location = 'FCA' rows in dbo.FuelPrice):
+    FCA price specifics (2026-11-02: maintains two sets of rows in dbo.FuelPrice):
+      - 'FCA Weekly': one row per week in the file, every week (current month
+        included), StartDate = Effective Date, Price = Canada Price / 100.
+        Missing -> INSERT, different -> UPDATE, same -> left alone.
+      - 'FCA Monthly': the monthly average, exactly as below (these rows were
+        Location = 'FCA' before 2026-11-02; FuelPrice_FCA_Rename.sql renamed them).
+    Monthly average rules:
       - Only "Effective Date" and "Canada Price" are read; every other
         column in the export is ignored.
       - dbo.FuelPrice (FuelPriceID, StartDate, Location, Price) holds one
-        Location = 'FCA' row per month: StartDate = 1st of the month,
+        Location = 'FCA Monthly' row per month: StartDate = 1st of the month,
         Price = the average of that month's weekly Canada Prices, converted
         from cents to dollars per litre (/ 100), rounded to numeric(5,4).
       - Only COMPLETE months are written. The export is weekly (Mondays): a
@@ -73,9 +87,9 @@
         before the month start). The current month waits until next month's
         first week appears; a partial month at the start of the file (e.g.
         a lone Dec 30) is never written.
-      - Complete month with no 'FCA' row -> INSERT. With one row whose Price
+      - Complete month with no 'FCA Monthly' row -> INSERT. With one row whose Price
         differs -> UPDATE (logged old -> new). Matching -> left alone. More
-        than one 'FCA' row in the same month -> warned, not touched.
+        than one 'FCA Monthly' row in the same month -> warned, not touched.
       - Rows for any other Location (yard prices) are never read or changed.
       - A complete month with fewer than 4 weeks in the file is warned about
         (a week may be missing from the export) but still written.
@@ -85,8 +99,8 @@
 
     *** REQUIRES ***
     ImportExcel module installed for the account that runs the script
-    (Install-Module ImportExcel -Scope AllUsers), network access to SQL1 as
-    TaskUser (no sqlcmd.exe needed -- logging uses .NET SqlClient), a
+    (Install-Module ImportExcel -Scope AllUsers), C:\Imports\Lib\CooneyImport.psm1 and
+    C:\Imports\taskcred.xml (the shared module and TaskUser credential), a
     TaskHeader row for TaskNumber 3, and the Create / Index / Grant scripts
     run once (see DEPLOY_NOTES.md).
 
@@ -134,38 +148,24 @@ param(
 
     [string]$SqlServer = "CnySQL1",
 
-    [string]$Database = "DBA"
+    [string]$Database = "DBA",
+
+    [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
+
+    [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
 )
 
 $ErrorActionPreference = "Stop"
 
 # ----------------------------------------------------------------------------
-# Task logging configuration (shared Task framework -- see BackupDegama.ps1)
-# The data load itself uses import_svc (-ConfigPath) against -SqlServer;
-# these settings are only for the Task tables on SQL1.
+# Task 3 (logging through CooneyImport). The data load itself uses import_svc (-ConfigPath) against -SqlServer.
 # ----------------------------------------------------------------------------
 
-$TaskNumber      = 3
-$Description     = "ImportFuelData"
-$ServerName      = $env:COMPUTERNAME
-if (-not $ServerName) { $ServerName = [Environment]::MachineName }
-$TaskSqlServer   = "SQL1"
-$TaskSqlDatabase = "DBA"
-$TaskSqlUser     = "TaskUser"
-$TaskSqlPassword = "Password"       # same TaskUser login as the other Task scripts
+$TaskNumber  = 3
+$Description = "ImportFuelData"
 
 # Duplicate rows are summarized per file; this many are also listed one by one.
 $MaxDuplicateDetail = 10
-
-# Set to $true in Main. While $false (e.g. when the script is dot-sourced to
-# test the parsers), Write-Log only writes to the console.
-$script:TaskSqlEnabled  = $false
-$script:TaskConnection  = $null
-$script:TaskSqlMessages = New-Object System.Collections.Generic.List[string]
-$script:TaskSqlFailures = 0
-$script:WarningCount    = 0
-$script:ErrorCount      = 0
-$IP = $null
 
 $Invariant   = [System.Globalization.CultureInfo]::InvariantCulture
 
@@ -268,10 +268,28 @@ $FcaHeaderMap = @{
 }
 # dbo.FuelPrice.Price is numeric(5,4), dollars per litre; the export is in
 # cents per litre. FCA rows are identified by this Location value.
-$FcaLocation     = "FCA"
+$FcaLocation       = "FCA Monthly"    # monthly average rows (were "FCA" until 2026-11-02)
+$FcaWeeklyLocation = "FCA Weekly"     # every weekly price in the file (2026-11-02)
 $FcaPriceScale   = 4
 $FcaCentsPerUnit = [decimal]100
 $FcaMinWeeks     = 4
+
+# FCA surcharge detail (2026-12-09) -> dbo.FuelPriceFcaDetail, one row per week: the Est. cost impact % for LTL / TL /
+# Heavy TL (Canada, and Canada-USA), the change over base and the combined impact. Read from the export's columns
+# (optional: a file without them still loads the price) and from the e-mail's two tables. Destination column -> export header.
+$FcaDetailHeaderMap = [ordered]@{
+    "CanadaChangeOverBase" = "canada change over base"
+    "CanadaLTLPct"         = "canada ltl %"
+    "CanadaTLPct"          = "canada tl %"
+    "CanadaHeavyTLPct"     = "canada heavy tl %"
+    "USPrice"              = "canada-usa price"
+    "USChangeOverBase"     = "canada-usa change over base"
+    "CombinedImpactPct"    = "canada-usa combined impact"
+    "USLTLPct"             = "canada-usa ltl %"
+    "USTLPct"              = "canada-usa tl %"
+    "USHeavyTLPct"         = "canada-usa heavy tl %"
+}
+$FcaDetailTable = "dbo.FuelPriceFcaDetail"
 
 # Per-type settings used by the shared load path. The existing-key lookup is
 # scoped to rows whose ScopeColumn falls in the file's range; KeyColumns
@@ -303,158 +321,14 @@ $FileTypes = @{
 }
 
 # ----------------------------------------------------------------------------
-# Credential handling (DPAPI, same pattern as GPS / Truck imports)
+# Shared import framework (2026-12-02): logging, Task status, file moves, the per-file log, FeedRun counts and
+# rejected rows live in C:\Imports\Lib\CooneyImport.psm1 (-LibPath). See that file's header. Until Start-ImportTask
+# runs (e.g. when this script is dot-sourced to test the parsers), Write-Log only writes to the console.
 # ----------------------------------------------------------------------------
 
-function Get-ImportCredential {
-    param([string]$Path)
-
-    if (-not (Test-Path $Path)) {
-        throw "Credential file not found at $Path. Run the credential-provisioning step for import_svc first (see GPS import DEPLOY_NOTES for the Export-Clixml step)."
-    }
-
-    return Import-Clixml -Path $Path
-}
-
-# ----------------------------------------------------------------------------
-# Task framework helpers -- same pattern as BackupDegama.ps1:
-#   Write-Log        console + InsertTaskExecutionLog (a SQL logging
-#                    failure never stops the task). No local log file.
-#   Execute-Sql      one statement, throws on failure
-#   Execute-SqlBatch a multi-statement batch; returns its PRINT output
-#   Both go over one System.Data.SqlClient connection to SQL1 as TaskUser
-#   (the same .NET client the data load uses), so sqlcmd.exe isn't needed
-#   on the machine that runs the import.
-#   SqlStr           N'...' literal (quotes escaped) or NULL
-# ----------------------------------------------------------------------------
-
-function Get-LocalIPv4 {
-    try {
-        $addr = [System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) |
-            Where-Object { $_.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and
-                           $_.ToString() -notlike '127.*' -and $_.ToString() -notlike '169.254.*' } |
-            Select-Object -First 1
-        if ($addr) { return $addr.ToString() }
-    }
-    catch { }
-    return "0.0.0.0"
-}
-
-function SqlStr {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "N'" + ([string]$Value).Replace("'", "''") + "'"
-}
-
-function SqlDate {
-    # DATETIME literal in the unambiguous yyyy-MM-ddTHH:mm:ss form, or NULL.
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -eq [DBNull]::Value) { return "NULL" }
-    return "'" + ([datetime]$Value).ToString("yyyy-MM-ddTHH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + "'"
-}
-
-function Get-TaskConnection {
-    # One connection to SQL1 for the whole run; reopened if it has dropped.
-    if ($null -eq $script:TaskConnection) {
-        $cs = "Server=$TaskSqlServer;Database=$TaskSqlDatabase;User Id=$TaskSqlUser;Password=$TaskSqlPassword;Connect Timeout=15;Application Name=$Description"
-        $script:TaskConnection = New-Object System.Data.SqlClient.SqlConnection($cs)
-        # PRINT output (the RESULT|new|missing line) arrives as info messages.
-        $messages = $script:TaskSqlMessages
-        $handler = [System.Data.SqlClient.SqlInfoMessageEventHandler] { param($sender, $e) [void]$messages.Add($e.Message) }.GetNewClosure()
-        $script:TaskConnection.add_InfoMessage($handler)
-    }
-    if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Open) {
-        if ($script:TaskConnection.State -ne [System.Data.ConnectionState]::Closed) { $script:TaskConnection.Close() }
-        $script:TaskConnection.Open()
-    }
-    return $script:TaskConnection
-}
-
-function Execute-SqlBatch {
-    # Runs a batch on SQL1 and returns any PRINT output as lines. Throws on
-    # a SQL error (e.g. UpdateTaskHeaderStatus raising for a missing row).
-    param([string]$Sql)
-    $conn = Get-TaskConnection
-    $script:TaskSqlMessages.Clear()
-    $cmd = $conn.CreateCommand()
-    $cmd.CommandText = $Sql
-    $cmd.CommandTimeout = 120
-    [void]$cmd.ExecuteNonQuery()
-    return @($script:TaskSqlMessages | ForEach-Object { [string]$_ })
-}
-
-function Execute-Sql {
-    param([string]$Query)
-    return Execute-SqlBatch -Sql $Query
-}
-
-function Write-Log {
-    param(
-        [Parameter(Mandatory = $false, Position = 0)][string]$Message,
-        [ValidateSet("INFO", "WARNING", "ERROR")][string]$Level = "INFO"
-    )
-
-    if ($Level -eq "WARNING") { $script:WarningCount++ }
-    if ($Level -eq "ERROR")   { $script:ErrorCount++ }
-
-    switch ($Level) {
-        "WARNING" { Microsoft.PowerShell.Utility\Write-Warning $Message }
-        "ERROR"   { Write-Host $Message -ForegroundColor Red }
-        default   { Write-Host $Message }
-    }
-
-    # TaskExecutionLog. Never lets a logging failure stop the task; after
-    # three failures in a row it stops trying for the rest of the run (each
-    # attempt could otherwise wait on a connection timeout).
-    if ($script:TaskSqlEnabled) {
-        $msg = $Message
-        if ($msg.Length -gt 4000) { $msg = $msg.Substring(0, 3997) + "..." }
-        try {
-            Execute-Sql ("EXEC dbo.InsertTaskExecutionLog {0}, {1}, {2}, {3}, {4};" -f `
-                $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Level), (SqlStr $msg)) | Out-Null
-            $script:TaskSqlFailures = 0
-        }
-        catch {
-            $script:TaskSqlFailures++
-            $note = "SQL logging failed: $($_.Exception.Message)"
-            Microsoft.PowerShell.Utility\Write-Warning $note
-            if ($script:TaskSqlFailures -ge 3) {
-                $script:TaskSqlEnabled = $false
-                Microsoft.PowerShell.Utility\Write-Warning "SQL logging disabled for the rest of this run; remaining lines go to the console only."
-            }
-        }
-    }
-}
-
-# Every Write-Warning in this script (row-level data warnings from the
-# parsers, overflow clamps, etc.) goes through Write-Log, so it lands in
-# TaskExecutionLog and counts toward the run's WARNING status.
-function Write-Warning {
-    param([Parameter(Position = 0)][string]$Message)
-    Write-Log -Message $Message -Level WARNING
-}
-
-function Write-TaskDetail {
-    # 'Start Task' (Duration 0) / 'End Task' (Duration hh:mm:ss.cc) in TaskDetails.
-    param([string]$Step, [string]$Duration)
-    Execute-Sql ("EXEC dbo.InsertTaskDetailRecord {0}, {1}, {2}, {3}, {4}, {5};" -f `
-        $TaskNumber, (SqlStr $ServerName), (SqlStr $IP), (SqlStr $Step), (SqlStr $Duration), (SqlStr $Description)) | Out-Null
-}
-
-function Set-TaskHeaderStatus {
-    # Throws if the TaskHeader row for $TaskNumber is missing (the procedure
-    # raises an error) -- the caller decides what to do with that.
-    param([string]$Status, [string]$Message, [string]$FileName, [object]$FileDate, [int]$FileCount, [datetime]$RunStamp)
-    if ($Message -and $Message.Length -gt 4000) { $Message = $Message.Substring(0, 3997) + "..." }
-    Execute-Sql ("EXEC dbo.UpdateTaskHeaderStatus @TaskNumber = {0}, @Status = {1}, @Message = {2}, @FileName = {3}, @FileDate = {4}, @FileCount = {5}, @RunStamp = {6};" -f `
-        $TaskNumber, (SqlStr $Status), (SqlStr $Message), (SqlStr $FileName), (SqlDate $FileDate), $FileCount, (SqlDate $RunStamp)) | Out-Null
-}
-
-function Format-Duration {
-    # hh:mm:ss.cc, 24-hour style, for TaskDetails.
-    param([TimeSpan]$Span)
-    return "{0:00}:{1:00}:{2:00}.{3:00}" -f [Math]::Floor($Span.TotalHours), $Span.Minutes, $Span.Seconds, [Math]::Floor($Span.Milliseconds / 10)
-}
+if (-not (Test-Path -LiteralPath $LibPath)) { throw "Shared import module not found at $LibPath (copy imports\lib\CooneyImport.psm1 there)." }
+Import-Module $LibPath -Force -DisableNameChecking
+Initialize-ImportTask -TaskNumber $TaskNumber -Description $Description -TaskCredentialPath $TaskCredentialPath
 
 function Get-FuelFileKind {
     # Tax / Detail / FCA from the filename (retry prefixes ignored), else Unknown.
@@ -557,6 +431,7 @@ function Get-FileNameInfo {
     $base = [IO.Path]::GetFileNameWithoutExtension($FileName) -replace '^(\d{8}_\d{6}_)+', ''
     $info = @{ Type = $null; Period = $null }
     [datetime]$d = [datetime]::MinValue
+    if ($FileName -match '(?i)\.(msg|eml)$') { $info.Type = "FCA"; return $info }     # the FCA weekly e-mail (2026-12-05)
     if ($base -match '^TAX_') {
         $info.Type = "Tax"
         if ($base -match '^TAX_[A-Za-z]{2,3}_\d+_(\d{4})([A-Za-z]{3})') {
@@ -724,10 +599,13 @@ function Test-VehicleNumber {
     $vehicle = ConvertTo-TextValue $Value
     if ($vehicle -eq [DBNull]::Value) {
         Write-Warning "$FileName row $Row -- blank Unit # ($Context). Row skipped."
+        Add-RowException -SourceRow $Row -FieldName "Unit #" -ErrorCode "NO_UNIT" -ErrorText "Blank Unit # ($Context)"
         return $null
     }
     if ($vehicle.Length -gt $VehicleNumberMaxLength) {
         Write-Warning "$FileName row $Row -- Unit # '$vehicle' exceeds varchar($VehicleNumberMaxLength). Row skipped rather than truncated."
+        Add-RowException -SourceRow $Row -RecordKey $vehicle -FieldName "Unit #" -OriginalValue $vehicle -ErrorCode "UNIT_TOO_LONG" `
+            -ErrorText "Unit # longer than $VehicleNumberMaxLength characters ($Context)"
         return $null
     }
     return $vehicle
@@ -910,6 +788,8 @@ function Read-FuelDetailReport {
         $purchaseDate = ConvertTo-DateValue $values["PurchaseDate"]
         if ($null -eq $purchaseDate) {
             Write-Warning "$FileName row $r -- Unit $vehicle has a blank or unreadable Purchase Date ('$($values['PurchaseDate'])'). Row skipped."
+            Add-RowException -SourceRow $r -RecordKey $vehicle -FieldName "Purchase Date" -OriginalValue ([string]$values['PurchaseDate']) `
+                -ErrorCode "BAD_DATE" -ErrorText ("Blank or unreadable Purchase Date (Quantity {0})" -f $values['Quantity'])
             $rowsExcluded++
             continue
         }
@@ -994,6 +874,19 @@ function Read-FcaHistory {
             $priceCol = $c
         }
     }
+    # surcharge detail columns (optional, 2026-12-09)
+    $detailCols = @{}
+    for ($c = 1; $c -le $lastCol; $c++) {
+        $raw = $ws.Cells[$HeaderRow, $c].Value
+        if (Test-BlankCell $raw) { continue }
+        $norm = Get-NormalizedHeader ([string]$raw)
+        foreach ($k in $FcaDetailHeaderMap.Keys) { if ($FcaDetailHeaderMap[$k] -eq $norm -and -not $detailCols.ContainsKey($k)) { $detailCols[$k] = $c } }
+    }
+    if ($detailCols.Count -lt $FcaDetailHeaderMap.Count) {
+        $absent = @($FcaDetailHeaderMap.Keys | Where-Object { -not $detailCols.ContainsKey($_) } | ForEach-Object { $FcaDetailHeaderMap[$_] })
+        Write-Log ("  FCA export: no column(s) {0}; those values are left blank." -f ($absent -join ", "))
+    }
+
     $missing = @()
     if ($dateCol -eq 0)  { $missing += "Effective Date" }
     if ($priceCol -eq 0) { $missing += "Canada Price" }
@@ -1017,10 +910,14 @@ function Read-FcaHistory {
         $rowsInFile++
         if ($null -eq $effective) {
             Write-Warning "$FileName row $r -- Effective Date '$dateRaw' isn't a readable date (Canada Price $priceRaw). Row skipped."
+            Add-RowException -SourceRow $r -FieldName "Effective Date" -OriginalValue ([string]$dateRaw) -ErrorCode "BAD_DATE" `
+                -ErrorText "Effective Date isn't a readable date (Canada Price $priceRaw)"
             $rowsExcluded++; continue
         }
         if (Test-BlankCell $priceRaw) {
             Write-Warning "$FileName row $r -- week of $($effective.ToString('yyyy-MM-dd')) has no Canada Price. Row skipped (a 0 would distort the average)."
+            Add-RowException -SourceRow $r -RecordKey $effective.ToString('yyyy-MM-dd') -FieldName "Canada Price" -ErrorCode "NO_PRICE" `
+                -ErrorText "Week has no Canada Price"
             $rowsExcluded++; continue
         }
         $price = ConvertTo-DecimalValue $priceRaw
@@ -1036,6 +933,10 @@ function Read-FcaHistory {
         }
 
         $week = @{ EffectiveDate = $effective; CanadaPrice = $price; _SourceRow = $r }
+        foreach ($k in $detailCols.Keys) {
+            $dv = $ws.Cells[$r, $detailCols[$k]].Value
+            $week[$k] = $(if (Test-BlankCell $dv) { $null } else { ConvertTo-DecimalValue $dv })
+        }
         $byDate[$key] = $week
         $weeks.Add($week)
     }
@@ -1092,6 +993,196 @@ function Get-FcaMonthlyAverages {
     return , $results
 }
 
+# ----------------------------------------------------------------------------
+# FCA weekly e-mail (2026-12-05): "Fuel Update Effective 2026-08-03" from info@fcafuel.org, saved from Outlook as
+# .msg (drag it into the folder) or .eml. The body holds:
+#     Effective Date / August 3, 2026 / ... / Domestic (Canada) / 202.0 / per litre
+# -> one FCA week: Effective Date, Canada Price 202.0 (cents per litre), the same as one row of the FCA export.
+# A .msg is an Outlook (OLE compound) file: Read-MsgBody reads its plain-text body stream (__substg1.0_1000001F)
+# and subject (__substg1.0_0037001F) without Outlook.
+# ----------------------------------------------------------------------------
+
+function Read-CfbStreams {
+    # Top-level streams of an OLE compound file (an Outlook .msg) -> @{ name = byte[] }, only the names asked for.
+    param([byte[]]$B, [string[]]$Names)
+    $u16 = { param($o) [BitConverter]::ToUInt16($B, $o) }
+    $u32 = { param($o) [BitConverter]::ToUInt32($B, $o) }
+    if ($B.Length -lt 512 -or [BitConverter]::ToUInt64($B, 0) -ne [uint64]::Parse("E11AB1A1E011CFD0", "AllowHexSpecifier")) {
+        throw "not an Outlook .msg file (no compound file header)."
+    }
+    $ss = 1 -shl (& $u16 30); $mss = 1 -shl (& $u16 32)
+    $end = [uint32]4294967290                              # >= this: end of chain / free / special
+    $secOff = { param($sid) ([int64]$sid + 1) * $ss }
+    # FAT sector list: 109 in the header, then the DIFAT chain
+    $fatSecs = New-Object System.Collections.Generic.List[uint32]
+    for ($i = 0; $i -lt 109; $i++) { $v = & $u32 (76 + 4 * $i); if ($v -lt $end) { $fatSecs.Add($v) } }
+    $dif = & $u32 68; $guard = 0
+    while ($dif -lt $end -and $guard -lt 10000) {
+        $o = & $secOff $dif
+        for ($i = 0; $i -lt ($ss / 4 - 1); $i++) { $v = & $u32 ($o + 4 * $i); if ($v -lt $end) { $fatSecs.Add($v) } }
+        $dif = & $u32 ($o + $ss - 4); $guard++
+    }
+    $fat = New-Object System.Collections.Generic.List[uint32]
+    foreach ($fs in $fatSecs) { $o = & $secOff $fs; for ($i = 0; $i -lt $ss / 4; $i++) { $fat.Add((& $u32 ($o + 4 * $i))) } }
+    $chain = {
+        param([uint32]$start)
+        $ms = New-Object System.IO.MemoryStream; $sid = $start; $n = 0
+        while ($sid -lt $end -and $n -lt 1000000) {
+            $o = & $secOff $sid
+            if ($o + $ss -gt $B.Length) { break }
+            $ms.Write($B, [int]$o, $ss); $sid = $fat[[int]$sid]; $n++
+        }
+        , $ms.ToArray()
+    }
+    $dir = & $chain (& $u32 48)
+    $entries = @()
+    for ($o = 0; $o + 128 -le $dir.Length; $o += 128) {
+        $nl = [BitConverter]::ToUInt16($dir, $o + 64)
+        $entries += [PSCustomObject]@{
+            Name  = $(if ($nl -ge 2) { [Text.Encoding]::Unicode.GetString($dir, $o, $nl - 2) } else { "" })
+            Type  = $dir[$o + 66]
+            Left  = [BitConverter]::ToUInt32($dir, $o + 68); Right = [BitConverter]::ToUInt32($dir, $o + 72)
+            Child = [BitConverter]::ToUInt32($dir, $o + 76)
+            Start = [BitConverter]::ToUInt32($dir, $o + 116); Size = [BitConverter]::ToUInt32($dir, $o + 120) }
+    }
+    $root = $entries[0]
+    $mini = & $chain $root.Start
+    $miniFat = New-Object System.Collections.Generic.List[uint32]
+    $mfb = & $chain (& $u32 60)
+    for ($i = 0; $i + 4 -le $mfb.Length; $i += 4) { $miniFat.Add([BitConverter]::ToUInt32($mfb, $i)) }
+    $cutoff = & $u32 56
+    # the root's own children (the message's properties, not those of attachments / recipients)
+    $kids = New-Object System.Collections.Generic.List[object]
+    $stack = New-Object System.Collections.Generic.Stack[uint32]
+    if ($root.Child -lt $end) { $stack.Push($root.Child) }
+    while ($stack.Count -gt 0) {
+        $e = $entries[[int]$stack.Pop()]; $kids.Add($e)
+        if ($e.Left -lt $end) { $stack.Push($e.Left) }; if ($e.Right -lt $end) { $stack.Push($e.Right) }
+    }
+    $out = @{}
+    foreach ($e in $kids) {
+        if ($e.Type -ne 2 -or $Names -notcontains $e.Name) { continue }
+        if ($e.Size -lt $cutoff) {
+            $ms = New-Object System.IO.MemoryStream; $sid = $e.Start; $n = 0
+            while ($sid -lt $end -and $n -lt 100000) {
+                $o = [int64]$sid * $mss
+                if ($o + $mss -gt $mini.Length) { break }
+                $ms.Write($mini, [int]$o, $mss); $sid = $miniFat[[int]$sid]; $n++
+            }
+            $data = $ms.ToArray()
+        }
+        else { $data = & $chain $e.Start }
+        $len = [Math]::Min([int]$e.Size, $data.Length)
+        $buf = New-Object byte[] $len; [Array]::Copy($data, $buf, $len)
+        $out[$e.Name] = $buf
+    }
+    return $out
+}
+
+function Read-FcaEmail {
+    # The FCA weekly e-mail -> the same object Read-FuelWorkbook returns for an FCA export, with one week.
+    param([string]$FilePath)
+    $fileName = Split-Path $FilePath -Leaf
+    $body = $null; $subject = $null
+    if ($FilePath -match '(?i)\.msg$') {
+        $st = Read-CfbStreams -B ([IO.File]::ReadAllBytes($FilePath)) -Names @("__substg1.0_1000001F", "__substg1.0_0037001F")
+        if ($st["__substg1.0_1000001F"]) { $body = [Text.Encoding]::Unicode.GetString($st["__substg1.0_1000001F"]).TrimEnd([char]0) }
+        if ($st["__substg1.0_0037001F"]) { $subject = [Text.Encoding]::Unicode.GetString($st["__substg1.0_0037001F"]).TrimEnd([char]0) }
+        if (-not $body) { throw "the e-mail has no plain-text body (open it in Outlook and save it again, or save it as .eml)." }
+    }
+    else {
+        $raw = [IO.File]::ReadAllText($FilePath)
+        if ($raw -match '(?im)^Subject:\s*(.+)$') { $subject = $Matches[1].Trim() }
+        $text = $raw
+        if ($raw -match '(?i)quoted-printable') {                        # =\r\n soft breaks, =XX bytes (UTF-8)
+            $t = $raw -replace '=\r?\n', ''
+            $bytes = New-Object System.Collections.Generic.List[byte]
+            for ($i = 0; $i -lt $t.Length; $i++) {
+                if ($t[$i] -eq '=' -and $i + 2 -lt $t.Length -and $t.Substring($i + 1, 2) -match '^[0-9A-Fa-f]{2}$') {
+                    $bytes.Add([Convert]::ToByte($t.Substring($i + 1, 2), 16)); $i += 2
+                }
+                else { foreach ($x in [Text.Encoding]::UTF8.GetBytes([string]$t[$i])) { $bytes.Add($x) } }
+            }
+            $text = [Text.Encoding]::UTF8.GetString($bytes.ToArray())
+        }
+        $body = [System.Net.WebUtility]::HtmlDecode(($text -replace '(?s)<style.*?</style>', ' ' -replace '<[^>]+>', ' '))
+    }
+    $flat = ($body -replace '\s+', ' ')
+
+    $eff = $null
+    if ($flat -match '(?i)Effective Date\s+([A-Za-z]+\s+\d{1,2},\s*\d{4})') {
+        $d = [datetime]::MinValue
+        if ([datetime]::TryParseExact(($Matches[1] -replace '\s+', ' ' -replace ',\s*', ', '), "MMMM d, yyyy", $Invariant, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { $eff = $d.Date }
+    }
+    $subjDate = $null
+    if ($subject -match 'Effective\s+(\d{4}-\d{2}-\d{2})') { $subjDate = [datetime]::ParseExact($Matches[1], "yyyy-MM-dd", $Invariant) }
+    if (-not $eff) { $eff = $subjDate }
+    if (-not $eff) { throw "no 'Effective Date' found in the e-mail. Is this an FCA 'Fuel Update' e-mail?" }
+    if ($subjDate -and $subjDate -ne $eff) {
+        throw ("the subject says effective {0} but the body says {1}." -f $subjDate.ToString("yyyy-MM-dd"), $eff.ToString("yyyy-MM-dd"))
+    }
+    if ($flat -notmatch '(?i)Domestic \(Canada\)\s+([\d,]+(?:\.\d+)?)\s*(?:\S{0,3}\s*)?per litre') {
+        throw "no 'Domestic (Canada) ... per litre' price found in the e-mail."
+    }
+    $cents = [decimal]::Parse($Matches[1].Replace(",", ""), $Invariant)
+    if ($cents -lt 50 -or $cents -gt 500) { throw ("Canada price {0} cents per litre is outside 50 - 500; not loaded." -f $cents) }
+    if ($eff.DayOfWeek -ne [DayOfWeek]::Monday) { Write-Warning ("{0} -- effective date {1} is a {2}, not a Monday." -f $fileName, $eff.ToString("yyyy-MM-dd"), $eff.DayOfWeek) }
+
+    # Surcharge tables (2026-12-09): "417.9% change over base ... LTL2 8.8% 36.8% TL3 20.7% 86.5% Heavy TL4 23.2% 97.0%"
+    # for Canada, then "USA 531.3 per gallon ... 374.4% change over base 391.8% combined ..." and the same three rows.
+    # The second % on each row is the Est. cost impact (the surcharge). A value not found is left blank (WARNING).
+    $week = @{ EffectiveDate = $eff; CanadaPrice = $cents; _SourceRow = 1 }
+    $usAt = [regex]::Match($flat, '(?i)\bUSA\s+([\d,]+(?:\.\d+)?)\s*(?:\S{0,3}\s*)?per gallon')
+    $caPart = $(if ($usAt.Success) { $flat.Substring(0, $usAt.Index) } else { $flat })
+    $usPart = $(if ($usAt.Success) { $flat.Substring($usAt.Index) } else { "" })
+    $pick = { param($text, $rx) $m = [regex]::Match($text, $rx); if ($m.Success) { [decimal]::Parse($m.Groups[1].Value.Replace(",", ""), $Invariant) } else { $null } }
+    $rxCob = '(?i)([\d.]+)\s*%\s*change over base'
+    $rxLtl = '(?i)\bLTL\d?\s+[\d.]+\s*%\s+([\d.]+)\s*%'
+    $rxTl  = '(?i)(?<!Heavy )\bTL\d?\s+[\d.]+\s*%\s+([\d.]+)\s*%'
+    $rxHtl = '(?i)Heavy TL\d?\s+[\d.]+\s*%\s+([\d.]+)\s*%'
+    $week.CanadaChangeOverBase = & $pick $caPart $rxCob
+    $week.CanadaLTLPct     = & $pick $caPart $rxLtl
+    $week.CanadaTLPct      = & $pick $caPart $rxTl
+    $week.CanadaHeavyTLPct = & $pick $caPart $rxHtl
+    if ($usAt.Success) {
+        $week.USPrice           = [decimal]::Parse($usAt.Groups[1].Value.Replace(",", ""), $Invariant)
+        $week.USChangeOverBase  = & $pick $usPart $rxCob
+        $week.CombinedImpactPct = & $pick $usPart '(?i)([\d.]+)\s*%\s*combined'
+        $week.USLTLPct          = & $pick $usPart $rxLtl
+        $week.USTLPct           = & $pick $usPart $rxTl
+        $week.USHeavyTLPct      = & $pick $usPart $rxHtl
+    }
+    $notFound = @($FcaDetailHeaderMap.Keys | Where-Object { $null -eq $week[$_] })
+    if ($notFound.Count) { Write-Warning ("{0} -- surcharge value(s) not found in the e-mail, left blank: {1}." -f $fileName, ($notFound -join ", ")) }
+
+    $weeks = New-Object System.Collections.Generic.List[hashtable]
+    $weeks.Add($week)
+    return [PSCustomObject]@{
+        Type = "FCA"; Weeks = $weeks; RowsInFile = 1; RowsExcluded = 0; RowsDuplicateFile = 0
+        Summary = ("FCA e-mail: effective {0}, Canada {1} cents per litre, TL {2}%" -f $eff.ToString("yyyy-MM-dd"), $cents, $week.CanadaTLPct)
+        ScopeStart = $eff; ScopeEnd = $eff
+    }
+}
+
+function Get-FcaWeeksFromDb {
+    # Every 'FCA Weekly' row, as weeks (cents per litre), so the monthly averages come from all the weeks loaded,
+    # not only the ones in this file (an e-mail brings one week).
+    param([System.Data.SqlClient.SqlConnection]$Connection)
+    $weeks = New-Object System.Collections.Generic.List[hashtable]
+    $cmd = $Connection.CreateCommand()
+    $cmd.CommandText = "SELECT StartDate, Price FROM dbo.FuelPrice WHERE Location = @Location ORDER BY StartDate"
+    $null = $cmd.Parameters.Add("@Location", [System.Data.SqlDbType]::VarChar, 50)
+    $cmd.Parameters["@Location"].Value = $FcaWeeklyLocation
+    $reader = $cmd.ExecuteReader()
+    try {
+        while ($reader.Read()) {
+            $weeks.Add(@{ EffectiveDate = ([datetime]$reader["StartDate"]).Date; CanadaPrice = ([decimal]$reader["Price"] * $FcaCentsPerUnit); _SourceRow = 0 })
+        }
+    }
+    finally { $reader.Close() }
+    return , $weeks
+}
+
 function Read-FuelWorkbook {
     <#
     Opens the workbook, determines its type (filename, else title row),
@@ -1128,6 +1219,7 @@ function Read-FuelWorkbook {
             $first = $(if ($dates.Count -gt 0) { ($dates | Measure-Object -Minimum).Minimum } else { $null })
             $last  = $(if ($dates.Count -gt 0) { ($dates | Measure-Object -Maximum).Maximum } else { $null })
             $summary = $(if ($first) { "Weeks={0} ({1} to {2})" -f $dates.Count, $first.ToString("yyyy-MM-dd"), $last.ToString("yyyy-MM-dd") } else { "Weeks=0" })
+            Add-ImportDataDay $first; Add-ImportDataDay $last          # FeedRun DataFrom / DataTo (2026-12-02)
             return [PSCustomObject]@{
                 Type              = $Type
                 Weeks             = $fca.Weeks
@@ -1147,6 +1239,7 @@ function Read-FuelWorkbook {
             $grid = Read-FuelTaxGrid -Worksheet $ws -HeaderRow $headerRow -PeriodStart $periodStart -FileName $fileName
             $summary = "Period={0} Units={1}" -f $periodStart.ToString("MMMM yyyy"), $grid.RowsInFile
             $scopeStart = $periodStart; $scopeEnd = $periodStart
+            Add-ImportDataDay $periodStart; Add-ImportDataDay $periodStart.AddMonths(1).AddDays(-1)   # the whole month (2026-12-02)
         }
         else {
             $range = Get-DetailReportRange -Worksheet $ws -HeaderRow $headerRow -FileName $fileName
@@ -1154,6 +1247,7 @@ function Read-FuelWorkbook {
             $summary = "Range={0} to {1} Purchases={2} Units={3} Litres={4:N2}" -f `
                 $range.Start.ToString("yyyy-MM-dd"), $range.End.ToString("yyyy-MM-dd"), $grid.RowsInFile, $grid.Units, $grid.TotalLitres
             $scopeStart = $grid.ScopeStart; $scopeEnd = $grid.ScopeEnd
+            Add-ImportDataDay $range.Start; Add-ImportDataDay $range.End    # the report's range: quiet days count too (2026-12-02)
         }
 
         return [PSCustomObject]@{
@@ -1287,7 +1381,7 @@ function ConvertTo-ImportDataTable {
 
 function Update-FuelPriceFca {
     <#
-    Maintains the Location = 'FCA' rows in dbo.FuelPrice for the complete
+    Maintains the Location = 'FCA Monthly' rows ($FcaLocation) in dbo.FuelPrice for the complete
     months in the file: inserts missing months, updates changed ones -- all
     in one transaction. Other locations are never read or touched.
     Returns @{ Inserted; Updated; Unchanged; Incomplete; Skipped }.
@@ -1297,7 +1391,7 @@ function Update-FuelPriceFca {
     $months = Get-FcaMonthlyAverages -Weeks $Parsed.Weeks
     $complete   = @($months | Where-Object { $_.Complete })
     $incomplete = @($months | Where-Object { -not $_.Complete })
-    Write-Log ("  FCA months in file: {0} ({1} complete, {2} not yet complete)" -f $months.Count, $complete.Count, $incomplete.Count)
+    Write-Log ("  FCA months (all weekly rows): {0} ({1} complete, {2} not yet complete)" -f $months.Count, $complete.Count, $incomplete.Count)
     foreach ($m in $incomplete) {
         Write-Log ("  FCA {0:yyyy-MM}: not written -- {1} ({2} week(s) so far, average {3})" -f $m.MonthStart, $m.Reason, $m.Weeks, $m.Price)
     }
@@ -1399,6 +1493,156 @@ function Update-FuelPriceFca {
     return $result
 }
 
+function Update-FuelPriceFcaWeekly {
+    <#
+    Maintains the Location = 'FCA Weekly' rows in dbo.FuelPrice: one row per
+    weekly FCA price in the file (every week, including the current month's),
+    StartDate = the week's Effective Date, Price = Canada Price / 100 at
+    numeric(5,4). Inserts missing weeks and updates changed ones, all in one
+    transaction. Other locations are never read or touched.
+    Returns @{ Inserted; Updated; Unchanged; Skipped }.
+    #>
+    param([System.Data.SqlClient.SqlConnection]$Connection, [object]$Parsed, [string]$FileName)
+
+    $result = @{ Inserted = 0; Updated = 0; Unchanged = 0; Skipped = 0 }
+    if ($Parsed.Weeks.Count -eq 0) { return $result }
+
+    $dates = @($Parsed.Weeks | ForEach-Object { $_.EffectiveDate })
+    $first = ($dates | Measure-Object -Minimum).Minimum
+    $last  = ($dates | Measure-Object -Maximum).Maximum
+
+    # Existing FCA Weekly rows in the file's range, by date.
+    $existing = @{}
+    $cmd = $Connection.CreateCommand()
+    $cmd.CommandText = "SELECT FuelPriceID, StartDate, Price FROM dbo.FuelPrice WHERE Location = @Location AND StartDate >= @First AND StartDate <= @Last"
+    $null = $cmd.Parameters.Add("@Location", [System.Data.SqlDbType]::VarChar, 50)
+    $cmd.Parameters["@Location"].Value = $FcaWeeklyLocation
+    $null = $cmd.Parameters.Add("@First", [System.Data.SqlDbType]::Date)
+    $null = $cmd.Parameters.Add("@Last", [System.Data.SqlDbType]::Date)
+    $cmd.Parameters["@First"].Value = $first
+    $cmd.Parameters["@Last"].Value  = $last
+    $reader = $null
+    try {
+        $reader = $cmd.ExecuteReader()
+        while ($reader.Read()) {
+            $key = ([datetime]$reader["StartDate"]).Date.ToString("yyyy-MM-dd")
+            if (-not $existing.ContainsKey($key)) { $existing[$key] = New-Object System.Collections.Generic.List[object] }
+            $existing[$key].Add(@{ FuelPriceID = [int]$reader["FuelPriceID"]; Price = [decimal]$reader["Price"] })
+        }
+    }
+    finally {
+        if ($reader -and -not $reader.IsClosed) { $reader.Close() }
+    }
+    Write-Log ("  Existing '{0}' rows for {1:yyyy-MM-dd} to {2:yyyy-MM-dd}: {3}" -f $FcaWeeklyLocation, $first, $last, [int](($existing.Values | ForEach-Object { $_.Count }) | Measure-Object -Sum).Sum)
+
+    $actions = New-Object System.Collections.Generic.List[object]
+    foreach ($w in ($Parsed.Weeks | Sort-Object { $_.EffectiveDate })) {
+        $price = [Math]::Round([decimal]$w.CanadaPrice / $FcaCentsPerUnit, $FcaPriceScale, [MidpointRounding]::AwayFromZero)
+        $key = $w.EffectiveDate.ToString("yyyy-MM-dd")
+        $rows = $(if ($existing.ContainsKey($key)) { $existing[$key] } else { $null })
+        if ($null -eq $rows -or $rows.Count -eq 0) {
+            $actions.Add(@{ Action = "Insert"; Date = $w.EffectiveDate; Price = $price; Cents = $w.CanadaPrice })
+        }
+        elseif ($rows.Count -gt 1) {
+            $ids = ($rows | ForEach-Object { $_.FuelPriceID }) -join ", "
+            Write-Warning ("{0} -- FCA week {1} has {2} '{3}' rows in dbo.FuelPrice (FuelPriceID {4}); none changed. Remove the extra row(s)." -f $FileName, $key, $rows.Count, $FcaWeeklyLocation, $ids)
+            $result.Skipped++
+        }
+        elseif ($rows[0].Price -ne $price) {
+            $actions.Add(@{ Action = "Update"; Date = $w.EffectiveDate; Price = $price; Cents = $w.CanadaPrice; Row = $rows[0] })
+        }
+        else {
+            $result.Unchanged++
+        }
+    }
+
+    if ($actions.Count -gt 0) {
+        $tx = $Connection.BeginTransaction()
+        try {
+            foreach ($a in $actions) {
+                $c = $Connection.CreateCommand()
+                $c.Transaction = $tx
+                $pp = $c.Parameters.Add("@Price", [System.Data.SqlDbType]::Decimal)
+                $pp.Precision = 5; $pp.Scale = $FcaPriceScale
+                $pp.Value = $a.Price
+                $null = $c.Parameters.Add("@Location", [System.Data.SqlDbType]::VarChar, 50)
+                $c.Parameters["@Location"].Value = $FcaWeeklyLocation
+                if ($a.Action -eq "Insert") {
+                    $c.CommandText = "INSERT INTO dbo.FuelPrice (StartDate, Location, Price) VALUES (@StartDate, @Location, @Price)"
+                    $null = $c.Parameters.Add("@StartDate", [System.Data.SqlDbType]::Date)
+                    $c.Parameters["@StartDate"].Value = $a.Date
+                    $c.ExecuteNonQuery() | Out-Null
+                    $result.Inserted++
+                }
+                else {
+                    # Location in the WHERE clause too, as a guard: only ever an FCA Weekly row.
+                    $c.CommandText = "UPDATE dbo.FuelPrice SET Price = @Price WHERE FuelPriceID = @FuelPriceID AND Location = @Location"
+                    $null = $c.Parameters.Add("@FuelPriceID", [System.Data.SqlDbType]::Int)
+                    $c.Parameters["@FuelPriceID"].Value = $a.Row.FuelPriceID
+                    $c.ExecuteNonQuery() | Out-Null
+                    $result.Updated++
+                    Write-Log ("  FCA week {0:yyyy-MM-dd}: updated FuelPriceID {1} Price {2} -> {3}" -f $a.Date, $a.Row.FuelPriceID, $a.Row.Price, $a.Price)
+                }
+            }
+            $tx.Commit()
+        }
+        catch {
+            try { $tx.Rollback() } catch { }
+            throw
+        }
+    }
+    return $result
+}
+
+function Update-FuelPriceFcaDetail {
+    <#
+    2026-12-09: the surcharge detail of each week -> dbo.FuelPriceFcaDetail (EffectiveDate key): Canada price and the
+    LTL / TL / Heavy TL Est. cost impact %, change over base, and the Canada-USA set. Missing week -> INSERT; a week
+    already there is updated where this file has a value (a blank never wipes a stored value). One transaction.
+    Skipped with a WARNING when the table isn't there yet (FuelPriceFcaDetail_Create.sql).
+    Returns @{ Inserted; Updated; Unchanged }.
+    #>
+    param([System.Data.SqlClient.SqlConnection]$Connection, [object]$Parsed, [string]$FileName)
+    $result = @{ Inserted = 0; Updated = 0; Unchanged = 0 }
+    $chk = $Connection.CreateCommand(); $chk.CommandText = "SELECT OBJECT_ID('$FcaDetailTable', 'U')"
+    if ($chk.ExecuteScalar() -eq [DBNull]::Value) {
+        Write-Warning ("{0} -- {1} doesn't exist yet: the TL % / surcharge detail wasn't saved (run FuelPriceFcaDetail_Create.sql)." -f $FileName, $FcaDetailTable)
+        return $result
+    }
+    $cols = @("CanadaPrice") + @($FcaDetailHeaderMap.Keys)
+    $setList = ($cols | ForEach-Object { "$_ = COALESCE(@$_, $_)" }) -join ", "
+    $diff = ($cols | ForEach-Object { "(@$_ IS NOT NULL AND ($_ IS NULL OR $_ <> @$_))" }) -join " OR "
+    $sql = @"
+IF NOT EXISTS (SELECT 1 FROM $FcaDetailTable WHERE EffectiveDate = @EffectiveDate)
+BEGIN
+    INSERT INTO $FcaDetailTable (EffectiveDate, $($cols -join ', '), SourceFile) VALUES (@EffectiveDate, $(($cols | ForEach-Object { "@$_" }) -join ', '), @SourceFile);
+    SELECT 1;
+END
+ELSE IF EXISTS (SELECT 1 FROM $FcaDetailTable WHERE EffectiveDate = @EffectiveDate AND ($diff))
+BEGIN
+    UPDATE $FcaDetailTable SET $setList, SourceFile = @SourceFile, UpdatedAt = GETDATE() WHERE EffectiveDate = @EffectiveDate;
+    SELECT 2;
+END
+ELSE SELECT 0;
+"@
+    $tx = $Connection.BeginTransaction()
+    try {
+        foreach ($w in $Parsed.Weeks) {
+            $c = $Connection.CreateCommand(); $c.Transaction = $tx; $c.CommandText = $sql
+            $null = $c.Parameters.Add("@EffectiveDate", [System.Data.SqlDbType]::Date); $c.Parameters["@EffectiveDate"].Value = $w.EffectiveDate
+            foreach ($k in $cols) {
+                $pp = $c.Parameters.Add("@$k", [System.Data.SqlDbType]::Decimal); $pp.Precision = 7; $pp.Scale = 1
+                $v = $w[$k]; $pp.Value = $(if ($null -eq $v) { [DBNull]::Value } else { [Math]::Round([decimal]$v, 1, [MidpointRounding]::AwayFromZero) })
+            }
+            $null = $c.Parameters.Add("@SourceFile", [System.Data.SqlDbType]::VarChar, 260); $c.Parameters["@SourceFile"].Value = $FileName
+            switch ([int]$c.ExecuteScalar()) { 1 { $result.Inserted++ } 2 { $result.Updated++ } default { $result.Unchanged++ } }
+        }
+        $tx.Commit()
+    }
+    catch { try { $tx.Rollback() } catch { }; throw }
+    return $result
+}
+
 function Import-FuelFile {
     param(
         [string]$FilePath,
@@ -1410,9 +1654,11 @@ function Import-FuelFile {
     $startTime = Get-Date
     $rowsRead = 0; $rowsInserted = 0; $rowsDuplicateDb = 0; $rowsDuplicateFile = 0; $rowsExcluded = 0
     $status = "Success"; $errorMessage = $null
+    $fcaWeeks = $null; $fcaMonths = $null       # FCA: the weekly and monthly results, for the FeedRun counts
 
     try {
-        $parsed = Read-FuelWorkbook -FilePath $FilePath -Type $Type
+        $parsed = $(if ($FilePath -match '(?i)\.(msg|eml)$') { Read-FcaEmail -FilePath $FilePath }
+                    else { Read-FuelWorkbook -FilePath $FilePath -Type $Type })
         $Type = $parsed.Type
         $cfg = $FileTypes[$Type]
         $rowsRead = $parsed.RowsInFile
@@ -1421,16 +1667,25 @@ function Import-FuelFile {
         Write-Log ("  Type={0} {1}" -f $Type, $parsed.Summary)
 
         if ($Type -eq "FCA") {
-            # Maintains the Location = 'FCA' rows in dbo.FuelPrice.
-            # RowsInserted = FCA months inserted + updated.
+            # Maintains the Location = 'FCA Weekly' and 'FCA Monthly' rows in dbo.FuelPrice.
+            # RowsInserted = FCA weeks + months inserted or updated.
             $rowsDuplicateFile = $parsed.RowsDuplicateFile
             if ($parsed.Weeks.Count -eq 0) {
                 $status = "NoData"
             }
             else {
-                $fca = Update-FuelPriceFca -Connection $Connection -Parsed $parsed -FileName $fileName
-                $rowsInserted = $fca.Inserted + $fca.Updated
-                Write-Log ("  FCA months: {0} inserted, {1} updated, {2} already current, {3} not yet complete, {4} skipped (duplicate FCA rows)" -f `
+                # Every week -> 'FCA Weekly', then the complete months' averages -> 'FCA Monthly'.
+                $wk = Update-FuelPriceFcaWeekly -Connection $Connection -Parsed $parsed -FileName $fileName
+                Write-Log ("  FCA weeks: {0} inserted, {1} updated, {2} already current, {3} skipped (duplicate rows)" -f `
+                    $wk.Inserted, $wk.Updated, $wk.Unchanged, $wk.Skipped)
+                # monthly averages from every weekly row loaded (2026-12-05: an e-mail brings one week, so the file alone
+                # can't complete a month); months already right are left alone
+                $fca = Update-FuelPriceFca -Connection $Connection -Parsed @{ Weeks = (Get-FcaWeeksFromDb -Connection $Connection) } -FileName $fileName
+                $fcaWeeks = $wk; $fcaMonths = $fca
+                $det = Update-FuelPriceFcaDetail -Connection $Connection -Parsed $parsed -FileName $fileName
+                Write-Log ("  FCA surcharge detail (TL % ...): {0} inserted, {1} updated, {2} already current" -f $det.Inserted, $det.Updated, $det.Unchanged)
+                $rowsInserted = $fca.Inserted + $fca.Updated + $wk.Inserted + $wk.Updated
+                Write-Log ("  FCA months: {0} inserted, {1} updated, {2} already current, {3} not yet complete, {4} skipped (duplicate rows)" -f `
                     $fca.Inserted, $fca.Updated, $fca.Unchanged, $fca.Incomplete, $fca.Skipped)
             }
         }
@@ -1523,6 +1778,8 @@ function Import-FuelFile {
         RowsExcluded       = $rowsExcluded
         Status             = $status
         ErrorMessage       = $errorMessage
+        FcaWeeks           = $fcaWeeks
+        FcaMonths          = $fcaMonths
     }
 }
 
@@ -1539,17 +1796,11 @@ function Import-FuelFile {
 
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-$script:TaskSqlEnabled = $true
-$IP        = Get-LocalIPv4
-$RunStart  = Get-Date
-$RunStamp  = $RunStart
 $exitCode  = 1
-$statusRecorded = $false
 $connection = $null
 
 try {
-    Write-TaskDetail -Step "Start Task" -Duration "0"
-    Write-Log ("===== {0} (Task {1}) started on {2} ({3}) =====" -f $Description, $TaskNumber, $ServerName, $IP)
+    Start-ImportTask
     Write-Log ("Input: {0} | Processed: {1} | Failed: {2} | Target: {3}/{4}" -f $InputPath, $ArchivePath, $ErrorPath, $SqlServer, $Database)
 
     # --- Prerequisites ---------------------------------------------------
@@ -1582,7 +1833,7 @@ try {
         Get-Item $InputPath
     }
     else {
-        Get-ChildItem -Path $InputPath -Filter "*.xlsx" -File | Where-Object { $_.Name -notlike '~$*' }
+        Get-ChildItem -Path $InputPath -File | Where-Object { $_.Extension -in @(".xlsx", ".msg", ".eml") -and $_.Name -notlike '~$*' }
     })
     $kinds = $files | ForEach-Object { Get-FuelFileKind $_.Name } | Group-Object -NoElement
     $kindText = $(if ($files.Count -gt 0) { " (" + (($kinds | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ", ") + ")" } else { "" })
@@ -1601,7 +1852,7 @@ try {
         $results.Add($result)
         if ($result.Status -ne "Failed") { $lastImported = @{ Name = $file.Name; LastWriteTime = $file.LastWriteTime } }
 
-        $what = $(if ($result.Type -eq "FCA") { "FCA months inserted/updated" } else { "inserted" })
+        $what = $(if ($result.Type -eq "FCA") { "FCA weeks + months inserted/updated" } else { "inserted" })
         if ($result.Status -eq "Failed") {
             # One line with the reason, so the cause is on the same row in
             # TaskExecutionLog. Tax/Detail loads are a single bulk copy and
@@ -1615,17 +1866,28 @@ try {
         }
 
         $destFolder = if ($result.Status -eq "Failed") { $ErrorPath } else { $ArchivePath }
-        $baseName = [IO.Path]::GetFileNameWithoutExtension($file.Name) -replace '^(\d{8}_\d{6}_)+', ''
-        $destName = "{0}_{1}{2}" -f [datetime]::Now.ToString("yyyyMMdd_HHmmss"), $baseName, $file.Extension
-        try {
-            Move-Item -Path $file.FullName -Destination (Join-Path $destFolder $destName) -Force
-            Write-Log ("  Moved to {0}" -f (Join-Path $destFolder $destName))
+        # move + one per-file log row (Intranet Import Schedule) + its FeedRun row and rejected rows (CooneyImport)
+        $fileDetail = $(if ($result.Status -eq "Failed") { $result.ErrorMessage }
+            elseif ($result.Type -eq "FCA") { "{0} FCA weeks + months inserted / updated" -f $result.RowsInserted }
+            else { "{0} rows inserted, {1} duplicate, {2} excluded" -f $result.RowsInserted, ($result.RowsDuplicateDb + $result.RowsDuplicateFile), $result.RowsExcluded })
+        $counts = $null
+        if ($result.Status -ne "Failed") {
+            if ($result.Type -eq "FCA") {
+                # source rows = weeks: new week Inserted, changed Updated, same Duplicate (also repeats in the file),
+                # 2+ rows in FuelPrice Skipped. The monthly averages are derived rows: in the Detail only.
+                $wk = $(if ($result.FcaWeeks) { $result.FcaWeeks } else { @{ Inserted = 0; Updated = 0; Unchanged = 0; Skipped = 0 } })
+                $counts = @{ Received = $result.RowsRead; Inserted = $wk.Inserted; Updated = $wk.Updated; Rejected = $result.RowsExcluded
+                             Duplicate = ($wk.Unchanged + $result.RowsDuplicateFile); Skipped = $wk.Skipped }
+                if ($result.FcaMonths) {
+                    $fileDetail += "; months: {0} inserted, {1} updated, {2} not yet complete" -f $result.FcaMonths.Inserted, $result.FcaMonths.Updated, $result.FcaMonths.Incomplete
+                }
+            }
+            else {
+                $counts = @{ Received = $result.RowsRead; Inserted = $result.RowsInserted; Updated = 0; Rejected = $result.RowsExcluded
+                             Duplicate = ($result.RowsDuplicateDb + $result.RowsDuplicateFile); Skipped = 0 }
+            }
         }
-        catch {
-            # Most likely the workbook is open in Excel. The data is already
-            # loaded (or the failure logged); dedup will skip it next run.
-            Write-Warning "Could not move $($file.Name) to $destFolder (is it open in Excel?): $($_.Exception.Message)"
-        }
+        [void](Complete-ImportFile -File $file -Folder $destFolder -Result $result.Status -Detail $fileDetail -Counts $counts -StartedAt $result.StartTime)
     }
 
     $ok      = @($results | Where-Object { $_.Status -eq "Success" })
@@ -1639,51 +1901,41 @@ try {
     $dupFile  = & $sumOf $results "RowsDuplicateFile"
     $excluded = & $sumOf $results "RowsExcluded"
     $fcaUpd   = & $sumOf $fcaResults "RowsInserted"
-    Write-Log ("Imports: {0} file(s), {1} OK, {2} no data, {3} failed. Rows: {4} inserted, {5} duplicate (table), {6} duplicate (file), {7} excluded. FCA months: {8} inserted/updated." -f `
+    Write-Log ("Imports: {0} file(s), {1} OK, {2} no data, {3} failed. Rows: {4} inserted, {5} duplicate (table), {6} duplicate (file), {7} excluded. FCA weeks + months: {8} inserted/updated." -f `
         $results.Count, $ok.Count, $noData.Count, $failed.Count, $inserted, $dupDb, $dupFile, $excluded, $fcaUpd)
 
-    # --- TaskHeader status -------------------------------------------------
-    # LastFileName / LastFileDate = the last workbook imported (not failed)
-    # in this run, from the root of the input folder; LastFileCount = files
-    # picked up this run. Processed\ and Failed\ aren't looked at.
-    $status = $(if ($failed.Count -gt 0 -or $script:ErrorCount -gt 0) { "FAILED" }
-                elseif ($script:WarningCount -gt 0) { "WARNING" }
-                else { "OK" })
-    $message = $(if ($results.Count -eq 0) { "No files to import." } else {
-        "Files: {0} OK, {1} no data, {2} failed. Rows: {3} inserted, {4} duplicate, {5} excluded. FCA months: {6} inserted/updated." -f `
-            $ok.Count, $noData.Count, $failed.Count, $inserted, ($dupDb + $dupFile), $excluded, $fcaUpd })
-    if ($script:WarningCount -gt 0) { $message += " $($script:WarningCount) warning(s), see TaskExecutionLog." }
+    # 2026-12-11: new card file / tax grid rows reach the fuel reports (FuelTransaction, Broker Pay Fuel Check, reconciliation)
+    # through usp_FuelTransactionRefresh (script 07), which otherwise only runs with the hourly fuel yard import (Task 31).
+    if ($inserted -gt 0 -and $connection) {
+        try {
+            $rc = $connection.CreateCommand()
+            # the yard pump <-> card file *YF* pairs first (usp_FuelYardMatch, script 03), or a yard fill shows twice
+            # (pump row + card file row) until the next fuel yard run
+            $rc.CommandText = "IF OBJECT_ID('dbo.usp_FuelYardMatch', 'P') IS NOT NULL EXEC dbo.usp_FuelYardMatch; IF OBJECT_ID('dbo.usp_FuelTransactionRefresh', 'P') IS NOT NULL EXEC dbo.usp_FuelTransactionRefresh;"
+            $rc.CommandTimeout = 1800
+            $t0 = Get-Date
+            [void]$rc.ExecuteNonQuery()
+            Write-Log ("Fuel reports refreshed (usp_FuelYardMatch + usp_FuelTransactionRefresh) in {0:N0} s." -f ((Get-Date) - $t0).TotalSeconds)
+        }
+        catch { Write-Warning ("Fuel report refresh failed: {0}. The hourly fuel yard run (Task 31) will pick the new rows up." -f $_.Exception.Message) }
+    }
 
-    Set-TaskHeaderStatus -Status $status -Message $message `
+    # --- TaskHeader status, End Task (CooneyImport): FAILED / WARNING / OK from what was logged ---------
+    # LastFileName / LastFileDate = the last workbook imported (not failed) in this run; LastFileCount = files picked up.
+    $message = $(if ($results.Count -eq 0) { "No files to import." } else {
+        "Files: {0} OK, {1} no data, {2} failed. Rows: {3} inserted, {4} duplicate, {5} excluded. FCA weeks + months: {6} inserted/updated." -f `
+            $ok.Count, $noData.Count, $failed.Count, $inserted, ($dupDb + $dupFile), $excluded, $fcaUpd })
+    $exitCode = Complete-ImportTask -Message $message -Failed:($failed.Count -gt 0) `
         -FileName $(if ($lastImported) { $lastImported.Name } else { $null }) `
         -FileDate $(if ($lastImported) { $lastImported.LastWriteTime } else { $null }) `
-        -FileCount $results.Count -RunStamp $RunStamp
-    $statusRecorded = $true
-    Write-Log ("Status: {0} -- {1}" -f $status, $message) -Level $(if ($status -eq "FAILED") { "ERROR" } elseif ($status -eq "WARNING") { "WARNING" } else { "INFO" })
-
-    # --- End Task ----------------------------------------------------------
-    $duration = Format-Duration ((Get-Date) - $RunStart)
-    Write-TaskDetail -Step "End Task" -Duration $duration
-    Write-Log ("===== {0} finished in {1} =====" -f $Description, $duration)
-
-    $exitCode = $(if ($status -eq "OK") { 0 } else { 1 })
+        -FileCount $results.Count
 }
 catch {
-    Write-Log ("TASK FAILED: {0}" -f $_.Exception.Message) -Level ERROR
-    if (-not $statusRecorded) {
-        try {
-            Set-TaskHeaderStatus -Status "FAILED" -Message ("TASK FAILED: " + $_.Exception.Message) `
-                -FileName $null -FileDate $null -FileCount 0 -RunStamp $RunStamp
-        }
-        catch {
-            Write-Log ("Could not record FAILED in TaskHeader: {0}" -f $_.Exception.Message) -Level ERROR
-        }
-    }
-    $exitCode = 1
+    $exitCode = Stop-ImportTaskFailed $_
 }
 finally {
     if ($connection) { try { $connection.Close() } catch { } }
-    if ($script:TaskConnection) { try { $script:TaskConnection.Close() } catch { } }
+    Close-ImportTask
 }
 
 exit $exitCode

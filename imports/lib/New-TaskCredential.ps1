@@ -9,7 +9,7 @@
         runas /user:DOMAIN\svc_imports powershell.exe
     then run this script in that window. Re-run it whenever the TaskUser password changes.
 #>
-param([string]$Path = "C:\Imports\taskcred.xml", [string]$UserName = "TaskUser", [string]$SqlServer = "SQL1", [string]$Database = "DBA")
+param([string]$Path = "C:\Imports\taskcred.xml", [string]$UserName = "TaskUser", [string]$SqlServer = "CnySQL1", [string]$Database = "DBA")
 
 $cred = Get-Credential -UserName $UserName -Message "SQL login used for Task logging ($SqlServer / $Database)"
 if (-not $cred) { throw "Cancelled." }
