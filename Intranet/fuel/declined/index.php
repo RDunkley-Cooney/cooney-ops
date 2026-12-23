@@ -80,16 +80,16 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 <?php if ($err !== ''): ?><div class="ft-note"><?= h($err) ?></div>
 <?php elseif (!$cards): ?><div class="ft-empty">No declined swipes for these dates and choices.</div>
 <?php else: ?>
-<table class="ft-t"><thead><tr><th>Card</th><th>Driver</th><th>Reason</th><th class="n">Swipes</th><th>Filled up since?</th><th>Last date</th><th>Last time</th><th>Unit keyed</th><th>Station</th><th>Card list status</th></tr></thead><tbody>
-<?php foreach ($cards as $c) echo '<tr>' . $td($c['Supplier'] . ' ' . $c['Card']) . $td($c['Holder']) . $td($c['Reason'], 'bad') . '<td class="n" data-v="' . $c['Swipes'] . '">' . $c['Swipes'] . '</td>'
+<table class="ft-t"><thead><tr><th>Supplier</th><th>Card</th><th>Driver</th><th>Reason</th><th class="n">Swipes</th><th>Filled up since?</th><th>Last date</th><th>Last time</th><th>Unit keyed</th><th>Station</th><th>Card list status</th></tr></thead><tbody>
+<?php foreach ($cards as $c) echo '<tr>' . $td($c['Supplier']) . $td($c['Card']) . $td($c['Holder']) . $td($c['Reason'], 'bad') . '<td class="n" data-v="' . $c['Swipes'] . '">' . $c['Swipes'] . '</td>'
     . '<td class="' . ($c['Worked'] ? 'ok' : 'bad') . '" data-v="' . ($c['Worked'] ? $c['OkTs'] : 0) . '">' . ($c['Worked'] ? 'Yes, last ' . h(date('D, M j, Y', $c['OkTs'])) : 'No') . '</td>' . $day($c['LastTs']) . $tim($c['LastTs']) . $td(implode(', ', $c['Trucks'])) . $td(implode('; ', $c['Places'])) . $td($c['ListStatus']) . '</tr>'; ?>
 </tbody></table>
 <?php endif; ?></div></div>
 <div class="fd-sec"><div class="fd-t">Every declined swipe</div><div class="fd-body">
 <?php if ($err === '' && !$rows): ?><div class="ft-empty">Nothing to show.</div>
 <?php elseif ($rows): ?>
-<table class="ft-t"><thead><tr><th>Date</th><th>Time</th><th>Card</th><th>Driver</th><th>Reason</th><th>Station</th><th>Unit keyed</th><th>Product</th></tr></thead><tbody>
-<?php foreach ($rows as $r) echo '<tr>' . $day($r['_ts']) . $tim($r['_ts']) . $td(trim((string)$r['Supplier']) . ' ' . trim((string)$r['CardLast4'])) . $td($r['HolderName']) . $td($r['ErrorCode'], 'bad') . $td(trim((string)$r['Location']) ?: 'Site ' . trim((string)$r['Site'])) . $td($r['VehicleKeyed']) . $td($r['ProductType']) . '</tr>'; ?>
+<table class="ft-t"><thead><tr><th>Date</th><th>Time</th><th>Supplier</th><th>Card</th><th>Driver</th><th>Reason</th><th>Station</th><th>Unit keyed</th><th>Product</th></tr></thead><tbody>
+<?php foreach ($rows as $r) echo '<tr>' . $day($r['_ts']) . $tim($r['_ts']) . $td(trim((string)$r['Supplier'])) . $td(trim((string)$r['CardLast4'])) . $td($r['HolderName']) . $td($r['ErrorCode'], 'bad') . $td(trim((string)$r['Location']) ?: 'Site ' . trim((string)$r['Site'])) . $td($r['VehicleKeyed']) . $td($r['ProductType']) . '</tr>'; ?>
 </tbody></table>
 <?php endif; ?></div></div>
 </div>

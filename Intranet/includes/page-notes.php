@@ -459,6 +459,7 @@ The refused swipes from Ultramar's authorization report and Petro-Canada's Decli
 ## Reading it
 - The top box has one row per card and reason: how many swipes, the last one, the unit number the driver keyed (Ultramar only) and the station. The lower box lists every swipe.
 - Choose a supplier at the top, or click the boxes above the lists: all of them, cards with no fill since they were refused, cards that worked since, or one supplier. Click a box again to turn it off.
+- Driver is looked up in the driver list (Lists > Driver Assets) and written one way, whatever the supplier's report has. A name not on the list shows as the supplier wrote it, tidied.
 - Filled up since? says whether the card has worked after its last refusal. No, in red, means the driver may still be stuck, or has used another card.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.

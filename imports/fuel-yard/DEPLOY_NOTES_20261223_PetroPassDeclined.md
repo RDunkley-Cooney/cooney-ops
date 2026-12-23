@@ -11,14 +11,21 @@ The red bar has room for five: cards with no fill since come first.
 
 **Pulled every weekday,** flagged late after 17:00 from Dec 28 (script 30).
 
+**Driver names (script 31):** looked up in `dbo.DriverAssetInfo` and shown one way, "First Last", on the page, the red bar, Fuel Cards and Data Health.
+Not on the list: our card register's holder when the supplier gave no name or misspelled it, else the supplier's name, tidied. The view's `ReportName` / `NameFrom` show which.
+**Page:** supplier drop-down, clickable pills, supplier and card number in their own columns.
+
 ## Run order
-1. SSMS on CnySQL1: `29_PetroPassDeclined.sql`. Holds its grants (report_ro, import_svc).
+1. SSMS on CnySQL1: `29_PetroPassDeclined.sql` (run 2026-12-23), `30_PetroPassDeclinedSchedule.sql`, `31_DeclinedDriverNames.sql`. They hold their grants.
 2. SYSTEMS-PC: rename `C:\PS1\Import-FuelYard.ps1` to `Import-FuelYard_before_petrocan.ps1`, copy the new one in, `Unblock-File` it.
 3. Drop the report in `C:\Imports\FuelYard\Inbox` as downloaded, not before step 2: the old script puts it in `Inbox\Unknown`. Run Task 31.
 4. lamp: back up, then drag `fuel` and `includes` onto `/var/www/intranet`. Not before step 1: the pages read the view's new column.
-5. SSMS: `30_PetroPassDeclinedSchedule.sql`.
 
 ## Check
 Log: "PetroPass refused swipes 2025-09-04 to 2026-12-22: 177 row(s), 177 new, 0 already loaded."
 
     SELECT Supplier, COUNT(*) AS Refused, MAX(AuthDateTime) AS Newest FROM DBA.dbo.vFuelCardAuthorization WHERE Status = 'Denied' GROUP BY Supplier;
+
+Names not on the driver list:
+
+    SELECT DISTINCT Supplier, CardLast4, ReportName, HolderName, NameFrom FROM DBA.dbo.vFuelCardAuthorization WHERE Status = 'Denied' AND ISNULL(NameFrom, '') <> 'Driver list';
