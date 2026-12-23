@@ -458,9 +458,11 @@ Card numbers show in full, so give this page only to people who should see them 
 The refused swipes from Ultramar's authorization report and Petro-Canada's Declined Transaction Report, as soon as a report is loaded. Esso and Stinson don't give us one, so their declined cards don't show.
 ## Reading it
 - The top box has one row per card and reason: how many swipes, the last one, the unit number the driver keyed (Ultramar only) and the station. The lower box lists every swipe.
-- Choose a supplier at the top, or click the boxes above the lists: all of them, cards with no fill since they were refused, cards that worked since, or one supplier. Click a box again to turn it off.
+- Choose a supplier at the top, or click the boxes above the lists: all of them, cards with no fill since they were refused, cards that worked since, possible misuse, or one supplier. Click a box again to turn it off.
 - Driver is looked up in the driver list (Lists > Driver Assets) and written one way, whatever the supplier's report has. A name not on the list shows as the supplier wrote it, tidied.
 - Filled up since? says whether the card has worked after its last refusal. No, in red, means the driver may still be stuck, or has used another card.
+- Possible misuse :: a card with 3 or more wrong PINs in a day, or tried after it was turned off. It is often just a forgotten PIN or an old card, so call the driver first.
+- Check charges opens Fraud Charges with that card's purchases, from a week before the refusals to a week after. It shows only if you may open that page.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.
 - User Entry Timeout (PetroPass) :: the driver took too long at the pump's screen. The card itself is fine.
@@ -476,6 +478,7 @@ A red bar on Fuel Reporting shows the cards declined in the last 7 days to every
 When a fuel card is misused, find each charge here and mark it as fraud. A marked charge is left out of the fuel reports, totals and reconciliation, and shows only in the Marked as fraud box on this page. Marking is saved in dbo.FuelTransactionFraud (sql/276), and the fuel views read that table.
 ## Marking a charge
 - The top box lists purchases from dbo.vFuelTransaction. Pick the dates, a source (PetroPass, CardFile, YardPump and so on) or type a card number, truck, driver or document number to narrow it down.
+- Type card and the last digits, such as card 0170, to see only cards that end in those digits.
 - To find charges by their ID, type the ID or a range such as 54655-54664 in the search. A range ignores the dates and the uncounted-duplicates tick box and lists those rows, with the ID in the first column. Tick the box in the table heading to tick them all, type a reason, and click Mark as fraud.
 - Click a column heading in either table to sort by it, and click again to reverse. Dates, times, litres and amounts sort in order, not alphabetically, and blank cells always go last.
 - Tick the fraudulent charges, type a reason, and click Mark as fraud. A reason is required. It is kept with your name and the date.

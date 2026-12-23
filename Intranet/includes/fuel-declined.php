@@ -17,15 +17,19 @@ function fuel_declined_rows(string $from, string $to): array
     return $rows;
 }
 
-/** The same swipes put together per card and reason: Swipes, Trucks, Places, the newest time, and Worked (the card has filled up since). */
+/** The same swipes put together per card and reason: Swipes, Trucks, Places, the newest time, and Worked (the card has filled up since).
+    Misuse says why a card may be misused, or '': 3 or more wrong PINs on one day, or tried after it was turned off (Rob, 2026-12-23). */
 function fuel_declined_cards(array $rows): array
 {
-    $out = [];
+    $out = []; $pins = [];
+    $isPin = function ($why) { return preg_match('/\(PIN\)|Secure ID/i', $why) === 1; };   // PetroPass: Invalid Driver ID (PIN); Ultramar: Invalid Secure ID
+    foreach ($rows as $r) if ($isPin((string)$r['ErrorCode'])) { $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']); $d = date('Y-m-d', $r['_ts']); $pins[$k][$d] = ($pins[$k][$d] ?? 0) + 1; }
     foreach ($rows as $r) {
         $why = trim((string)$r['ErrorCode']) ?: 'No reason given'; $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']) . '|' . $why;
         if (!isset($out[$k])) $out[$k] = ['Supplier' => trim((string)$r['Supplier']), 'Card' => trim((string)$r['CardLast4']), 'Holder' => trim((string)$r['HolderName']), 'ListStatus' => trim((string)$r['CardStatus']),
-            'Reason' => $why, 'Swipes' => 0, 'Trucks' => [], 'Places' => [], 'LastTs' => $r['_ts'], 'OkTs' => $r['_okTs'], 'Worked' => $r['_okTs'] > $r['_ts']];
-        $out[$k]['Swipes']++;
+            'Reason' => $why, 'Swipes' => 0, 'Trucks' => [], 'Places' => [], 'FirstTs' => $r['_ts'], 'LastTs' => $r['_ts'], 'OkTs' => $r['_okTs'], 'Worked' => $r['_okTs'] > $r['_ts'],
+            'Misuse' => $isPin($why) && max($pins[trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber'])] ?? [0]) >= 3 ? '3 or more wrong PINs in a day' : (preg_match('/inactive card|card invalidated/i', $why) ? 'Tried after the card was turned off' : '')];
+        $out[$k]['Swipes']++; $out[$k]['FirstTs'] = min($out[$k]['FirstTs'], $r['_ts']);
         $v = trim((string)$r['VehicleKeyed']); if ($v !== '') $out[$k]['Trucks'][$v] = $v;
         $p = trim((string)$r['Location']) ?: ('Site ' . trim((string)$r['Site'])); $out[$k]['Places'][$p] = $p;
     }

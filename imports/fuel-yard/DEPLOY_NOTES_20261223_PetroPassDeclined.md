@@ -22,6 +22,8 @@ Not on the list: our card register's holder when the supplier gave no name or mi
 4. lamp: back up, then drag `fuel` and `includes` onto `/var/www/intranet`. Not before step 1: the pages read the view's new column.
 5. SSMS: `32_FuelCardDriverAlias.sql`: names suppliers write differently (Don Young = Donald Young), in `dbo.FuelCardDriverAlias`. The "Amrit Singh #835 / #844" cards show
    whoever is on that truck in the driver list now (Rob, 2026-12-23), so past refusals follow a truck change too.
+6. lamp: back up, then drag `fuel` and `includes` (Intranet_20261223g.zip) onto `/var/www/intranet`: the Possible misuse pill (3+ wrong PINs in a day, or tried after the card was
+   turned off) and the Check charges link to Fraud Charges, which now takes "card 0170" in its search. The two pages stay separate: other access, other job.
 
 ## Check
 Log: "PetroPass refused swipes 2025-09-04 to 2026-12-22: 177 row(s), 177 new, 0 already loaded."

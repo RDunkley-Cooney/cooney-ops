@@ -37,7 +37,8 @@ try {
     if (!$noTable) $where .= " AND FuelTransactionID NOT IN (SELECT FuelTransactionID FROM dbo.FuelTransactionFraud)";
     $st = $pdo->prepare("SELECT DISTINCT Source FROM dbo.vFuelTransaction WHERE $where"); $st->execute($p); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $s) if ($s !== null && $s !== '') $pickSrc[$s] = $s;
     if ($srcSel !== '') { $where .= " AND Source = :src"; $p[':src'] = $srcSel; }
-    if ($q !== '' && !$idRange) { $idOne = preg_match('/^#?(\d{4,9})$/', $q, $io) ? (int)$io[1] : 0; $where .= " AND (CardNumber LIKE :q1 OR VehicleNumber LIKE :q2 OR DriverName LIKE :q3 OR DocumentNo LIKE :q4" . ($idOne ? ' OR FuelTransactionID = :q5' : '') . ")"; foreach (['q1', 'q2', 'q3', 'q4'] as $k) $p[':' . $k] = $like($q); if ($idOne) $p[':q5'] = $idOne; }
+    if (preg_match('/^card\s+([0-9.]{3,20})$/i', $q, $cm)) { $where .= " AND CardNumber LIKE :q1"; $p[':q1'] = '%' . $cm[1]; }   // "card 0170": only cards ending so (the Check charges link on Declined Fuel Cards)
+    elseif ($q !== '' && !$idRange) { $idOne = preg_match('/^#?(\d{4,9})$/', $q, $io) ? (int)$io[1] : 0; $where .= " AND (CardNumber LIKE :q1 OR VehicleNumber LIKE :q2 OR DriverName LIKE :q3 OR DocumentNo LIKE :q4" . ($idOne ? ' OR FuelTransactionID = :q5' : '') . ")"; foreach (['q1', 'q2', 'q3', 'q4'] as $k) $p[':' . $k] = $like($q); if ($idOne) $p[':q5'] = $idOne; }
     $st = $pdo->prepare("SELECT COUNT(*) FROM dbo.vFuelTransaction WHERE $where"); $st->execute($p); $total = (int)$st->fetchColumn();
     $st = $pdo->prepare("SELECT TOP ($CAP) FuelTransactionID, Source, Counted, CONVERT(varchar(10), TransDate, 120) AS TransDate, CONVERT(varchar(19), TransDateTime, 120) AS TransDateTime, CardNumber, VehicleNumber, DriverName, DocumentNo, Account, ProductType, Litres, Amount, Site
         FROM dbo.vFuelTransaction WHERE $where ORDER BY TransDate DESC, TransDateTime DESC"); $st->execute($p); $rows = $st->fetchAll();
