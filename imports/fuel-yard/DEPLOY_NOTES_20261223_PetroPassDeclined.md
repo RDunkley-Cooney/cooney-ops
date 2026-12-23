@@ -20,6 +20,8 @@ Not on the list: our card register's holder when the supplier gave no name or mi
 2. SYSTEMS-PC: rename `C:\PS1\Import-FuelYard.ps1` to `Import-FuelYard_before_petrocan.ps1`, copy the new one in, `Unblock-File` it.
 3. Drop the report in `C:\Imports\FuelYard\Inbox` as downloaded, not before step 2: the old script puts it in `Inbox\Unknown`. Run Task 31.
 4. lamp: back up, then drag `fuel` and `includes` onto `/var/www/intranet`. Not before step 1: the pages read the view's new column.
+5. SSMS: `32_FuelCardDriverAlias.sql`: names suppliers write differently (Don Young = Donald Young), in `dbo.FuelCardDriverAlias`. The "Amrit Singh #835 / #844" cards show
+   whoever is on that truck in the driver list now (Rob, 2026-12-23), so past refusals follow a truck change too.
 
 ## Check
 Log: "PetroPass refused swipes 2025-09-04 to 2026-12-22: 177 row(s), 177 new, 0 already loaded."
