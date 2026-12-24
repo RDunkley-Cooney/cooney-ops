@@ -111,6 +111,7 @@ ob_start(); ?>
     <span><strong id="bulkCount">0</strong> selected</span>
     <input type="text" id="bulkInput" placeholder="Standard name to apply…">
     <button type="button" id="bulkApplyBtn" class="xref-primary">Apply to selected</button>
+    <button type="button" id="bulkSameBtn" title="Gives each ticked row its own raw name as the standard name. Rows that already have a standard name are left alone.">Same as raw</button>
     <button type="button" id="bulkClearBtn">Clear</button>
 </div>
 
@@ -386,6 +387,7 @@ ob_start(); ?>
       var raw = tr.getAttribute("data-raw");
       if (saveTimers.has(raw)) { clearTimeout(saveTimers.get(raw)); saveTimers.delete(raw); }
       saveOne(raw, e.target.value, e.target);
+      setTimeout(applyRowFilter, 250);   // the row was kept while it was typed in; now it can leave the view
     },
     true
   );
@@ -447,6 +449,36 @@ ob_start(); ?>
     selectAllBox.checked = false;
     updateBulkBar();
   });
+  // Same as raw: each ticked row without a standard name gets its own raw name. One at a time, and a row only counts as
+  // mapped once it is saved, so one that fails stays in view, still ticked.
+  document.getElementById("bulkSameBtn").addEventListener("click", function () {
+    var btn = this, todo = [], had = 0, failed = 0;
+    function untick(tr, raw) { selected.delete(raw); tr.querySelector(".rowcheck").checked = false; }
+    selected.forEach(function (raw) {
+      var tr = tbody.querySelector('tr[data-raw="' + CSS.escape(raw) + '"]'); if (!tr) return;
+      if (tr.querySelector(".standardInput").value.trim() !== "") { had++; untick(tr, raw); } else todo.push(tr);
+    });
+    var total = todo.length;
+    if (!total) { updateBulkBar(); window.alert("Every ticked row already has a standard name, so nothing was changed."); return; }
+    if (!window.confirm("Use the raw name as the standard name for " + total + (total === 1 ? " row?" : " rows?") + (had ? "\n\n" + had + " ticked " + (had === 1 ? "row already has a standard name and is" : "rows already have a standard name and are") + " left alone." : ""))) { updateBulkBar(); return; }
+    btn.disabled = true;
+    function next() {
+      var tr = todo.shift();
+      if (!tr) {
+        btn.disabled = false; btn.textContent = "Same as raw"; selectAllBox.checked = false; applyRowFilter(); updateBulkBar();
+        if (failed) window.alert(failed + " of " + total + " could not be saved. They are still ticked, so you can try again.");
+        return;
+      }
+      var raw = tr.getAttribute("data-raw"), input = tr.querySelector(".standardInput");
+      btn.textContent = "Saving " + (total - todo.length) + " of " + total;
+      fetch(SAVE_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ raw: raw, standard: raw }).toString() })
+        .then(function (res) { return res.json().then(function (j) { if (!res.ok || !j || !j.success) throw new Error((j && j.error) || "save failed"); }); })
+        .then(function () { input.value = raw; input.classList.remove("save-error"); setStatus(tr, true); untick(tr, raw); })
+        .catch(function (err) { console.error("save failed", err); failed++; input.classList.add("save-error"); })
+        .then(next);
+    }
+    next();
+  });
   document.getElementById("bulkClearBtn").addEventListener("click", function () {
     selected.clear();
     tbody.querySelectorAll(".rowcheck").forEach(function (b) { b.checked = false; });
@@ -497,7 +529,8 @@ ob_start(); ?>
       var raw = tr.getAttribute("data-raw").toUpperCase();
       var std = tr.querySelector(".standardInput").value.toUpperCase();
       var matchesSearch = !q || raw.indexOf(q) !== -1 || std.indexOf(q) !== -1;
-      tr.style.display = (matchesSearch && matchesStatusFilter(tr)) ? "" : "none";
+      var typing = document.activeElement && document.activeElement.classList.contains("standardInput") && tr.contains(document.activeElement);   // never hide the row being typed in
+      tr.style.display = (typing || (matchesSearch && matchesStatusFilter(tr))) ? "" : "none";
     });
     updateStats();
   }

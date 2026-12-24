@@ -410,6 +410,7 @@ ob_start(); ?>
       var raw = tr.getAttribute("data-raw");
       if (saveTimers.has(raw)) { clearTimeout(saveTimers.get(raw)); saveTimers.delete(raw); }
       saveOne(raw, e.target.value, e.target);
+      setTimeout(applyRowFilter, 250);   // the row was kept while it was typed in; now it can leave the view
     },
     true
   );
@@ -555,7 +556,8 @@ ob_start(); ?>
       var raw = tr.getAttribute("data-raw").toUpperCase();
       var std = tr.querySelector(".standardInput").value.toUpperCase();
       var matchesSearch = !q || raw.indexOf(q) !== -1 || std.indexOf(q) !== -1;
-      tr.style.display = (matchesSearch && matchesStatusFilter(tr) && matchesSupplierFilter(tr)) ? "" : "none";
+      var typing = document.activeElement && document.activeElement.classList.contains("standardInput") && tr.contains(document.activeElement);   // never hide the row being typed in
+      tr.style.display = (typing || (matchesSearch && matchesStatusFilter(tr) && matchesSupplierFilter(tr))) ? "" : "none";
     });
     updateStats();
   }

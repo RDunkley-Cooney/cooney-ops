@@ -664,6 +664,7 @@ The gate log carries the company name as it was typed. Map each raw name to a st
 ## Entering names
 - Type a standard name next to any raw carrier name. It saves automatically when you leave the field.
 - Tick several rows to give them one standard name at once.
+- Same as raw gives each ticked row its own raw name, for names that are already right. Rows that have a standard name are left alone. Rows with the same coloured mark have similar names: check those first, as they may be one company.
 - A name with no matching gate-log data can be removed.
 - The page opens on Unmapped names.
 ## Export SQL and Applied
