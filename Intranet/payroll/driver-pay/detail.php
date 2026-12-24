@@ -168,7 +168,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Code</th><th class="num">Rate</th><th class="num">Amount</th></tr>
     <tr class="bp-total"><td>Total deductions</td><td></td><td class="num"><?= h(m($jr['TotalDeductions'])) ?></td></tr></thead><tbody>
 <?php foreach ($ded as $l): ?>
-    <tr><td><?= h(trim($l['Code'])) ?><?php if ((float)$l['Amount'] < 0 && ($w = dp_reimb_what((string)$l['Code'])) !== ''): ?> <span class="dim">&middot; <?= h($w) ?>, added to net pay</span><?php endif; ?></td><td class="num"><?= h(m($l['Rate'])) ?></td><td class="num"><?= h(m($l['Amount'])) ?></td></tr>
+    <tr><td style="white-space:normal"><?= h(trim($l['Code'])) ?><?php if ((float)$l['Amount'] < 0 && ($w = dp_reimb_what((string)$l['Code'])) !== ''): ?> <span class="dim">&middot; <?= h($w) ?>, added to net pay</span><?php endif; ?></td><td class="num"><?= h(m($l['Rate'])) ?></td><td class="num"><?= h(m($l['Amount'])) ?></td></tr>
 <?php endforeach; ?>
     <tr><td>Total payments</td><td></td><td class="num"><?= h(m($jr['TotalPayments'])) ?></td></tr>
     <tr class="bp-total"><td>Net pay</td><td></td><td class="num"><?= h(m($jr['NetPay'])) ?></td></tr>
