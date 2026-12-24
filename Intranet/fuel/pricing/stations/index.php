@@ -3,8 +3,8 @@ $pageTitle = 'External Stations';
 /**
  * Fuel Reporting > Fuel Pricing > External Stations: what outside suppliers charge per litre at each station (dbo.vFuelStationPrice, one row per
  * Supplier, station, product and day), and our purchases against those prices (dbo.vFuelPriceCheck), for the chosen dates. Through report_ro. Read only.
- * Ultramar's price report is the only source so far (Ontario and Quebec). Another supplier's prices in the same table show up here by themselves,
- * with a supplier filter; dbo.vFuelPriceCheck and the weekend rule in dbo.vFuelStationPrice are Ultramar's and need its own terms first.
+ * Ultramar's price report and Petro-Canada's Petro-Pass price lists (PetroPass), Ontario and Quebec. Another supplier's prices in the same table show up
+ * here by themselves; dbo.vFuelPriceCheck (so Our fills too) and the weekend rule in dbo.vFuelStationPrice are Ultramar's only.
  * Date Selections as on Fuel Pricing. Same access as Fuel Pricing. Our own rates (dbo.FuelPrice) are on that page and are not touched by these.
  */
 require __DIR__ . '/../../../includes/functions.php';
@@ -39,7 +39,8 @@ try {
         JOIN dbo.vFuelStationPrice V ON V.Supplier = M.Supplier AND V.PriceDate = M.D AND V.ProductName = :p2 AND V.BilledPrice IS NOT NULL
         JOIN (SELECT Supplier, Site, MIN(BilledPrice) AS Lo, MAX(BilledPrice) AS Hi, AVG(BilledPrice) AS Av FROM dbo.vFuelStationPrice
               WHERE ProductName = :p3 AND PriceDate BETWEEN CAST(:a2 AS date) AND CAST(:b2 AS date) GROUP BY Supplier, Site) G ON G.Supplier = V.Supplier AND G.Site = V.Site
-        LEFT JOIN dbo.vFuelStationPrice Y ON Y.Supplier = V.Supplier AND Y.Site = V.Site AND Y.ProductName = V.ProductName AND Y.PriceDate = DATEADD(day, -1, V.BilledFrom)
+        OUTER APPLY (SELECT TOP (1) Z.BilledPrice FROM dbo.vFuelStationPrice Z WHERE Z.Supplier = V.Supplier AND Z.Site = V.Site AND Z.ProductName = V.ProductName AND Z.BilledPrice IS NOT NULL
+                       AND Z.PriceDate < V.BilledFrom AND Z.PriceDate >= DATEADD(day, -7, V.BilledFrom) ORDER BY Z.PriceDate DESC) Y   -- lists pulled on weekdays only: Monday against Friday
         ORDER BY V.BilledPrice, V.SiteName");
     $st->execute([':p1' => $prod, ':p2' => $prod, ':p3' => $prod, ':a1' => $d1, ':b1' => $d2, ':a2' => $d1, ':b2' => $d2]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -67,15 +68,16 @@ fuel_shell_head('External Stations', $ctl);
 $usd = function ($v) { return '$' . number_format((float)$v, 4); };
 $sgn = function ($v, $n) { return ($v > 0 ? '+' : ($v < 0 ? '-' : '')) . '$' . number_format(abs($v), $n); };
 $long = function ($d) { return date('D, M j, Y', strtotime($d)); };
+$asOf = []; foreach ($rows as $r) $asOf[trim((string)$r['Supplier'])] = ($multi ? trim((string)$r['Supplier']) . ' ' : 'as of ') . $long($r['PriceDate']); ksort($asOf);   // suppliers' lists can be of different days
 $bar = [];
-foreach (['ON' => 'Ontario', 'QC' => 'Quebec'] as $k => $l) if ($by[$k]) { $bar[] = ["$l lowest $prod", $usd(min($by[$k])), '']; $bar[] = ["$l average $prod", $usd(array_sum($by[$k]) / count($by[$k])), '']; }
-$bar[] = ['Purchases compared', number_format(count($fills)), '']; $bar[] = ['Billed at another price', number_format(count($off)), $off ? 'flag' : ''];
+foreach (['ON' => 'Ontario', 'QC' => 'Quebec'] as $k => $l) if ($by[$k]) { $bar[] = ["$k lowest $prod", $usd(min($by[$k])), '']; $bar[] = ["$k average $prod", $usd(array_sum($by[$k]) / count($by[$k])), '']; }
+$bar[] = ['Fills compared', number_format(count($fills)), '']; $bar[] = ['Billed differently', number_format(count($off)), $off ? 'flag' : ''];
 if ($off) $bar[] = ['Net difference', $sgn($net, 2), $net > 0 ? 'flag' : ''];
 $bar[] = ['Prices loaded to', $last !== '' ? date('M j, Y', strtotime($last)) : '-', ''];
 ?>
 <style>
 .sp-t{display:flex; align-items:center; gap:8px;} .sp-t .sp{flex:1;} .sp-t select{height:24px; padding:0 6px; border:1px solid var(--line,#e1e6ef); border-radius:6px; background:var(--panel,#fff); color:var(--navy,#0e1a2e); font-size:12px; font-weight:500;} .sp-t a{font-size:11px; font-weight:600; padding:1px 8px; border:1px solid var(--line,#e1e6ef); border-radius:6px; color:var(--accent,#2b5d8a); text-decoration:none; white-space:nowrap;}
-#spStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)) !important; gap:6px !important; margin:0 !important;} #spStats .stat{padding:3px 8px 4px !important; height:auto !important; min-height:0 !important; overflow:visible !important;} #spStats .stat .v{font-size:17px !important; white-space:nowrap;}
+#spStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)) !important; gap:6px !important; margin:0 !important;} #spStats .stat{padding:3px 8px 4px !important; height:auto !important; min-height:0 !important; overflow:visible !important;} #spStats .stat .v{font-size:17px !important; white-space:nowrap;}
 .sp-flow{display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:6px; flex:1 1 auto; min-height:0; overflow:hidden;}
 .sp-sec{background:var(--panel,#fff); border:1px solid var(--line,#e1e6ef); border-radius:10px; padding:6px 12px 8px; box-sizing:border-box; display:flex; flex-direction:column; min-height:0; overflow:hidden;}
 .sp-t{font:700 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--navy,#0e1a2e); margin:0 0 4px; flex:none;} .sp-t span{font-weight:500; color:#5b6472;} .sp-body{flex:1 1 0; min-height:0; overflow:auto;}
@@ -87,26 +89,26 @@ $bar[] = ['Prices loaded to', $last !== '' ? date('M j, Y', strtotime($last)) : 
 <div class="stat-bar" id="spStats"><?php foreach ($bar as $x) echo '<div class="stat"><span class="k">' . h($x[0]) . '</span><span class="v' . ($x[2] !== '' ? ' ' . $x[2] : '') . '">' . h($x[1]) . '</span></div>'; ?></div>
 <?php fuel_shell_fit_now(); ?>
 <div class="sp-flow">
-<div class="sp-sec"><div class="sp-t"><?= h($prod) ?> by station <?php if ($rows): ?><span>&middot; as of <?= h($long(max(array_column($rows, 'PriceDate')))) ?></span><?php endif; ?><i class="sp"></i>
+<div class="sp-sec"><div class="sp-t"><?= h($prod) ?> by station <?php if ($rows): ?><span>&middot; <?= h(implode(', ', $asOf)) ?></span><?php endif; ?><i class="sp"></i>
 <?php if ($multi): ?><select name="sup" form="spForm" aria-label="Supplier"><?= $opt($sups, $sup) ?></select><?php endif; ?>
 <select name="prov" form="spForm" aria-label="Province"><?= $opt($provs, $prov) ?></select><select name="prod" form="spForm" aria-label="Product"><?= $opt($prods, $prod) ?></select>
 <a href="<?= BASE_URL ?>/fuel/pricing/">&larr; Our prices</a></div><div class="sp-body">
 <?php if ($err !== ''): ?><div class="ft-note"><?= h($err) ?></div>
 <?php elseif (!$rows): ?><div class="ft-empty"><?= $last === '' ? 'No price report has been loaded yet.' : 'No prices on file for these choices. Prices run from ' . h($long($first)) . ' to ' . h($long($last)) . '.' ?></div>
 <?php else: ?>
-<table class="ft-t"><thead><tr><th>Supplier</th><th>Station</th><th>Prov.</th><th class="n" title="Billed per litre, all taxes in, on the last day of the chosen dates that has prices">Price ($/L)</th><th class="n" title="The same price before HST, or GST and QST">Before sales tax</th><th class="n" title="Against the day before">Change</th><th class="n" title="Average over the chosen dates">Average</th><th class="n" title="Lowest and highest over the chosen dates">Low &ndash; high</th><th class="n" title="Our purchases of this product there in the chosen dates">Our fills</th></tr></thead><tbody>
+<table class="ft-t"><thead><tr><th>Supplier</th><th>Station</th><th>Prov.</th><th class="n" title="Billed per litre, all taxes in, on the last day of the chosen dates that has prices">Price ($/L)</th><th class="n" title="The same price before HST, or GST and QST">Before sales tax</th><th class="n" title="Against the price before it (up to a week back)">Change</th><th class="n" title="Average over the chosen dates">Average</th><th class="n" title="Lowest and highest over the chosen dates">Low &ndash; high</th><th class="n" title="Our purchases of this product there in the chosen dates">Our fills</th></tr></thead><tbody>
 <?php foreach ($rows as $r) {
     $k = trim((string)$r['Site']); $sn = trim((string)$r['Supplier']); $ch = $r['PrevPrice'] !== null ? round((float)$r['BilledPrice'] - (float)$r['PrevPrice'], 4) : null; $u = $used[$sn . '|' . $k] ?? 0; $nm = trim((string)$r['SiteName']) ?: 'Site ' . $k;
     $sat = $r['BilledFrom'] !== $r['PriceDate'] ? ' title="Billed at the price of ' . h($long($r['BilledFrom'])) . '"' : '';
     echo '<tr><td>' . h($sn) . '</td><td class="pl" title="' . h($nm . ' (site ' . $k . ')') . '">' . ($u ? '<b>' . h($nm) . '</b>' : h($nm)) . '</td><td>' . h(trim((string)$r['Province'])) . '</td><td class="n" data-v="' . (float)$r['BilledPrice'] . '"' . $sat . '><b>' . $usd($r['BilledPrice']) . '</b></td>'
        . '<td class="n" data-v="' . (float)$r['BilledBeforeSalesTax'] . '">' . ($r['BilledBeforeSalesTax'] === null ? '' : $usd($r['BilledBeforeSalesTax'])) . '</td>'
        . '<td class="n ' . ($ch > 0 ? 'up' : ($ch < 0 ? 'dn' : '')) . '" data-v="' . (float)$ch . '">' . ($ch === null ? '' : $sgn($ch, 4)) . '</td><td class="n" data-v="' . (float)$r['Av'] . '">' . $usd($r['Av']) . '</td>'
-       . '<td class="n" data-v="' . (float)$r['Lo'] . '">' . $usd($r['Lo']) . ' &ndash; ' . $usd($r['Hi']) . '</td><td class="n" data-v="' . $u . '">' . ($u ?: '') . '</td></tr>';
+       . '<td class="n" data-v="' . (float)$r['Lo'] . '">' . $usd($r['Lo']) . ' &ndash; ' . $usd($r['Hi']) . '</td><td class="n" data-v="' . $u . '"' . ($sn !== 'Ultramar' ? ' title="Not counted yet for ' . h($sn) . '">&ndash;' : '>' . ($u ?: '')) . '</td></tr>';
 } ?>
 </tbody></table>
 <?php endif; ?></div></div>
-<div class="sp-sec"><div class="sp-t">Our purchases against the price report <span>&middot; <?= $from === '' ? 'all dates' : h(date('M j, Y', strtotime($from)) . ' to ' . date('M j, Y', strtotime($to))) ?>, all products</span></div><div class="sp-body">
-<?php if ($err === '' && !$fills): ?><div class="ft-empty">No purchases in these dates with a price report for their day.</div>
+<div class="sp-sec"><div class="sp-t">Our Ultramar purchases against the price report <span>&middot; <?= $from === '' ? 'all dates' : h(date('M j, Y', strtotime($from)) . ' to ' . date('M j, Y', strtotime($to))) ?>, all products</span></div><div class="sp-body">
+<?php if ($err === '' && !$fills): ?><div class="ft-empty">No Ultramar purchases in these dates with a price report for their day.</div>
 <?php elseif ($fills): ?>
 <table class="ft-t"><thead><tr><th>Date</th><th>Time</th><th>Result</th><th class="n">Diff.</th><th>Card</th><th>Station</th><th>Product</th><th class="n">Litres</th><th class="n">Paid ($/L)</th><th class="n">Report ($/L)</th></tr></thead><tbody>
 <?php foreach ($fills as $r) {

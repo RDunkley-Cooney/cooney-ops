@@ -1,5 +1,6 @@
 /*
     27_FuelStationPrice.sql   (2026-12-23)   Run on CnySQL1 / DBA, after 26 and before the new Import-FuelYard.ps1.  Safe to re-run.
+    Script 34 replaced vFuelStationPrice (Petro-Canada's prices): run 34 again after re-running this one.
 
     Ultramar's price report (.xls): the price per litre at each station, each day. Only Ontario and Quebec are kept (Rob, 2026-12-23).
       1. dbo.FuelStationPrice       one row per station, day and product, as Ultramar lists it

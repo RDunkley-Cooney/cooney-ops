@@ -272,10 +272,12 @@ One row per price change: a start date, a location and a price. For a given purc
 - The price trend chart can also show those three FCA % lines: tick FCA TL %, FCA Heavy TL % or FCA LTL % in the metric list at the top right of the chart. They are off by default. When one is ticked, a second scale appears on the right side of the chart in %, and the dollar scale stays on the left. Hover over the chart to see the % for each week.
 
 ## External Stations
-The External Stations button on the Summary by location tile opens what outside suppliers charge at each station, cheapest first. Only Ultramar's Ontario and Quebec stations are loaded so far.
+The External Stations button on the Summary by location tile opens what outside suppliers charge at each station, cheapest first. Ultramar's and Petro-Canada's (PetroPass) Ontario and Quebec stations are loaded. Pick one supplier in the list at the top right of the table.
+- Petro-Canada lists its prices before sales tax. HST, or GST and QST, is added here so both suppliers compare.
+- Petro-Canada's purchases are not compared with its prices yet, so Our fills shows a dash for its stations.
 - The price is the one on the last day of the chosen dates that has prices. Average and Low - high cover all the chosen dates. Stations we filled at in those dates are in bold.
 - These prices are only for looking up and checking. They do not change the prices on this page, Broker Chargeback or broker pay.
-- Our purchases against the price report compares what we paid per litre with the report. A difference of more than 10 cents on a purchase is shown in red at the top, and on Data Health.
+- Our Ultramar purchases against the price report compares what we paid per litre with the report. A difference of more than 10 cents on a purchase is shown in red at the top, and on Data Health.
 - On Sunday and Monday, Saturday's prices are used. Ultramar's report lists higher ones for those days, but Monday's fills were billed at Saturday's price.
 - Stations the report lists with no tax are left out. Their prices are not real pump prices.
 - A purchase is compared once its price and that day's report are both loaded.
