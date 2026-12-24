@@ -1087,7 +1087,7 @@ Nothing to pay :: on the workbook with $0 and not in the journal.
 ## Reviewed
 Tick the box on a row once you have checked that driver's pay. The tick keeps who and when (hover it), counts in the Reviewed tile, and takes the row off the Needs review list. If a re-import changes either total, the tick is dropped and the row shows 'changed' so it gets checked again. Status > Reviewed lists the ticked rows.
 ## Safety allowance and reimbursements
-Drivers turn in receipts and are paid back on their pay; no petty cash is given out. The workbook's Petty Cash column holds these amounts, and also the yearly safety allowance, which is a payment and not a reimbursement. Paymate pays them as a minus deduction, so they are added to net pay but are not in the Workbook or Paymate totals. On a driver's page, the Deductions table says what each one is.
+Drivers turn in receipts and are paid back on their pay; no petty cash is given out. The workbook's Petty Cash column holds these amounts, and also the yearly safety allowance, which is a payment and not a reimbursement. Paymate pays them as a minus deduction, so they are added to net pay but are not in the Workbook or Paymate totals. On a driver's page, the Deductions table says what each one is. The workbook's own note shows at the top only when it says more than the pay lines do, for example what a receipt was for.
 SafeAllow :: The yearly safety allowance. No receipt is being paid back.
 CASHRECAN :: Receipts paid back, such as taxis, grease and scale tickets.
 Medical, TravAllow :: Medicals and travel paid back.

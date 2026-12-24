@@ -59,6 +59,7 @@ $reimb = $chk && (float)$chk['PettyCash'] > 0 ? dp_reimb_check((float)$chk['Pett
 $topNote = !$reimb || ($reimb['ok'] === true && $reimb['codes'] !== 'Payroll Ad') ? '' : ($reimb['codes'] === 'Payroll Ad'
     ? m($chk['PettyCash']) . ' is in the workbook\'s Petty Cash column; Paymate paid it as earnings (Payroll Ad).'
     : dp_reimb_label($reimb['codes']) . ' of ' . m($chk['PettyCash']) . ' on the workbook: ' . $reimb['text']);
+$wbNote = $chk ? dp_note_extra(trim((string)$chk['AdditionsNote']), array_column($items, 'PayCode')) : '';
 // Sign-off (dbo.DriverPayReview, sql/227): counts only while both totals are what they were when it was ticked.
 $rvKey = $chk ? ($sid ? 's' . $sid : 'j' . $jid) : ''; $rv = null; $rvOk = false; $rvErr = false;
 if ($chk) { try { $st = $pdo->prepare("SELECT WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview WHERE ReviewKey = :k"); $st->execute([':k' => $rvKey]); $rv = $st->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -147,8 +148,8 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     <div><b>Pay period / paid</b><span><?= h(date('M j', strtotime($pe . ' -13 days'))) ?> - <?= h(date('M j, Y', strtotime($pe))) ?> <span style="font-weight:400;color:#5b6b7f">/ <?= h(date('M j', strtotime($chk['PayDate'] ?: $pe))) ?></span></span></div>
     <div><b>TMW / PNet</b><span><?= h(trim($chk['TMWDriverID'] . ' / ' . $chk['PNetDriverID'], ' /')) ?></span></div>
     <div><b>Status</b><span><span class="pill <?= $pcls ?>"><span class="pill-dot" aria-hidden="true"></span><?= h($stat) ?></span><?php if ($chk['LinesDiffer'] && $stat === 'Total OK, lines differ'): ?> <span class="dim" style="font-weight:400"><?= $ldN ?> line<?= $ldN === 1 ? '' : 's' ?> differ</span><?php endif; ?></span></div>
-    <?php if (trim((string)$chk['AdditionsNote']) !== '' || $topNote !== ''): ?><div style="flex-basis:100%"><span class="dt-note" style="font-weight:400">
-        <?php if (trim((string)$chk['AdditionsNote']) !== ''): ?>Additions: <b><?= h($chk['AdditionsNote']) ?></b>. <?php endif; ?><?php if ($topNote !== ''): ?><span style="font-size:12px;<?= $reimb['ok'] === false ? 'color:#b3261e;font-weight:700' : 'font-weight:400' ?>"><?= h($topNote) ?></span><?php endif; ?></span></div><?php endif; ?>
+    <?php if ($wbNote !== '' || $topNote !== ''): ?><div style="flex-basis:100%"><span class="dt-note" style="font-weight:400">
+        <?php if ($wbNote !== ''): ?>Workbook note: <b><?= h($wbNote) ?></b><?= $topNote !== '' ? ' &middot; ' : '' ?><?php endif; ?><?php if ($topNote !== ''): ?><span style="font-size:12px;<?= $reimb['ok'] === false ? 'color:#b3261e;font-weight:700' : 'font-weight:400' ?>"><?= h($topNote) ?></span><?php endif; ?></span></div><?php endif; ?>
 </div>
 
 <div class="dt-two<?= $jr ? '' : ' dt-one' ?>">

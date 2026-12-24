@@ -19,6 +19,16 @@ function dp_reimb_lines(PDO $pdo, ?string $emp = null): ?array {
 function dp_reimb_what(string $code): string {
     return ['SAFEALLOW' => 'yearly safety allowance', 'CASHRECAN' => 'receipts paid back', 'MEDICAL' => 'medical paid back', 'TRAVALLOW' => 'travel paid back'][strtoupper(trim($code))] ?? '';
 }
+/** The workbook's description ("2 x Sick Days", "Grease"), or '' when it only lists sick / personal days that are already among the pay lines. */
+function dp_note_extra(string $note, array $payCodes): string {
+    if ($note === '') return '';
+    $have = array_map(fn($c) => strtoupper(trim((string)$c)), $payCodes); $missing = false;
+    $rest = preg_replace_callback('/(?:\d+\s*x?\s*|\b)(sick|per(?:s|sonal)?)\b(?:\s*days?\b)?/i', function ($x) use ($have, &$missing) {
+        if (!in_array(strtolower($x[1]) === 'sick' ? 'SICKDAYS' : 'PERDAY', $have, true)) $missing = true;
+        return '';
+    }, $note);
+    return !$missing && trim((string)$rest, " \t+&/,.;-") === '' ? '' : $note;
+}
 /** What to call the amount, from the Paymate codes that paid it. */
 function dp_reimb_label(string $codes): string {
     if ($codes === '') return 'Allowance or reimbursement';
