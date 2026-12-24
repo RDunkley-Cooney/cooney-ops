@@ -24,7 +24,7 @@ Fills without tax details (84 DEF before Nov 25) are left as they are.
 5. SSMS: `35_PetroPassDeclinedEmpty.sql`. A declined report without declines ("NO TRANSACTIONS FOUND") has no headings and went to `Inbox\Unknown`; the import now takes it as
    delivered with no data. The Dec 24 report did keep to its chosen dates (Dec 23 only), unlike the first one: after a weekend or holiday, choose dates back to the last pull.
 6. SSMS: `36_PetroPassPriceCheck.sql`, **then** lamp: `fuel` and `includes` (Intranet_20261224b.zip). External Stations: supplier, province and product now apply to both tiles.
-7. SYSTEMS-PC: rename the import to `Import-FuelYard_before_def.ps1`, copy the new one in, `Unblock-File`; **then** SSMS: `37_PetroPassDefBeforeTax.sql`.
+7. SYSTEMS-PC: rename the import to `Import-FuelYard_before_def.ps1`, copy the new one in, `Unblock-File`; **then** SSMS: `37_PetroPassDefBeforeTax.sql` (run 2026-12-24: 34 fills, 0 negative, SubTotal 1,478.96).
 
 ## Check
 Log: "PetroPass_Prices_Diesel_2026-12-24.csv: Petro-Canada Diesel prices for 2026-12-24: 105 station(s): 105 new" and DEF 62.
