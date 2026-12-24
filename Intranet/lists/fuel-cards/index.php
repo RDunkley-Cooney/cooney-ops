@@ -64,6 +64,7 @@ ob_start(); ?>
 <div class="stat-bar" id="fcrStats">
   <div class="stat on" data-mode="all"><span class="k">Cards</span><span class="v"><?= number_format(count($cards)) ?></span></div>
   <div class="stat" data-mode="active"><span class="k">Active</span><span class="v"><?= number_format($nActive) ?></span></div>
+  <div class="stat" data-mode="chk" data-issue="" title="Everything the register check found"><span class="k">All to check</span><span class="v" style="<?= $chk ? 'color:#8e2c27;' : '' ?>"><?= number_format(count($chk)) ?></span></div>
   <?php foreach ($ISS as $i): ?><div class="stat" data-mode="chk" data-issue="<?= h($i) ?>" title="From the register checked against the purchases"><span class="k"><?= h($i) ?></span><span class="v" style="<?= $issN[$i] ? 'color:#8e2c27;' : '' ?>"><?= number_format($issN[$i]) ?></span></div><?php endforeach; ?>
 </div>
 <div class="fx-card lx-card">
@@ -119,6 +120,7 @@ ob_start(); ?>
     Array.prototype.forEach.call(stats.children, function (x) { x.classList.toggle("on", x === b); });
     if (reg) reg.style.display = m === "chk" ? "none" : ""; chk.style.display = m === "chk" ? "" : "none"; apply();
   });
+  if (/[?&]show=check(&|$)/.test(location.search)) stats.querySelector('.stat[data-mode="chk"]').click();   // from the Lists overview's "Fuel cards to check"
   function key(td) {   // sorting: a date or number sorts by value, text alphabetically, blanks last
     var dv = td.getAttribute("data-v"); if (dv !== null && dv !== "") return { n: parseFloat(dv) };
     var t = (td.textContent || "").replace(/\s+/g, " ").trim(); if (t === "") return null;

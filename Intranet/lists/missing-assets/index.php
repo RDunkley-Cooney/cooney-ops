@@ -126,6 +126,9 @@ lists_head('Missing assets', $ctl, '');
     render();
   });
 
+  if (/[?&]show=pending(&|$)/.test(location.search)) {   // from the Lists overview's "Missing assets pending"
+    state.dec = 'pending'; [].forEach.call(decSeg.children, function (x) { x.classList.toggle('active', x.dataset.dec === 'pending'); });
+  }
   function filtered(){
     return ALL.filter(function (r) {
       if (state.dec && decKey(r) !== state.dec) return false;

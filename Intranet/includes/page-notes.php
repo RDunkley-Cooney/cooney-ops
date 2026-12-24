@@ -940,6 +940,7 @@ Fix the entry in TMT (change it to a standard reading or delete it). PM Status u
 === it-lists | Lists | The lists that name and describe our places, assets and people
 ## What this is
 The lists the reports rely on, laid out like the Fuel pages. The Lists menu on the left groups them (Places, Names, People, Payroll, Assets); the cards below the pills open each one. Every list has its filters in the title bar, pills with counts, and an Export to Excel button that saves what the table shows.
+- On the overview, click a pill: Lists you can open shows every list, Needs attention only those with something in red, and the others open that list on the items counted.
 ## Places
 Locations :: Customers, pickups and our yards and terminals in one table, with the GPS place name, position and radius used to pair GPS pings to a place.
 ## Names
