@@ -12,6 +12,8 @@ Rob downloads it (`export.xlsx`, ag-grid export) every Monday and drops it in th
 3. Inbox: `export.xlsx`, run Task 31. Log: `card list, 65 card(s): 65 new`.
 4. lamp: `fuel` and `includes` (Intranet_20261224c.zip): Fuel Cards status hover and Notes.
 
+Steps 1 to 3 done 2026-12-24 (65 new). Of the 39 cards with purchases, only 0266 (one fill, Sep 25, truck 829) is not on the list; our register still has it Active.
+
 No new grants (ALTER VIEW keeps them; the import uses `usp_FuelCardUpsert`).
 
 ## Check
