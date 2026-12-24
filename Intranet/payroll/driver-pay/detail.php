@@ -117,7 +117,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 .dt-info b { font-size: 9.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #5b6b7f; white-space: nowrap; line-height: 1.3; }
 .dt-info span { font-size: 13px; font-weight: 600; white-space: nowrap; line-height: 1.4; }
 .dt-info .dt-who span { font-size: 17px; font-weight: 700; } .dt-info em { font-style: normal; font-size: 12px; font-weight: 600; color: #5b6b7f; }
-.dt-note { font-size: 12px; color: #5b6b7f; margin: 6px 0 0; }
+.dt-note { font-size: 12px; color: #5b6b7f; margin: 6px 0 0; } .dt-info .dt-note b { font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; color: #1f2937; }
 .dt-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; align-items: stretch; }
 .dt-one { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .dt-two { grid-template-columns: minmax(0, 1fr); } }
