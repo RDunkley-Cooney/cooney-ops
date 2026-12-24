@@ -55,6 +55,10 @@ if ($chk && $stat === 'Total OK, lines differ') { $sw = 0.0; $sj = 0.0; foreach 
 // The workbook's Petty Cash column (receipts paid back, and the yearly safety allowance): which Paymate line paid them.
 require_once __DIR__ . '/../../includes/pay-reimburse.php';
 $reimb = $chk && (float)$chk['PettyCash'] > 0 ? dp_reimb_check((float)$chk['PettyCash'], (string)$chk['EmpCode'], d10($chk['PayPeriodEnd']), $jid > 0, dp_reimb_lines($pdo, trim((string)$chk['EmpCode']))) : null;
+// When it was paid as it should be, the Deductions line says what it is (dp_reimb_what) and nothing shows at the top; the top note is for the rest.
+$topNote = !$reimb || ($reimb['ok'] === true && $reimb['codes'] !== 'Payroll Ad') ? '' : ($reimb['codes'] === 'Payroll Ad'
+    ? m($chk['PettyCash']) . ' is in the workbook\'s Petty Cash column; Paymate paid it as earnings (Payroll Ad).'
+    : dp_reimb_label($reimb['codes']) . ' of ' . m($chk['PettyCash']) . ' on the workbook: ' . $reimb['text']);
 // Sign-off (dbo.DriverPayReview, sql/227): counts only while both totals are what they were when it was ticked.
 $rvKey = $chk ? ($sid ? 's' . $sid : 'j' . $jid) : ''; $rv = null; $rvOk = false; $rvErr = false;
 if ($chk) { try { $st = $pdo->prepare("SELECT WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview WHERE ReviewKey = :k"); $st->execute([':k' => $rvKey]); $rv = $st->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -143,8 +147,8 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     <div><b>Pay period / paid</b><span><?= h(date('M j', strtotime($pe . ' -13 days'))) ?> - <?= h(date('M j, Y', strtotime($pe))) ?> <span style="font-weight:400;color:#5b6b7f">/ <?= h(date('M j', strtotime($chk['PayDate'] ?: $pe))) ?></span></span></div>
     <div><b>TMW / PNet</b><span><?= h(trim($chk['TMWDriverID'] . ' / ' . $chk['PNetDriverID'], ' /')) ?></span></div>
     <div><b>Status</b><span><span class="pill <?= $pcls ?>"><span class="pill-dot" aria-hidden="true"></span><?= h($stat) ?></span><?php if ($chk['LinesDiffer'] && $stat === 'Total OK, lines differ'): ?> <span class="dim" style="font-weight:400"><?= $ldN ?> line<?= $ldN === 1 ? '' : 's' ?> differ</span><?php endif; ?></span></div>
-    <?php if (trim((string)$chk['AdditionsNote']) !== '' || $chk['PettyCash']): ?><div style="flex-basis:100%"><span class="dt-note" style="font-weight:400">
-        <?php if (trim((string)$chk['AdditionsNote']) !== ''): ?>Additions: <b><?= h($chk['AdditionsNote']) ?></b>. <?php endif; ?><?php if ($reimb): ?><?= h(dp_reimb_label($reimb['codes'])) ?> <b><?= h(m($chk['PettyCash'])) ?></b>: <span<?= $reimb['ok'] === false ? ' style="font-size:12px;color:#b3261e;font-weight:700"' : ' style="font-size:12px;font-weight:400"' ?>><?= h($reimb['text']) ?></span> <?= $reimb['codes'] === 'Payroll Ad' ? 'That is earnings, so it is in the Paymate total but not the workbook total.' : 'It is not in the workbook or Paymate totals.' ?><?php endif; ?></span></div><?php endif; ?>
+    <?php if (trim((string)$chk['AdditionsNote']) !== '' || $topNote !== ''): ?><div style="flex-basis:100%"><span class="dt-note" style="font-weight:400">
+        <?php if (trim((string)$chk['AdditionsNote']) !== ''): ?>Additions: <b><?= h($chk['AdditionsNote']) ?></b>. <?php endif; ?><?php if ($topNote !== ''): ?><span style="font-size:12px;<?= $reimb['ok'] === false ? 'color:#b3261e;font-weight:700' : 'font-weight:400' ?>"><?= h($topNote) ?></span><?php endif; ?></span></div><?php endif; ?>
 </div>
 
 <div class="dt-two<?= $jr ? '' : ' dt-one' ?>">
@@ -164,7 +168,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Code</th><th class="num">Rate</th><th class="num">Amount</th></tr>
     <tr class="bp-total"><td>Total deductions</td><td></td><td class="num"><?= h(m($jr['TotalDeductions'])) ?></td></tr></thead><tbody>
 <?php foreach ($ded as $l): ?>
-    <tr><td><?= h(trim($l['Code'])) ?></td><td class="num"><?= h(m($l['Rate'])) ?></td><td class="num"><?= h(m($l['Amount'])) ?></td></tr>
+    <tr><td><?= h(trim($l['Code'])) ?><?php if ((float)$l['Amount'] < 0 && ($w = dp_reimb_what((string)$l['Code'])) !== ''): ?> <span class="dim">&middot; <?= h($w) ?>, added to net pay</span><?php endif; ?></td><td class="num"><?= h(m($l['Rate'])) ?></td><td class="num"><?= h(m($l['Amount'])) ?></td></tr>
 <?php endforeach; ?>
     <tr><td>Total payments</td><td></td><td class="num"><?= h(m($jr['TotalPayments'])) ?></td></tr>
     <tr class="bp-total"><td>Net pay</td><td></td><td class="num"><?= h(m($jr['NetPay'])) ?></td></tr>

@@ -15,6 +15,10 @@ function dp_reimb_lines(PDO $pdo, ?string $emp = null): ?array {
         return $out;
     } catch (Throwable $e) { error_log('pay-reimburse: ' . $e->getMessage()); return null; }
 }
+/** What one Paymate line paid the driver for ('' for a real deduction). */
+function dp_reimb_what(string $code): string {
+    return ['SAFEALLOW' => 'yearly safety allowance', 'CASHRECAN' => 'receipts paid back', 'MEDICAL' => 'medical paid back', 'TRAVALLOW' => 'travel paid back'][strtoupper(trim($code))] ?? '';
+}
 /** What to call the amount, from the Paymate codes that paid it. */
 function dp_reimb_label(string $codes): string {
     if ($codes === '') return 'Allowance or reimbursement';
