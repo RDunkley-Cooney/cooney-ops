@@ -8,14 +8,9 @@
 
 **Where it shows:** Fuel Pricing > External Stations, supplier drop-down. Late after 17:00 from Dec 28 (Feed deliveries).
 
-**Not yet:** our Petro-Canada purchases against these prices. The purchase reports have an address, not a site number; the declined report has both (site numbers match the
-price list). The second list script 34 shows is for setting that up.
-
-Address on our purchases -> site (from the declined report or the station's name; `*` = by name only):
-615 Steeles Milton 42456, 5715 Ste Catherine St Isidore 22763, 3515 Hwy 89 Cookstown 22712, 1586 Centennial Kingston 42537, 2475 Energy Bowmanville 22726,
-1 Summerstown Rd 42506*, 3070 Regent Sudbury 42509, 6086 Atlantic Mississauga 33250, 120 Macintosh Concord 42457, 555 Southdown Clarkson 42468, 5402 Hwy 11 Oro Medonte 41329,
-740 Parkdale Hamilton 42475, 349 Kenora Hamilton 92010*, 9301 Hwy 50 Vaughan 42478, 1750 Alliance Pickering 42379*, 1741 London Line Sarnia 42467*, 7300 Dixie Mississauga 42511.
-Purchases reach Dec 22, the first list is Dec 24: diesel can be compared once fills from Dec 24 on are loaded.
+**Our purchases against the lists (script 36):** `dbo.vFuelPetroPassFill`. The purchase reports give an address, not a site: `dbo.FuelStationAddress` says which station it is (house number +
+city). A new address needs a row there; until then its purchases count as "no price list for that day". A list covers a purchase when its price was already in effect then (`EffectiveAt`),
+so DEF compares back to June and diesel from Dec 24. Not on Data Health until we have seen that Petro-Canada bills by the list.
 
 **Open: DEF on Petro-Canada's Fuel Pricing Report** (seen 2026-12-24). SubTotal and PriceBeforeTax are negative on every DEF fill, by exactly the HST on the list price
 (1.3265 x 13% = 0.1724). The report seems to give DEF a Fuel $ of 0 and take the HST off it; the import stores it as given. Check Amount, HST and PricedAmount on those rows first.
@@ -27,6 +22,7 @@ Purchases reach Dec 22, the first list is Dec 24: diesel can be compared once fi
 4. lamp: back up, then drag `fuel` and `includes` (Intranet_20261224.zip) onto `/var/www/intranet`.
 5. SSMS: `35_PetroPassDeclinedEmpty.sql`. A declined report without declines ("NO TRANSACTIONS FOUND") has no headings and went to `Inbox\Unknown`; the import now takes it as
    delivered with no data. The Dec 24 report did keep to its chosen dates (Dec 23 only), unlike the first one: after a weekend or holiday, choose dates back to the last pull.
+6. SSMS: `36_PetroPassPriceCheck.sql`, **then** lamp: `fuel` and `includes` (Intranet_20261224b.zip). External Stations: supplier, province and product now apply to both tiles.
 
 ## Check
 Log: "PetroPass_Prices_Diesel_2026-12-24.csv: Petro-Canada Diesel prices for 2026-12-24: 105 station(s): 105 new" and DEF 62.

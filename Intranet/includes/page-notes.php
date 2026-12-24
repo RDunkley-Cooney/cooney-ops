@@ -274,13 +274,14 @@ One row per price change: a start date, a location and a price. For a given purc
 ## External Stations
 The External Stations button on the Summary by location tile opens what outside suppliers charge at each station, cheapest first. Ultramar's and Petro-Canada's (PetroPass) Ontario and Quebec stations are loaded. Pick one supplier in the list at the top right of the table.
 - Petro-Canada lists its prices before sales tax. HST, or GST and QST, is added here so both suppliers compare.
-- Petro-Canada's purchases are not compared with its prices yet, so Our fills shows a dash for its stations.
+- The supplier, province and product you pick apply to both tiles.
 - The price is the one on the last day of the chosen dates that has prices. Average and Low - high cover all the chosen dates. Stations we filled at in those dates are in bold.
 - These prices are only for looking up and checking. They do not change the prices on this page, Broker Chargeback or broker pay.
-- Our Ultramar purchases against the price report compares what we paid per litre with the report. A difference of more than 10 cents on a purchase is shown in red at the top, and on Data Health.
+- Our purchases against the price reports compares what we paid per litre with the report. A difference of more than 10 cents on a purchase is shown in red at the top. Ultramar's are on Data Health too.
 - On Sunday and Monday, Saturday's prices are used. Ultramar's report lists higher ones for those days, but Monday's fills were billed at Saturday's price.
 - Stations the report lists with no tax are left out. Their prices are not real pump prices.
-- A purchase is compared once its price and that day's report are both loaded.
+- A purchase is compared once its price and that day's report are both loaded. Petro-Canada's lists start Dec 24, 2026, so earlier diesel cannot be compared. DEF can, because its price has been the same since before then.
+- Petro-Canada's purchases are not on Data Health yet.
 
 === fuel-pricing-history | Fuel Price History | The fuel price trend over time
 ## What this shows

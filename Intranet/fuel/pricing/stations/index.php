@@ -4,7 +4,8 @@ $pageTitle = 'External Stations';
  * Fuel Reporting > Fuel Pricing > External Stations: what outside suppliers charge per litre at each station (dbo.vFuelStationPrice, one row per
  * Supplier, station, product and day), and our purchases against those prices (dbo.vFuelPriceCheck), for the chosen dates. Through report_ro. Read only.
  * Ultramar's price report and Petro-Canada's Petro-Pass price lists (PetroPass), Ontario and Quebec. Another supplier's prices in the same table show up
- * here by themselves; dbo.vFuelPriceCheck (so Our fills too) and the weekend rule in dbo.vFuelStationPrice are Ultramar's only.
+ * here by themselves; the weekend rule in dbo.vFuelStationPrice is Ultramar's only.
+ * Purchases: dbo.vFuelPriceCheck (Ultramar) and dbo.vFuelPetroPassFill (Petro-Canada). The supplier, province and product lists apply to both tiles.
  * Date Selections as on Fuel Pricing. Same access as Fuel Pricing. Our own rates (dbo.FuelPrice) are on that page and are not touched by these.
  */
 require __DIR__ . '/../../../includes/functions.php';
@@ -44,12 +45,18 @@ try {
         ORDER BY V.BilledPrice, V.SiteName");
     $st->execute([':p1' => $prod, ':p2' => $prod, ':p3' => $prod, ':a1' => $d1, ':b1' => $d2, ':a2' => $d1, ':b2' => $d2]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    $st = $pdo->prepare("SELECT 'Ultramar' AS Supplier, CONVERT(varchar(19), TransDateTime, 120) AS T, RIGHT(CardNumber, 4) AS Card, ProductType, Litres, Site, SiteName, ListPrice, PaidPrice, Diff, PriceStatus
-        FROM dbo.vFuelPriceCheck WHERE TransDate BETWEEN CAST(:d1 AS date) AND CAST(:d2 AS date) ORDER BY TransDateTime DESC");
-    $st->execute([':d1' => $d1, ':d2' => $d2]);
+    $st = $pdo->prepare("SELECT 'Ultramar' AS Supplier, CONVERT(varchar(19), TransDateTime, 120) AS T, RIGHT(CardNumber, 4) AS Card, ProductType, Litres, Site, SiteName, Province, ListPrice, PaidPrice, Diff, PriceStatus
+        FROM dbo.vFuelPriceCheck WHERE TransDate BETWEEN CAST(:d1 AS date) AND CAST(:d2 AS date)
+        UNION ALL
+        SELECT 'PetroPass', ISNULL(CONVERT(varchar(19), TransDateTime, 120), CONVERT(varchar(10), TransDate, 120)), RIGHT(CardNumber, 4), ProductType, Litres, Site, ISNULL(SiteName, Location), Province, ListPrice, PaidPrice, Diff, PriceStatus
+        FROM dbo.vFuelPetroPassFill WHERE TransDate BETWEEN CAST(:d3 AS date) AND CAST(:d4 AS date)");
+    $st->execute([':d1' => $d1, ':d2' => $d2, ':d3' => $d1, ':d4' => $d2]);
     $fills = $st->fetchAll(PDO::FETCH_ASSOC);
 } catch (Throwable $e) { $err = 'The station prices could not be read: ' . safe_err($e); }
-foreach ($fills as $r) if ($r['ProductType'] === $prod) { $k = $r['Supplier'] . '|' . trim((string)$r['Site']); $used[$k] = ($used[$k] ?? 0) + 1; }
+$fills = array_values(array_filter($fills, function ($r) use ($sup, $prov, $prod) { return $r['ProductType'] === $prod && ($sup === '' || $r['Supplier'] === $sup) && ($prov === '' || trim((string)$r['Province']) === $prov); }));
+foreach ($fills as $r) if (trim((string)$r['Site']) !== '') { $k = $r['Supplier'] . '|' . trim((string)$r['Site']); $used[$k] = ($used[$k] ?? 0) + 1; }
+$noList = 0; foreach ($fills as $r) if (trim((string)$r['PriceStatus']) === '') $noList++;   // Petro-Canada purchases no price list covers
+$fills = array_values(array_filter($fills, function ($r) { return trim((string)$r['PriceStatus']) !== ''; }));
 if ($sup !== '') $rows = array_values(array_filter($rows, function ($r) use ($sup) { return trim((string)$r['Supplier']) === $sup; }));
 $by = ['ON' => [], 'QC' => []]; foreach ($rows as $r) $by[trim((string)$r['Province'])][] = (float)$r['BilledPrice'];
 if ($prov !== '') $rows = array_values(array_filter($rows, function ($r) use ($prov) { return trim((string)$r['Province']) === $prov; }));
@@ -103,17 +110,17 @@ $bar[] = ['Prices to', $last !== '' ? date('D, M j', strtotime($last)) : '-', ''
     echo '<tr><td>' . h($sn) . '</td><td class="pl" title="' . h($nm . ' (site ' . $k . ')') . '">' . ($u ? '<b>' . h($nm) . '</b>' : h($nm)) . '</td><td>' . h(trim((string)$r['Province'])) . '</td><td class="n" data-v="' . (float)$r['BilledPrice'] . '"' . $sat . '><b>' . $usd($r['BilledPrice']) . '</b></td>'
        . '<td class="n" data-v="' . (float)$r['BilledBeforeSalesTax'] . '">' . ($r['BilledBeforeSalesTax'] === null ? '' : $usd($r['BilledBeforeSalesTax'])) . '</td>'
        . '<td class="n ' . ($ch > 0 ? 'up' : ($ch < 0 ? 'dn' : '')) . '" data-v="' . (float)$ch . '">' . ($ch === null ? '' : $sgn($ch, 4)) . '</td><td class="n" data-v="' . (float)$r['Av'] . '">' . $usd($r['Av']) . '</td>'
-       . '<td class="n" data-v="' . (float)$r['Lo'] . '">' . $usd($r['Lo']) . ' &ndash; ' . $usd($r['Hi']) . '</td><td class="n" data-v="' . $u . '"' . ($sn !== 'Ultramar' ? ' title="Not counted yet for ' . h($sn) . '">&ndash;' : '>' . ($u ?: '')) . '</td></tr>';
+       . '<td class="n" data-v="' . (float)$r['Lo'] . '">' . $usd($r['Lo']) . ' &ndash; ' . $usd($r['Hi']) . '</td><td class="n" data-v="' . $u . '">' . ($u ?: '') . '</td></tr>';
 } ?>
 </tbody></table>
 <?php endif; ?></div></div>
-<div class="sp-sec"><div class="sp-t">Our Ultramar purchases against the price report <span>&middot; <?= $from === '' ? 'all dates' : h(date('M j, Y', strtotime($from)) . ' to ' . date('M j, Y', strtotime($to))) ?>, all products</span></div><div class="sp-body">
-<?php if ($err === '' && !$fills): ?><div class="ft-empty">No Ultramar purchases in these dates with a price report for their day.</div>
+<div class="sp-sec"><div class="sp-t">Our <?= h($sup !== '' ? $sup . ' ' : '') . h($prod) ?> purchases against the price reports <span>&middot; <?= $from === '' ? 'all dates' : h(date('M j, Y', strtotime($from)) . ' to ' . date('M j, Y', strtotime($to))) ?><?= $prov !== '' ? ', ' . h($provs[$prov]) : '' ?><?= $noList ? ' &middot; ' . $noList . ' Petro-Canada fill' . ($noList === 1 ? '' : 's') . ' with no price list for that day' : '' ?></span></div><div class="sp-body">
+<?php if ($err === '' && !$fills): ?><div class="ft-empty">No purchases for these choices with a price report for their day.</div>
 <?php elseif ($fills): ?>
-<table class="ft-t"><thead><tr><th>Date</th><th>Time</th><th>Result</th><th class="n">Diff.</th><th>Card</th><th>Station</th><th>Product</th><th class="n">Litres</th><th class="n">Paid ($/L)</th><th class="n">Report ($/L)</th></tr></thead><tbody>
+<table class="ft-t"><thead><tr><th>Date</th><th>Time</th><?php if ($multi): ?><th>Supplier</th><?php endif; ?><th>Result</th><th class="n">Diff.</th><th>Card</th><th>Station</th><th>Product</th><th class="n">Litres</th><th class="n">Paid ($/L)</th><th class="n">Report ($/L)</th></tr></thead><tbody>
 <?php foreach ($fills as $r) {
     $t = strtotime($r['T']); $m = $r['PriceStatus'] === 'Match'; $nm = trim((string)$r['SiteName']) ?: 'Site ' . trim((string)$r['Site']);
-    echo '<tr><td data-v="' . $t . '">' . h(date('D, M j, Y', $t)) . '</td><td data-v="' . ((int)date('G', $t) * 60 + (int)date('i', $t)) . '">' . h(date('g:i A', $t)) . '</td><td class="' . ($m ? 'ok' : 'bad') . '">' . ($m ? 'Match' : ($r['PriceStatus'] === 'Over' ? 'Billed over' : 'Billed under')) . '</td>'
+    echo '<tr><td data-v="' . $t . '">' . h(date('D, M j, Y', $t)) . '</td><td data-v="' . ((int)date('G', $t) * 60 + (int)date('i', $t)) . '">' . (strlen($r['T']) > 10 ? h(date('g:i A', $t)) : '') . '</td>' . ($multi ? '<td>' . h($r['Supplier']) . '</td>' : '') . '<td class="' . ($m ? 'ok' : 'bad') . '">' . ($m ? 'Match' : ($r['PriceStatus'] === 'Over' ? 'Billed over' : 'Billed under')) . '</td>'
        . '<td class="n' . ($m ? '' : ' bad') . '" data-v="' . (float)$r['Diff'] . '">' . ($m ? '' : $sgn((float)$r['Diff'], 2)) . '</td><td>' . h($r['Card']) . '</td><td class="pl" title="' . h($nm) . '">' . h($nm) . '</td><td>' . h($r['ProductType']) . '</td>'
        . '<td class="n" data-v="' . (float)$r['Litres'] . '">' . number_format((float)$r['Litres'], 2) . '</td><td class="n" data-v="' . (float)$r['PaidPrice'] . '">' . $usd($r['PaidPrice']) . '</td><td class="n" data-v="' . (float)$r['ListPrice'] . '">' . $usd($r['ListPrice']) . '</td></tr>';
 } ?>
