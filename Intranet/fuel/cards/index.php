@@ -17,6 +17,7 @@ $CAP = 3000;
 
 $supSel = trim((string)($_GET['sup'] ?? '')); $kindSel = trim((string)($_GET['kind'] ?? '')); $stSel = trim((string)($_GET['st'] ?? '')); $qSel = trim((string)($_GET['q'] ?? '')); $act = ($_GET['act'] ?? '') === '1';
 foreach (['supSel', 'kindSel', 'stSel', 'qSel'] as $v) if (strlen($$v) > 60) $$v = substr($$v, 0, 60);
+$coSel = in_array($_GET['co'] ?? '', ['transit', 'all'], true) ? $_GET['co'] : '';   // '' = Cooney Transport, how the page opens
 $frag = ($_GET['frag'] ?? '') === '1';   // frag=1 returns only the selected card's tiles, for the page to swap in without reloading
 $cardKey = preg_match('/^[0-9a-f]{20}$/', $_GET['c'] ?? '') ? $_GET['c'] : '';
 $like = function ($s) { return '%' . str_replace(['[', '%', '_'], ['[[]', '[%]', '[_]'], $s) . '%'; };
@@ -32,6 +33,7 @@ $nm = function ($v) { return preg_replace_callback("/\b[A-Z][A-Z]+\b/", function
 $others = function ($list, $last) { $l = strtolower(trim((string)$last)); $o = []; foreach (explode(',', (string)$list) as $x) { $x = trim($x); if ($x !== '' && $x !== '?' && strtolower($x) !== $l) $o[strtolower($x)] = $x; } return $o ? implode(', ', $o) : null; };
 $self = BASE_URL . '/fuel/cards/';
 
+$isTransit = []; $inOther = 0;
 $err = ''; $rows = []; $pick = ['Supplier' => [], 'CardKind' => [], 'CardListStatus' => []]; $card = null; $totalN = 0; $cardMissing = false;
 $U = $K = $H = $T = $D = []; $kErr = $hErr = $tErr = ''; $hasH = false;
 try {
@@ -48,6 +50,15 @@ try {
     if ($qSel !== '') {
         $w .= " AND (LastTruck LIKE :q1 OR Trucks90d LIKE :q2 OR LastDriver LIKE :q3 OR Drivers90d LIKE :q4 OR CAST(CardNumber AS varchar(40)) LIKE :q5)";
         foreach ([1, 2, 3, 4, 5] as $i) $p[':q' . $i] = $like($qSel);
+    }
+    // Cooney Transit is another company that fuels at our yard: a yard fob is theirs when more than half its fills are by a driver the pump system has down as "(Cooney Transit)"
+    $st = $pdo->query("SELECT CardKind, CardNumber FROM dbo.vFuelCardUnit WHERE Supplier = 'Yard' GROUP BY CardKind, CardNumber HAVING 2 * SUM(CASE WHEN DriverName LIKE '%Cooney Transit%' THEN Purchases ELSE 0 END) > SUM(Purchases)");
+    foreach ($st->fetchAll() as $r) $isTransit[trim((string)$r['CardKind']) . '|' . trim((string)$r['CardNumber'])] = true;
+    if ($coSel !== 'all') {
+        $in = []; $tp = []; foreach (array_keys($isTransit) as $i => $key) { $in[] = ':t' . $i; $tp[':t' . $i] = $key; }
+        $mine = $in ? "(Supplier = 'Yard' AND CardKind + '|' + CardNumber IN (" . implode(', ', $in) . "))" : '(1 = 0)';
+        $st = $pdo->prepare("SELECT COUNT(*) FROM dbo.vFuelCardUsage WHERE $w AND " . ($coSel === 'transit' ? 'NOT ' : '') . $mine); $st->execute($p + $tp); $inOther = (int)$st->fetchColumn();
+        $w .= ' AND ' . ($coSel === 'transit' ? '' : 'NOT ') . $mine; $p += $tp;
     }
     $st = $pdo->prepare("SELECT COUNT(*) FROM dbo.vFuelCardUsage WHERE $w"); $st->execute($p); $totalN = (int)$st->fetchColumn();
     $st = $pdo->prepare("SELECT TOP ($CAP) * FROM dbo.vFuelCardUsage WHERE $w ORDER BY LastUsed DESC, Supplier, CardNumber"); $st->execute($p); $rows = $st->fetchAll();
@@ -84,7 +95,7 @@ $flagOf = function (array $r) use ($norm) {   // what is worth a second look; an
 $cardCols = '/^(CardNumber|Card|CardNo|VehicleCard|DriverCard|PetroPassCard)$/i';
 $maskCell = function ($k, $v) use ($mask, $cardCols) { return preg_match($cardCols, (string)$k) && $v !== null && $v !== '' ? $mask($v) : null; };
 
-$q = ['sup' => $supSel, 'kind' => $kindSel, 'st' => $stSel, 'q' => $qSel, 'act' => $act ? '1' : ''];
+$q = ['co' => $coSel, 'sup' => $supSel, 'kind' => $kindSel, 'st' => $stSel, 'q' => $qSel, 'act' => $act ? '1' : ''];
 $qs = http_build_query(array_filter($q, 'strlen'));
 $tbl = function (array $rows, array $extraHide = [], array $head = []) use ($maskCell, $nm) {
     return ft_table($rows, ['hide' => array_merge(['MonthStart', 'MatchedToID', 'MatchedSource', 'ProductName', 'PricingFile', 'Counted'], $extraHide), 'head' => $head, 'cellHtml' => function ($k, $v, $r) use ($maskCell, $nm) { if (in_array($k, ['DriverName', 'CardDriverName'], true)) return h($nm($v)); return preg_match('/status$/i', (string)$k) ? h((string)$v) : $maskCell($k, $v); }]);
@@ -134,7 +145,7 @@ require __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/fuel-shell.php';
 fuel_shell_start('fuel-cards');
 fuel_shell_loading();
-$ctl = '<form method="get" id="fcForm" class="dbx-ctl">' . ($cardKey !== '' ? '<input type="hidden" name="c" value="' . h($cardKey) . '">' : '') . ui_select('sup', ['' => 'All suppliers'] + $pick['Supplier'], $supSel) . ui_select('kind', ['' => 'All card types'] + $pick['CardKind'], $kindSel) . ui_select('st', ['' => 'Active and inactive'] + $pick['CardListStatus'], $stSel)
+$ctl = '<form method="get" id="fcForm" class="dbx-ctl">' . ($cardKey !== '' ? '<input type="hidden" name="c" value="' . h($cardKey) . '">' : '') . ui_select('co', ['' => 'Cooney Transport', 'transit' => 'Cooney Transit', 'all' => 'Both companies'], $coSel) . ui_select('sup', ['' => 'All suppliers'] + $pick['Supplier'], $supSel) . ui_select('kind', ['' => 'All card types'] + $pick['CardKind'], $kindSel) . ui_select('st', ['' => 'Active and inactive'] + $pick['CardListStatus'], $stSel)
      . '<input type="text" name="q" class="ftTxt" placeholder="Truck, driver or card number" value="' . h($qSel) . '" style="height:26px;box-sizing:border-box;font:inherit;font-size:12px;padding:2px 6px;border:1px solid #c9d1de;border-radius:6px;width:170px;max-width:170px">'
      . '<label style="font-size:12px"><input type="checkbox" name="act" value="1"' . ($act ? ' checked' : '') . '> Used in the last 90 days</label></form>';
 fuel_shell_loaded();
@@ -168,12 +179,11 @@ echo '<script>(function () { var f = document.getElementById("fcForm"); if (!f) 
 <?php
 if ($err !== '') { echo '<div class="fx-card" style="padding:12px"><div class="ft-note">' . h($err) . '</div></div>'; fuel_shell_end(); require __DIR__ . '/../../includes/footer.php'; return; }
 
-$coCol = null; if ($rows) foreach (array_keys($rows[0]) as $__k) if (preg_match('/^(company|companyname|company_name|account|accountname|account_name|accountholder|customer|customername|entity|legalentity)$/i', $__k)) { $coCol = $__k; break; }   // the card's company, if the view has one
 $nFlag = 0; $n90 = 0; $L90 = 0.0; $show = [];
 foreach ($rows as $r) {
     $fl = $flagOf($r); if ($fl) $nFlag++;
     if ((int)($r['Purchases90d'] ?? 0) > 0) $n90++; $L90 += (float)($r['Litres90d'] ?? 0);
-    $show[] = ['_key' => $hash($r), '_flag' => $fl, 'Supplier' => $r['Supplier'], 'CardKind' => $r['CardKind'], 'Card' => $r['CardNumber'], 'Company' => $coCol ? $r[$coCol] : null, 'Flag' => $fl ? implode(', ', $fl) : null, 'ListStatus' => ($ls = trim((string)($r['CardListStatus'] ?? ''))) !== '' ? $ls : ((int)($r['Purchases90d'] ?? 0) > 0 ? 'Active' : 'Inactive'), '_src' => trim((string)($r['CardListStatus'] ?? '')) !== '' ? 'From the ' . (trim((string)$r['Supplier']) === 'PetroPass' ? 'Petro-Canada driver' : trim((string)$r['Supplier']) . ' card') . ' list' : 'Used in the last 90 days' . ((int)($r['Purchases90d'] ?? 0) > 0 ? '' : ': no, so inactive'), 'LastUsedDate' => $r['LastUsed'] ?? null,
+    $show[] = ['_key' => $hash($r), '_flag' => $fl, 'Supplier' => $r['Supplier'], 'CardKind' => $r['CardKind'], 'Card' => $r['CardNumber'], 'Company' => $coSel !== 'all' ? null : (isset($isTransit[trim((string)$r['CardKind']) . '|' . trim((string)$r['CardNumber'])]) && trim((string)$r['Supplier']) === 'Yard' ? 'Transit' : 'Transport'), 'Flag' => $fl ? implode(', ', $fl) : null, 'ListStatus' => ($ls = trim((string)($r['CardListStatus'] ?? ''))) !== '' ? $ls : ((int)($r['Purchases90d'] ?? 0) > 0 ? 'Active' : 'Inactive'), '_src' => trim((string)($r['CardListStatus'] ?? '')) !== '' ? 'From the ' . (trim((string)$r['Supplier']) === 'PetroPass' ? 'Petro-Canada driver' : trim((string)$r['Supplier']) . ' card') . ' list' : 'Used in the last 90 days' . ((int)($r['Purchases90d'] ?? 0) > 0 ? '' : ': no, so inactive'), 'LastUsedDate' => $r['LastUsed'] ?? null,
         'LastTruck' => $r['LastTruck'] ?? null, 'LastDriver' => $r['LastDriver'] ?? null, 'Purchases' => $r['Purchases'] ?? null, 'Litres' => $r['Litres'] ?? null, 'Purchases90d' => $r['Purchases90d'] ?? null, 'Litres90d' => $r['Litres90d'] ?? null,
         'Trucks90d' => $others($r['Trucks90d'] ?? '', $r['LastTruck'] ?? ''), 'Drivers90d' => $others($r['Drivers90d'] ?? '', $r['LastDriver'] ?? ''), 'CardListDriver' => $r['CardListDriver'] ?? null,
         'AssignedTruck' => implode(', ', array_filter([trim((string)($r['CardListTruck'] ?? '')) !== '' ? trim((string)$r['CardListTruck']) . ' (List)' : '',
@@ -187,6 +197,7 @@ $empty = []; if ($show) foreach (['Company', 'ListStatus', 'CardListDriver', 'As
 echo '<div class="yc-flow" id="fcFlow" style="--c:' . $cols . '; --rows:' . h($rowsDef) . '">';
 echo '<div class="yc-sec fc-wide" id="fcSecList"><div class="yc-bar">Cards <span class="dim" style="font-weight:400;font-size:12px">Newest use first. Amber rows: more than one truck in 90 days, or the truck differs from the card list or assignment. Click a card to see its detail below.</span></div><div class="ft-body">';
 if ($totalN > $CAP) echo '<div class="ft-note">Showing the latest ' . number_format($CAP) . ' of ' . number_format($totalN) . ' cards. Pick a supplier or search to see the rest.</div>';
+if (!$show && $inOther) echo '<div class="ft-note">Nothing here for Cooney ' . ($coSel === 'transit' ? 'Transit' : 'Transport') . ', but ' . number_format($inOther) . ' card' . ($inOther === 1 ? '' : 's') . ' for Cooney ' . ($coSel === 'transit' ? 'Transport' : 'Transit') . '. Pick Both companies at the top.</div>';
 echo ft_table($show, ['text' => ['LastTruck', 'Trucks90d', 'CardListDriver', 'AssignedTruck'], 'dec' => ['Purchases' => 0, 'Purchases90d' => 0, 'Litres' => 2, 'Litres90d' => 2], 'hide' => array_merge(['_key', '_flag', '_src'], $empty), 'head' => ['LastUsedDate' => 'Last used', 'ListStatus' => 'Status', 'CardKind' => 'Type', 'Purchases90d' => 'Purch. 90d', 'Litres90d' => 'Litres 90d', 'Trucks90d' => 'Other trucks', 'Drivers90d' => 'Other drivers', 'CardListDriver' => 'List driver', 'AssignedTruck' => 'Assigned truck', 'LastTruck' => 'Last truck', 'LastDriver' => 'Last driver'],
     'rowClass' => function ($r) use ($cardKey) { return trim(($r['_flag'] ? 'flag ' : '') . ($cardKey !== '' && $r['_key'] === $cardKey ? 'sel' : '')); },
     'link' => function ($r) use ($self, $qs) { return $self . '?c=' . $r['_key'] . ($qs !== '' ? '&' . $qs : ''); },

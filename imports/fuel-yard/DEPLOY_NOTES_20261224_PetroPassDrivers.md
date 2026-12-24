@@ -20,5 +20,7 @@ No new grants (ALTER VIEW keeps them; the import uses `usp_FuelCardUpsert`).
     SELECT Status, COUNT(*) FROM dbo.FuelCard WHERE Supplier = 'PetroPass' GROUP BY Status;
 
 ## Fuel Cards layout (2026-12-24, later the same day)
-lamp: `fuel` and `includes` (Intranet_20261224d.zip, which replaces 20261224c). Card list: headings line up with their values, columns fit their contents, litres always 2 decimals,
+lamp: `fuel` and `includes` (Intranet_20261224e.zip, which replaces 20261224c and d). Card list: headings line up with their values, columns fit their contents, litres always 2 decimals,
 capitals in names tidied. Other trucks / Other drivers leave out the last truck and driver; List truck is now part of Assigned truck ("835 (List)"). Dates in Trucks and drivers fixed. No SQL.
+Company filter (Rob, 2026-12-24): opens on Cooney Transport; Cooney Transit or Both companies at the top. A yard fob is Transit when more than half its fills have a driver
+named "(Cooney Transit)" in the pump system. Display only: no data removed, Fuel Reconciliation unchanged.
