@@ -632,6 +632,10 @@ Fuel purchases arrive with the location name as the supplier typed it. This page
 - Tick several rows to give them one standard name at once.
 - A location with no matching purchases can be removed.
 - The page opens on Unmapped names.
+## Coloured dots
+Dot :: Another raw name in the list is spelled almost the same (one letter apart, or two if they start with the same four characters), so the two may be one location, such as KINGSTON and KINGSTN. It is only a hint: nothing is changed.
+No dot :: No other name is that close. Longer variations are not caught, such as KINGSTON and KINGSTON ONTARIO, so look for those yourself.
+Same colour :: Close names share a colour, but there are only six colours and they repeat. Sort by Raw location and compare the ones near each other.
 ## Export SQL and Applied
 Export SQL is a separate, optional step. It downloads an UPDATE script for every mapped, not-yet-applied name, for someone to review and run against the database to rewrite FuelDetail in place, and marks those rows **Applied**. Applied rows stay as a grayed-out record, and editing a standard name clears its Applied status.
 ## Reading the counts
@@ -664,9 +668,13 @@ The gate log carries the company name as it was typed. Map each raw name to a st
 ## Entering names
 - Type a standard name next to any raw carrier name. It saves automatically when you leave the field.
 - Tick several rows to give them one standard name at once.
-- Same as raw gives each ticked row its own raw name, for names that are already right. Rows that have a standard name are left alone. Rows with the same coloured mark have similar names: check those first, as they may be one company.
+- Same as raw gives each ticked row its own raw name, for names that are already right. Rows that have a standard name are left alone. Check the coloured dots first.
 - A name with no matching gate-log data can be removed.
 - The page opens on Unmapped names.
+## Coloured dots
+Dot :: Another raw name in the list is spelled almost the same (one letter apart, or two if they start with the same four characters), so the two may be one company, such as ZED TRANSPORT and ZED TRANSPRT. It is only a hint: nothing is changed.
+No dot :: No other name is that close. Longer variations are not caught, such as 2361830 and 2361830 ONTARIO INC., so look for those yourself.
+Same colour :: Close names share a colour, but there are only six colours and they repeat. Sort by Raw name and compare the ones near each other.
 ## Export SQL and Applied
 Export SQL downloads an UPDATE script for every mapped, not-yet-applied name, for someone to review and run against the database, and marks those rows **Applied**. Applied rows stay as a grayed-out record, and editing a standard name clears its Applied status.
 ## Reading the counts
