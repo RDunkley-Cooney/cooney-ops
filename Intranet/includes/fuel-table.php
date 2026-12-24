@@ -18,7 +18,7 @@ function ft_head($k) { $k = preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', (string)$
 function ft_cell($k, $v) {
     if ($v === null || $v === '') return ['', null, ''];
     if (preg_match('/^(Counted|CardFileIn|TaxGridIn|HasDailyFeed|IsAsset)$/i', $k)) return [(int)$v ? '&#10003;' : '', (int)$v, ''];
-    if (preg_match('/(date|time|month|monthstart|at|since|start)$/i', $k) && !is_numeric($v) && ($t = ft_ts($v))) {
+    if (preg_match('/(date|time|month|monthstart|at|since|start|used)$/i', $k) && !is_numeric($v) && ($t = ft_ts($v))) {
         $withTime = preg_match('/time$/i', $k) && date('H:i', $t) !== '00:00';
         return [h(preg_match('/month/i', $k) ? date('M Y', $t) : date($withTime ? 'M j, Y g:i A' : 'M j, Y', $t)), $t, ''];
     }
@@ -38,6 +38,7 @@ function ft_cell($k, $v) {
 }
 /**
  * $rows = array of assoc rows. Options: hide => [column names], head => [column => heading], rowClass => fn($row), cellClass => fn($col, $value, $row) (class names),
+ * text => [columns that are text though they look like numbers, so their heading stays left], dec => [column => decimals],
  * link => fn($row) returns a URL that makes the row clickable (or ''), cellHtml => fn($col, $value, $row) returns html to replace a cell (or null), id.
  */
 function ft_table(array $rows, array $o = []) {
@@ -46,7 +47,7 @@ function ft_table(array $rows, array $o = []) {
     foreach (array_keys($rows[0]) as $k) if (!in_array(strtolower($k), $hide, true)) $cols[] = $k;
     $out = '<div class="ft-tw"><table class="ft-t"' . (isset($o['id']) ? ' id="' . h($o['id']) . '"' : '') . '><thead><tr>';
     foreach ($cols as $k) { $pv = null; foreach ($rows as $pr) { if (($pr[$k] ?? null) !== null && $pr[$k] !== '') { $pv = $pr[$k]; break; } }   // first row with a value, so a blank first row does not left-align a number column
-        $c = ft_cell($k, $pv); $out .= '<th' . ((is_numeric($pv) && $c[1] !== null) && !preg_match('/date|time|month|since|^Counted$/i', $k) ? ' class="n"' : '') . '>' . h($o['head'][$k] ?? ft_head($k)) . '</th>'; }
+        $c = ft_cell($k, $pv); $out .= '<th' . (!in_array($k, $o['text'] ?? [], true) && (is_numeric($pv) && $c[1] !== null) && !preg_match('/date|time|month|since|^Counted$/i', $k) ? ' class="n"' : '') . '>' . h($o['head'][$k] ?? ft_head($k)) . '</th>'; }
     $out .= '</tr></thead><tbody>';
     foreach ($rows as $r) {
         $rc = isset($o['rowClass']) ? (string)$o['rowClass']($r) : ''; $ln = isset($o['link']) ? (string)$o['link']($r) : '';
@@ -54,7 +55,7 @@ function ft_table(array $rows, array $o = []) {
         foreach ($cols as $k) {
             $v = $r[$k] ?? null; $x = isset($o['cellHtml']) ? $o['cellHtml']($k, $v, $r) : null;
             if ($x !== null) { $out .= '<td>' . $x . '</td>'; continue; }
-            [$html, $sv, ] = ft_cell($k, $v); $cl = [];
+            [$html, $sv, ] = ft_cell($k, $v); $cl = []; if (isset($o['dec'][$k]) && is_numeric($v)) $html = number_format((float)$v, (int)$o['dec'][$k]);
             if ($sv !== null && is_numeric($v) && !preg_match('/date|time|month|since|^Counted$/i', $k)) $cl[] = 'n';
             if (preg_match('/status$/i', $k) && $v !== null && $v !== '') $cl[] = in_array(trim((string)$v), ['Match', 'Matched', 'Reconciled', 'Closed', 'Open', 'OK', 'Close'], true) ? 'ok' : 'bad';
             if (isset($o['cellClass'])) { $e = (string)$o['cellClass']($k, $v, $r); if ($e !== '') $cl[] = $e; }

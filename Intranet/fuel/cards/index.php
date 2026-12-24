@@ -26,6 +26,10 @@ $mask = function ($n) { return h(trim((string)$n)); };
 $maskT = function ($n) { return trim((string)$n); };
 $dt = function ($v) { $t = ft_ts($v); if (!$t) return ''; return date(date('Y', $t) === date('Y') ? 'D, M j' : 'M j, Y', $t); };
 $norm = function ($v) { return strtolower(ltrim(trim((string)$v), '0')); };
+// names some feeds send in capitals: DAN JACKSON (Cooney Transit) -> Dan Jackson (Cooney Transit). Mixed-case words are left alone
+$nm = function ($v) { return preg_replace_callback("/\b[A-Z][A-Z]+\b/", function ($m) { return ucfirst(strtolower($m[0])); }, trim((string)$v)); };
+// the 90-day trucks or drivers without the last one, which has its own column
+$others = function ($list, $last) { $l = strtolower(trim((string)$last)); $o = []; foreach (explode(',', (string)$list) as $x) { $x = trim($x); if ($x !== '' && $x !== '?' && strtolower($x) !== $l) $o[strtolower($x)] = $x; } return $o ? implode(', ', $o) : null; };
 $self = BASE_URL . '/fuel/cards/';
 
 $err = ''; $rows = []; $pick = ['Supplier' => [], 'CardKind' => [], 'CardListStatus' => []]; $card = null; $totalN = 0; $cardMissing = false;
@@ -82,8 +86,8 @@ $maskCell = function ($k, $v) use ($mask, $cardCols) { return preg_match($cardCo
 
 $q = ['sup' => $supSel, 'kind' => $kindSel, 'st' => $stSel, 'q' => $qSel, 'act' => $act ? '1' : ''];
 $qs = http_build_query(array_filter($q, 'strlen'));
-$tbl = function (array $rows, array $extraHide = [], array $head = []) use ($maskCell) {
-    return ft_table($rows, ['hide' => array_merge(['MonthStart', 'MatchedToID', 'MatchedSource', 'ProductName', 'PricingFile', 'Counted'], $extraHide), 'head' => $head, 'cellHtml' => function ($k, $v, $r) use ($maskCell) { return preg_match('/status$/i', (string)$k) ? h((string)$v) : $maskCell($k, $v); }]);
+$tbl = function (array $rows, array $extraHide = [], array $head = []) use ($maskCell, $nm) {
+    return ft_table($rows, ['hide' => array_merge(['MonthStart', 'MatchedToID', 'MatchedSource', 'ProductName', 'PricingFile', 'Counted'], $extraHide), 'head' => $head, 'cellHtml' => function ($k, $v, $r) use ($maskCell, $nm) { if (in_array($k, ['DriverName', 'CardDriverName'], true)) return h($nm($v)); return preg_match('/status$/i', (string)$k) ? h((string)$v) : $maskCell($k, $v); }]);
 };
 // Always four tiles: the card list, then (under it) Trucks and drivers, Card checks and history, and Purchases for the selected card.
 $cardCo = ''; $infoHtml = ''; $sub = '';
@@ -93,7 +97,7 @@ if ($card) {
     $fl = $flagOf($card);
     $bits = [['Card', trim((string)$card['Supplier']) . ' ' . $maskT($card['CardNumber']) . ' (' . trim((string)$card['CardKind']) . ')']];
     if ($cardCo !== '') $bits[] = ['Company', $cardCo];
-    $bits[] = ['Last used', $dt($card['LastUsed'] ?? null) ?: '-']; $bits[] = ['Last truck', trim((string)($card['LastTruck'] ?? '')) ?: '-']; $bits[] = ['Last driver', trim((string)($card['LastDriver'] ?? '')) ?: '-'];
+    $bits[] = ['Last used', $dt($card['LastUsed'] ?? null) ?: '-']; $bits[] = ['Last truck', trim((string)($card['LastTruck'] ?? '')) ?: '-']; $bits[] = ['Last driver', $nm($card['LastDriver'] ?? '') ?: '-'];
     $bits[] = ['Purchases', number_format((int)($card['Purchases'] ?? 0))]; $bits[] = ['Litres', number_format((float)($card['Litres'] ?? 0))];
     $infoHtml = '<div class="fc-info">';
     foreach ($bits as $b) $infoHtml .= '<span><span class="dim">' . h($b[0]) . '</span> <b>' . h($b[1]) . '</b></span>';
@@ -156,7 +160,9 @@ echo '<script>(function () { var f = document.getElementById("fcForm"); if (!f) 
   #fcStats .stat .v.amber{color:#b07a00;}
   .ft-t tr.pick{cursor:pointer;} .ft-t tr.pick:hover td{background:#eef4fc;} .ft-t tr.flag td{background:#fff8e6;} .ft-t tr.flag:hover td{background:#fdf0cf;} .ft-t tr.sel td, .ft-t tr.sel:hover td{background:#dbe8fa;}
   .fc-info{display:flex; flex-wrap:wrap; align-items:center; gap:2px 14px; font-size:12.5px; margin:0 0 6px;} .fc-h{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#5b6472; margin:6px 0 2px;} .fc-sel{display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; background:var(--panel,#fff); border:1px solid var(--line,#e1e6ef); border-radius:10px; padding:5px 12px; font-size:12.5px;} .fc-sel b{font-weight:700;} .yc-flow.yc-focus > .fc-sel, .yc-flow.yc-focus > #fcSecList:not(.yc-xl){display:none !important;}
-  .fc-lst{display:inline-block; max-width:170px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom;} .fc-flag{color:#b07a00; font-weight:700;}
+  /* the card list: each column as wide as what is in it, the last one takes the rest */
+  #fcSecList .ft-t th, #fcSecList .ft-t td{width:1%; padding:4px 7px;} #fcSecList .ft-t th:last-child, #fcSecList .ft-t td:last-child{width:auto;} #fcSecList .ft-t .n{font-variant-numeric:tabular-nums;}
+  .fc-lst{display:inline-block; max-width:150px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom;} .fc-flag{color:#b07a00; font-weight:700;}
   .rc-back{font-size:12px; color:var(--accent,#2b5d8a); text-decoration:none; font-weight:600;} .rc-back:hover{text-decoration:underline;}
 </style>
 <?php
@@ -169,26 +175,28 @@ foreach ($rows as $r) {
     if ((int)($r['Purchases90d'] ?? 0) > 0) $n90++; $L90 += (float)($r['Litres90d'] ?? 0);
     $show[] = ['_key' => $hash($r), '_flag' => $fl, 'Supplier' => $r['Supplier'], 'CardKind' => $r['CardKind'], 'Card' => $r['CardNumber'], 'Company' => $coCol ? $r[$coCol] : null, 'Flag' => $fl ? implode(', ', $fl) : null, 'ListStatus' => ($ls = trim((string)($r['CardListStatus'] ?? ''))) !== '' ? $ls : ((int)($r['Purchases90d'] ?? 0) > 0 ? 'Active' : 'Inactive'), '_src' => trim((string)($r['CardListStatus'] ?? '')) !== '' ? 'From the ' . (trim((string)$r['Supplier']) === 'PetroPass' ? 'Petro-Canada driver' : trim((string)$r['Supplier']) . ' card') . ' list' : 'Used in the last 90 days' . ((int)($r['Purchases90d'] ?? 0) > 0 ? '' : ': no, so inactive'), 'LastUsedDate' => $r['LastUsed'] ?? null,
         'LastTruck' => $r['LastTruck'] ?? null, 'LastDriver' => $r['LastDriver'] ?? null, 'Purchases' => $r['Purchases'] ?? null, 'Litres' => $r['Litres'] ?? null, 'Purchases90d' => $r['Purchases90d'] ?? null, 'Litres90d' => $r['Litres90d'] ?? null,
-        'Trucks90d' => $r['Trucks90d'] ?? null, 'Drivers90d' => $r['Drivers90d'] ?? null, 'CardListTruck' => $r['CardListTruck'] ?? null, 'CardListDriver' => $r['CardListDriver'] ?? null,
-        'AssignedTruck' => ($r['AssignedTruck'] ?? null) !== null && trim((string)$r['AssignedTruck']) !== '' ? trim((string)$r['AssignedTruck']) . (trim((string)($r['AssignedHow'] ?? '')) !== '' ? ' (' . trim((string)$r['AssignedHow']) . ')' : '') : null];
+        'Trucks90d' => $others($r['Trucks90d'] ?? '', $r['LastTruck'] ?? ''), 'Drivers90d' => $others($r['Drivers90d'] ?? '', $r['LastDriver'] ?? ''), 'CardListDriver' => $r['CardListDriver'] ?? null,
+        'AssignedTruck' => implode(', ', array_filter([trim((string)($r['CardListTruck'] ?? '')) !== '' ? trim((string)$r['CardListTruck']) . ' (List)' : '',
+            trim((string)($r['AssignedTruck'] ?? '')) !== '' ? trim((string)$r['AssignedTruck']) . (trim((string)($r['AssignedHow'] ?? '')) !== '' ? ' (' . trim((string)$r['AssignedHow']) . ')' : '') : ''])) ?: null];
 }
 $bar = [['Cards listed', number_format($totalN)], ['Used in 90 days', number_format($n90)], ['Litres, 90 days', number_format($L90)], ['To look at', number_format($nFlag), $nFlag ? 'amber' : '']];
 echo '<div class="stat-bar" id="fcStats" style="--n:' . count($bar) . '">'; foreach ($bar as $x) echo '<div class="stat"><span class="k">' . h($x[0]) . '</span><span class="v' . (!empty($x[2]) ? ' ' . $x[2] : '') . '">' . h($x[1]) . '</span></div>'; echo '</div>';
 fuel_shell_fit_now();
-$empty = []; if ($show) foreach (['Company', 'ListStatus', 'CardListTruck', 'CardListDriver', 'AssignedTruck', 'LastDriver', 'Drivers90d'] as $c) { $e = true; foreach ($show as $r) if (($r[$c] ?? null) !== null && trim((string)$r[$c]) !== '') { $e = false; break; } if ($e) $empty[] = $c; }
+$empty = []; if ($show) foreach (['Company', 'ListStatus', 'CardListDriver', 'AssignedTruck', 'LastDriver', 'Trucks90d', 'Drivers90d'] as $c) { $e = true; foreach ($show as $r) if (($r[$c] ?? null) !== null && trim((string)$r[$c]) !== '') { $e = false; break; } if ($e) $empty[] = $c; }
 
 echo '<div class="yc-flow" id="fcFlow" style="--c:' . $cols . '; --rows:' . h($rowsDef) . '">';
 echo '<div class="yc-sec fc-wide" id="fcSecList"><div class="yc-bar">Cards <span class="dim" style="font-weight:400;font-size:12px">Newest use first. Amber rows: more than one truck in 90 days, or the truck differs from the card list or assignment. Click a card to see its detail below.</span></div><div class="ft-body">';
 if ($totalN > $CAP) echo '<div class="ft-note">Showing the latest ' . number_format($CAP) . ' of ' . number_format($totalN) . ' cards. Pick a supplier or search to see the rest.</div>';
-echo ft_table($show, ['hide' => array_merge(['_key', '_flag', '_src'], $empty), 'head' => ['LastUsedDate' => 'Last used', 'ListStatus' => 'Status', 'CardKind' => 'Type', 'Purchases90d' => 'Purch. 90d', 'Litres90d' => 'Litres 90d', 'Trucks90d' => 'Trucks 90d', 'Drivers90d' => 'Drivers 90d', 'CardListTruck' => 'List truck', 'CardListDriver' => 'List driver', 'AssignedTruck' => 'Assigned truck', 'LastTruck' => 'Last truck', 'LastDriver' => 'Last driver'],
+echo ft_table($show, ['text' => ['LastTruck', 'Trucks90d', 'CardListDriver', 'AssignedTruck'], 'dec' => ['Purchases' => 0, 'Purchases90d' => 0, 'Litres' => 2, 'Litres90d' => 2], 'hide' => array_merge(['_key', '_flag', '_src'], $empty), 'head' => ['LastUsedDate' => 'Last used', 'ListStatus' => 'Status', 'CardKind' => 'Type', 'Purchases90d' => 'Purch. 90d', 'Litres90d' => 'Litres 90d', 'Trucks90d' => 'Other trucks', 'Drivers90d' => 'Other drivers', 'CardListDriver' => 'List driver', 'AssignedTruck' => 'Assigned truck', 'LastTruck' => 'Last truck', 'LastDriver' => 'Last driver'],
     'rowClass' => function ($r) use ($cardKey) { return trim(($r['_flag'] ? 'flag ' : '') . ($cardKey !== '' && $r['_key'] === $cardKey ? 'sel' : '')); },
     'link' => function ($r) use ($self, $qs) { return $self . '?c=' . $r['_key'] . ($qs !== '' ? '&' . $qs : ''); },
-    'cellHtml' => function ($k, $v, $r) use ($mask) {
+    'cellHtml' => function ($k, $v, $r) use ($mask, $nm) {
+        if (in_array($k, ['LastDriver', 'Drivers90d', 'CardListDriver'], true)) $v = $nm($v);
         if ($k === 'Card') return $mask($v);
         if ($k === 'ListStatus') return '<span title="' . h($r['_src']) . '">' . h((string)$v) . '</span>';
-        if (in_array($k, ['Company', 'LastTruck', 'LastDriver', 'CardListTruck', 'AssignedTruck'], true)) return h((string)$v);   // truck numbers and statuses are text: no thousands commas, and an Inactive Esso card is not shown as a problem
+        if (in_array($k, ['Company', 'LastTruck', 'AssignedTruck'], true)) return h((string)$v);   // truck numbers and statuses are text: no thousands commas, and an Inactive Esso card is not shown as a problem
         if ($k === 'Flag') return $v !== null ? '<span class="fc-flag">' . h((string)$v) . '</span>' : '';
-        if (in_array($k, ['Trucks90d', 'Drivers90d', 'CardListDriver'], true) && $v !== null && $v !== '') return '<span class="fc-lst" title="' . h((string)$v) . '">' . h((string)$v) . '</span>';
+        if (in_array($k, ['LastDriver', 'Trucks90d', 'Drivers90d', 'CardListDriver'], true) && $v !== null && $v !== '') return '<span class="fc-lst" title="' . h((string)$v) . '">' . h((string)$v) . '</span>';
         return null; }]);
 echo '</div></div>';
 echo $detailHtml;
