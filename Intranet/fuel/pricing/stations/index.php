@@ -16,7 +16,7 @@ if ($all && !$mo && !$qt) { $from = ''; $to = ''; $rng = 'all'; }
 elseif ($all) $rng = 'custom';
 $presets = ['custom' => 'Custom Range', 'all' => 'All Data'] + ft_presets();
 $pick = function (string $k, array $list, string $default) { $v = $_GET[$k] ?? null; return is_string($v) && isset($list[$v]) ? $v : $default; };
-$provs = ['' => 'Ontario and Quebec', 'ON' => 'Ontario', 'QC' => 'Quebec']; $prov = $pick('prov', $provs, '');
+$provs = ['' => 'ON and QC', 'ON' => 'Ontario', 'QC' => 'Quebec']; $prov = $pick('prov', $provs, '');
 $prods = ['Diesel' => 'Diesel', 'DEF' => 'DEF']; $prod = $pick('prod', $prods, 'Diesel');
 
 $breadcrumb = '<a href="' . BASE_URL . '/fuel/">Fuel Reporting</a> / <a href="' . BASE_URL . '/fuel/pricing/">Fuel Pricing</a> / External Stations';
@@ -68,21 +68,21 @@ fuel_shell_head('External Stations', $ctl);
 $usd = function ($v) { return '$' . number_format((float)$v, 4); };
 $sgn = function ($v, $n) { return ($v > 0 ? '+' : ($v < 0 ? '-' : '')) . '$' . number_format(abs($v), $n); };
 $long = function ($d) { return date('D, M j, Y', strtotime($d)); };
-$asOf = []; foreach ($rows as $r) $asOf[trim((string)$r['Supplier'])] = ($multi ? trim((string)$r['Supplier']) . ' ' : 'as of ') . $long($r['PriceDate']); ksort($asOf);   // suppliers' lists can be of different days
+$asOf = []; foreach ($rows as $r) $asOf[trim((string)$r['Supplier'])] = ($multi ? trim((string)$r['Supplier']) . ' ' : 'as of ') . date('M j', strtotime($r['PriceDate'])); ksort($asOf);   // suppliers' lists can be of different days
 $bar = [];
-foreach (['ON' => 'Ontario', 'QC' => 'Quebec'] as $k => $l) if ($by[$k]) { $bar[] = ["$k lowest $prod", $usd(min($by[$k])), '']; $bar[] = ["$k average $prod", $usd(array_sum($by[$k]) / count($by[$k])), '']; }
-$bar[] = ['Fills compared', number_format(count($fills)), '']; $bar[] = ['Billed differently', number_format(count($off)), $off ? 'flag' : ''];
+foreach (['ON' => 'Ontario', 'QC' => 'Quebec'] as $k => $l) if ($by[$k]) { $bar[] = ["$k lowest", $usd(min($by[$k])), '']; $bar[] = ["$k average", $usd(array_sum($by[$k]) / count($by[$k])), '']; }
+$bar[] = ['Fills compared', number_format(count($fills)), '']; $bar[] = ['Price differs', number_format(count($off)), $off ? 'flag' : ''];
 if ($off) $bar[] = ['Net difference', $sgn($net, 2), $net > 0 ? 'flag' : ''];
-$bar[] = ['Prices loaded to', $last !== '' ? date('M j, Y', strtotime($last)) : '-', ''];
+$bar[] = ['Prices to', $last !== '' ? date('D, M j', strtotime($last)) : '-', ''];
 ?>
 <style>
-.sp-t{display:flex; align-items:center; gap:8px;} .sp-t .sp{flex:1;} .sp-t select{height:24px; padding:0 6px; border:1px solid var(--line,#e1e6ef); border-radius:6px; background:var(--panel,#fff); color:var(--navy,#0e1a2e); font-size:12px; font-weight:500;} .sp-t a{font-size:11px; font-weight:600; padding:1px 8px; border:1px solid var(--line,#e1e6ef); border-radius:6px; color:var(--accent,#2b5d8a); text-decoration:none; white-space:nowrap;}
+.sp-t{display:flex; align-items:center; gap:8px;} .sp-t .sp{flex:1;} .sp-t select{height:24px; padding:0 6px; border:1px solid var(--line,#e1e6ef); border-radius:6px; background:var(--panel,#fff); color:var(--navy,#0e1a2e); font-size:12px; font-weight:500;} .sp-t{white-space:nowrap;} .sp-t a{font-size:11px; font-weight:600; padding:1px 8px; border:1px solid var(--line,#e1e6ef); border-radius:6px; color:var(--accent,#2b5d8a); text-decoration:none; white-space:nowrap;}
 #spStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)) !important; gap:6px !important; margin:0 !important;} #spStats .stat{padding:3px 8px 4px !important; height:auto !important; min-height:0 !important; overflow:visible !important;} #spStats .stat .v{font-size:17px !important; white-space:nowrap;}
 .sp-flow{display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:6px; flex:1 1 auto; min-height:0; overflow:hidden;}
 .sp-sec{background:var(--panel,#fff); border:1px solid var(--line,#e1e6ef); border-radius:10px; padding:6px 12px 8px; box-sizing:border-box; display:flex; flex-direction:column; min-height:0; overflow:hidden;}
 .sp-t{font:700 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--navy,#0e1a2e); margin:0 0 4px; flex:none;} .sp-t span{font-weight:500; color:#5b6472;} .sp-body{flex:1 1 0; min-height:0; overflow:auto;}
 .ft-note{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:6px; padding:6px 10px; font-size:12.5px;} .ft-empty{color:#5b6472; padding:12px 4px;}
-.ft-t{border-collapse:collapse; width:100%; font-size:12.5px;} .ft-t td,.ft-t th{padding:4px 6px; text-align:left; border-bottom:1px solid #eceff4; white-space:nowrap;} .ft-t td.pl{max-width:180px; overflow:hidden; text-overflow:ellipsis;}
+.ft-t{border-collapse:collapse; width:100%; font-size:12.5px;} .ft-t td,.ft-t th{padding:4px 6px; text-align:left; border-bottom:1px solid #eceff4; white-space:nowrap;} .ft-t td.pl{max-width:165px; overflow:hidden; text-overflow:ellipsis;}
 .ft-t th{position:sticky; top:0; background:#f7f5ee; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:#5b6472; cursor:pointer; user-select:none; z-index:1;} .ft-t th.asc::after{content:' \25B2'; font-size:8px;} .ft-t th.desc::after{content:' \25BC'; font-size:8px;}
 .ft-t .n{text-align:right; font-variant-numeric:tabular-nums;} .ft-t .bad{color:#b23a2e; font-weight:700;} .ft-t .ok{color:#2c6e46;} .ft-t .up{color:#9b2f2a;} .ft-t .dn{color:#1f6b3b;}
 </style>
@@ -96,7 +96,7 @@ $bar[] = ['Prices loaded to', $last !== '' ? date('M j, Y', strtotime($last)) : 
 <?php if ($err !== ''): ?><div class="ft-note"><?= h($err) ?></div>
 <?php elseif (!$rows): ?><div class="ft-empty"><?= $last === '' ? 'No price report has been loaded yet.' : 'No prices on file for these choices. Prices run from ' . h($long($first)) . ' to ' . h($long($last)) . '.' ?></div>
 <?php else: ?>
-<table class="ft-t"><thead><tr><th>Supplier</th><th>Station</th><th>Prov.</th><th class="n" title="Billed per litre, all taxes in, on the last day of the chosen dates that has prices">Price ($/L)</th><th class="n" title="The same price before HST, or GST and QST">Before sales tax</th><th class="n" title="Against the price before it (up to a week back)">Change</th><th class="n" title="Average over the chosen dates">Average</th><th class="n" title="Lowest and highest over the chosen dates">Low &ndash; high</th><th class="n" title="Our purchases of this product there in the chosen dates">Our fills</th></tr></thead><tbody>
+<table class="ft-t"><thead><tr><th>Supplier</th><th>Station</th><th>Prov.</th><th class="n" title="Billed per litre, all taxes in, on the last day of the chosen dates that has prices">Price ($/L)</th><th class="n" title="The same price before HST, or GST and QST">Before tax</th><th class="n" title="Against the price before it (up to a week back)">Change</th><th class="n" title="Average over the chosen dates">Average</th><th class="n" title="Lowest and highest over the chosen dates">Low &ndash; high</th><th class="n" title="Our purchases of this product there in the chosen dates">Our fills</th></tr></thead><tbody>
 <?php foreach ($rows as $r) {
     $k = trim((string)$r['Site']); $sn = trim((string)$r['Supplier']); $ch = $r['PrevPrice'] !== null ? round((float)$r['BilledPrice'] - (float)$r['PrevPrice'], 4) : null; $u = $used[$sn . '|' . $k] ?? 0; $nm = trim((string)$r['SiteName']) ?: 'Site ' . $k;
     $sat = $r['BilledFrom'] !== $r['PriceDate'] ? ' title="Billed at the price of ' . h($long($r['BilledFrom'])) . '"' : '';
