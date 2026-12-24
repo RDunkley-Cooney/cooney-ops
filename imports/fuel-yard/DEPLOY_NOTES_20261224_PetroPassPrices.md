@@ -12,8 +12,9 @@
 city). A new address needs a row there; until then its purchases count as "no price list for that day". A list covers a purchase when its price was already in effect then (`EffectiveAt`),
 so DEF compares back to June and diesel from Dec 24. Not on Data Health until we have seen that Petro-Canada bills by the list.
 
-**Open: DEF on Petro-Canada's Fuel Pricing Report** (seen 2026-12-24). SubTotal and PriceBeforeTax are negative on every DEF fill, by exactly the HST on the list price
-(1.3265 x 13% = 0.1724). The report seems to give DEF a Fuel $ of 0 and take the HST off it; the import stores it as given. Check Amount, HST and PricedAmount on those rows first.
+**DEF on Petro-Canada's Fuel Pricing Report** gives a Fuel $ of 0.00 with the HST taken off it, so SubTotal and PriceBeforeTax came in negative (34 fills, Nov 25 - Dec 22: -192.25
+instead of 1,478.96). What we paid and the HST were right: all 42 DEF fills since Nov 16 match the list price. SubTotal is now Amount - HST (- PST); PricedAmount stays 0, as reported.
+Fills without tax details (84 DEF before Nov 25) are left as they are.
 
 ## Run order
 1. SSMS on CnySQL1: `34_PetroPassPrices.sql` (holds its grants). Run 2026-12-24.
@@ -23,6 +24,7 @@ so DEF compares back to June and diesel from Dec 24. Not on Data Health until we
 5. SSMS: `35_PetroPassDeclinedEmpty.sql`. A declined report without declines ("NO TRANSACTIONS FOUND") has no headings and went to `Inbox\Unknown`; the import now takes it as
    delivered with no data. The Dec 24 report did keep to its chosen dates (Dec 23 only), unlike the first one: after a weekend or holiday, choose dates back to the last pull.
 6. SSMS: `36_PetroPassPriceCheck.sql`, **then** lamp: `fuel` and `includes` (Intranet_20261224b.zip). External Stations: supplier, province and product now apply to both tiles.
+7. SYSTEMS-PC: rename the import to `Import-FuelYard_before_def.ps1`, copy the new one in, `Unblock-File`; **then** SSMS: `37_PetroPassDefBeforeTax.sql`.
 
 ## Check
 Log: "PetroPass_Prices_Diesel_2026-12-24.csv: Petro-Canada Diesel prices for 2026-12-24: 105 station(s): 105 new" and DEF 62.

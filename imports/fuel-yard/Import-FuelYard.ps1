@@ -1371,7 +1371,7 @@ SELECT @r;
                         "@pbt" = $x.Price }
 
                     $cmd = $Conn.CreateCommand()
-                    $cmd.CommandText = ("SELECT TOP (1) FuelTransactionID, CASE WHEN PricingFile IS NOT NULL AND SubTotal = @sub AND HST = @hst AND PricedAmount = @fuel AND PriceBeforeTax IS NOT NULL THEN 1 ELSE 0 END AS Same " +
+                    $cmd.CommandText = ("SELECT TOP (1) FuelTransactionID, CASE WHEN PricingFile IS NOT NULL AND (SubTotal = @sub OR (@fuel = 0 AND SubTotal = Amount - HST - ISNULL(PST, 0))) AND HST = @hst AND PricedAmount = @fuel AND PriceBeforeTax IS NOT NULL THEN 1 ELSE 0 END AS Same " +
                         "FROM dbo.FuelTransaction WHERE Source = 'PetroPass' AND CardNumber = @card AND TransDate = @date AND ProductName = @prod AND ABS(Litres - @lit) < 0.01" +
                         $(if ($used.Count) { " AND FuelTransactionID NOT IN (" + ($used -join ",") + ")" } else { "" }) +
                         " ORDER BY CASE WHEN PricingFile IS NULL THEN 0 ELSE 1 END, FuelTransactionID;")
@@ -1472,6 +1472,18 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelTransaction WHERE Source = 'PetroPass' A
         $dest = $(if ($d.Ok) { $PetroPassArchive } else { $PetroPassError })
         [void](Complete-ImportFile -File $file -Folder $dest -Result $(if ($fileResult) { $fileResult } elseif ($d.Ok) { "Success" } else { "Failed" }) -Detail $fileNote -Counts $runCounts -StartedAt $fileStart)
     }
+    # DEF on the Fuel Pricing Report has a Fuel $ of 0.00 and the HST taken off that (2026-12-24): before tax is what we paid less the tax. Script 37 did the older ones.
+    try {
+        $cmd = $Conn.CreateCommand()
+        $cmd.CommandText = @"
+UPDATE dbo.FuelTransaction
+SET SubTotal = Amount - HST - ISNULL(PST, 0), PriceBeforeTax = CAST((Amount - HST - ISNULL(PST, 0)) / Litres AS decimal(9, 4)), UpdatedAt = GETDATE()
+WHERE Source = 'PetroPass' AND PricedAmount = 0 AND SubTotal < 0 AND HST > 0 AND Amount > HST AND Litres > 0;
+"@
+        $n = $cmd.ExecuteNonQuery()
+        if ($n -gt 0) { Write-Log ("PetroPass: {0} purchase(s) the pricing report gave no total for (DEF): price before tax worked out from the amount paid less HST." -f $n) }
+    }
+    catch { Write-Warning ("PetroPass: the before-tax amounts of DEF couldn't be corrected: {0}" -f $_.Exception.Message) }
     return $out
 }
 
