@@ -2653,17 +2653,21 @@ END
 # The dates chosen on the site are ignored: every report goes back over a year. Rows already loaded are skipped.
 # ----------------------------------------------------------------------------
 function Find-PetroDeclinedHeader {
-    # The sheet and heading row of a declined report, or $null: @{ Sheet; Row; Col (heading -> column) }
+    # The sheet and heading row of a declined report, or $null: @{ Sheet; Row; Col (heading -> column); Empty }
+    # Empty: a day without refusals has no headings, only the title and "NO TRANSACTIONS FOUND" (2026-12-24); Row is then that line
     param($Pkg)
     foreach ($ws in $Pkg.Workbook.Worksheets) {
         if (-not $ws.Dimension) { continue }
+        $title = $false
         for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 40); $r++) {
             $col = @{}
             for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
                 $h = (([string]$ws.Cells[$r, $c].Value) -replace '\s+', ' ').Trim().ToUpperInvariant()
                 if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
             }
-            if ($col.ContainsKey("CARD#") -and $col.ContainsKey("SALES DATE") -and $col.ContainsKey("REASON")) { return @{ Sheet = $ws; Row = $r; Col = $col } }
+            if ($col.ContainsKey("CARD#") -and $col.ContainsKey("SALES DATE") -and $col.ContainsKey("REASON")) { return @{ Sheet = $ws; Row = $r; Col = $col; Empty = $false } }
+            if ($col.ContainsKey("DECLINED TRANSACTION REPORT")) { $title = $true }
+            if ($title -and $col.ContainsKey("NO TRANSACTIONS FOUND")) { return @{ Sheet = $ws; Row = $r; Col = $col; Empty = $true } }
         }
     }
     return $null
@@ -2679,16 +2683,19 @@ function Read-PetroDeclined {
         $x = Find-PetroDeclinedHeader -Pkg $pkg
         if (-not $x) { throw "Not a Petro-Canada Declined Transaction Report: no heading row with Card#, SALES DATE and REASON." }
         $ws = $x.Sheet; $col = $x.Col
-        $missing = @(@("SALES TIME", "LOCATION", "CITY", "DRIVER NAME", "PROV", "SITE", "AMOUNT $") | Where-Object { -not $col.ContainsKey($_) })
+        $missing = @(@("SALES TIME", "LOCATION", "CITY", "DRIVER NAME", "PROV", "SITE", "AMOUNT $") | Where-Object { -not $x.Empty -and -not $col.ContainsKey($_) })
         if ($missing.Count) { throw ("Petro-Canada declined report: column(s) {0} missing." -f ($missing -join ", ")) }
         $acct = $null
         for ($r = 1; $r -lt $x.Row; $r++) {
             for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 40); $c++) {
                 $cv = [string]$ws.Cells[$r, $c].Value       # on its own line: PowerShell 5.1 can't read [$r, $c] inside a method call
                 $m = [regex]::Match($cv, '(?i)Account\s*:\s*(\d+)'); if ($m.Success) { $acct = $m.Groups[1].Value }
+                $m = [regex]::Match($cv, '(?i)Purchase date\s+(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})')
+                if ($m.Success -and $x.Empty) { $out.From = [datetime]::ParseExact($m.Groups[1].Value, "yyyy-MM-dd", $ci); $out.To = [datetime]::ParseExact($m.Groups[2].Value, "yyyy-MM-dd", $ci) }
             }
         }
         if ($acct -ne $PetroPassAccount) { throw ("Petro-Canada declined report: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $PetroPassAccount) }
+        if ($x.Empty) { return $out }       # nothing was declined
         $g = { param($r, $name) (([string]$ws.Cells[$r, $col[$name]].Value) -replace '\s+', ' ').Trim() }
         for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
             $card = & $g $r "CARD#"; $why = & $g $r "REASON"

@@ -25,6 +25,8 @@ Purchases reach Dec 22, the first list is Dec 24: diesel can be compared once fi
 2. SYSTEMS-PC: rename `C:\PS1\Import-FuelYard.ps1` to `Import-FuelYard_before_petroprices.ps1`, copy the new one in, `Unblock-File` it.
 3. Drop both files in `C:\Imports\FuelYard\Inbox`, not before step 2 (the old script puts them in `Inbox\Unknown`). Run Task 31.
 4. lamp: back up, then drag `fuel` and `includes` (Intranet_20261224.zip) onto `/var/www/intranet`.
+5. SSMS: `35_PetroPassDeclinedEmpty.sql`. A declined report without declines ("NO TRANSACTIONS FOUND") has no headings and went to `Inbox\Unknown`; the import now takes it as
+   delivered with no data. The Dec 24 report did keep to its chosen dates (Dec 23 only), unlike the first one: after a weekend or holiday, choose dates back to the last pull.
 
 ## Check
 Log: "PetroPass_Prices_Diesel_2026-12-24.csv: Petro-Canada Diesel prices for 2026-12-24: 105 station(s): 105 new" and DEF 62.
