@@ -109,6 +109,7 @@
 
     CARD LISTS (2026-12-06): the weekly Active / In-Active card lists in -CardPath -> dbo.FuelCard (+ FuelCardHistory),
       script 14. vFuelCardCheck lists purchases on a card not listed, or by a truck that isn't the card's.
+      Petro-Canada's driver list (2026-12-24, weekly, Mondays): export.xlsx, see Read-PetroDriverList.
       Ultramar's card list (2026-12-23, weekly, Mondays): an old-format .xls (also read as .xlsx) with the account, then
       No (last 4 digits) | Description | Status (Active / Inactive / Canceled) | Prompt | Time Slot | Note (the driver) |
       Additional Info. The full card number = $UltramarCardPrefix + the 4 digits, checked against the purchases loaded and
@@ -2026,6 +2027,62 @@ function Read-UltramarCardList {
 }
 
 # ----------------------------------------------------------------------------
+# Petro-Canada's driver list (2026-12-24, weekly, Mondays), export.xlsx: Card Number | Driver Name | Phone Number | Status | Verified | OTP Enabled
+# Only cards with a driver are on it, so a card taken off is just missing: Import-CardLists sets it to "Not listed". The card number is the last 4
+# digits without its zeros in front (104 = 0104), as on their purchase reports. Phone numbers are not loaded.
+# ----------------------------------------------------------------------------
+function Find-PetroDriverHeader {
+    param($Pkg)
+    foreach ($ws in $Pkg.Workbook.Worksheets) {
+        if (-not $ws.Dimension) { continue }
+        for ($r = 1; $r -le [Math]::Min($ws.Dimension.End.Row, 10); $r++) {
+            $col = @{}
+            for ($c = 1; $c -le [Math]::Min($ws.Dimension.End.Column, 30); $c++) {
+                $h = ([string]$ws.Cells[$r, $c].Value).Trim().ToUpperInvariant()
+                if ($h -and -not $col.ContainsKey($h)) { $col[$h] = $c }
+            }
+            if ($col.ContainsKey("CARD NUMBER") -and $col.ContainsKey("DRIVER NAME") -and $col.ContainsKey("STATUS") -and $col.ContainsKey("OTP ENABLED")) {
+                return @{ Sheet = $ws; Row = $r; Col = $col }
+            }
+        }
+    }
+    return $null
+}
+
+function Read-PetroDriverList {
+    # Same rows as Read-UltramarCardList. $null when it isn't Petro-Canada's driver list.
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $pkg = Open-ExcelPackage -Path $Path
+    try {
+        $x = Find-PetroDriverHeader -Pkg $pkg
+        if (-not $x) { return $null }
+        $ws = $x.Sheet; $col = $x.Col
+        $rows = New-Object System.Collections.Generic.List[object]; $seen = @{}
+        $g = { param($r, $name) if ($col.ContainsKey($name)) { (([string]$ws.Cells[$r, $col[$name]].Value) -replace '\s+', ' ').Trim() } else { "" } }
+        for ($r = $x.Row + 1; $r -le $ws.Dimension.End.Row; $r++) {
+            $v = $ws.Cells[$r, $col["CARD NUMBER"]].Value
+            $no = $(if ($v -is [double]) { $v.ToString("0000", $ci) } else { ([string]$v).Trim() })
+            if (-not $no) { continue }
+            if ($no -notmatch '^\d{1,4}$') { throw ("Petro-Canada driver list, row {0}: the card number isn't up to 4 digits; nothing loaded." -f $r) }
+            $no = $no.PadLeft(4, '0')
+            if ($seen.ContainsKey($no)) { throw ("Petro-Canada driver list, row {0}: card {1} is listed twice; nothing loaded." -f $r, $no) }
+            $seen[$no] = 1
+            $st = & $g $r "STATUS"; $notes = @()
+            $status = $(if ($st -match '^(?i)(valid|active)$') { "Active" } else { "Inactive" })
+            if ($status -ne "Active") { $notes += ("Status at Petro-Canada: " + $(if ($st) { $st } else { "(empty)" })) }     # only Valid seen so far
+            $ver = & $g $r "VERIFIED"; if ($ver -and $ver -notmatch '^(?i)verified$') { $notes += "Phone not verified" }
+            $otp = & $g $r "OTP ENABLED"; if ($otp -and $otp -notmatch '^(?i)true$') { $notes += "OTP off" }
+            $name = & $g $r "DRIVER NAME"; if ($name.Length -gt 100) { $name = $name.Substring(0, 100) }
+            $rows.Add([PSCustomObject]@{ Card = $no; Vehicle = $null; Driver = $null; Company = $null; Status = $status; Row = $r
+                Holder = $(if ($name) { $name } else { $null }); Notes = $(if ($notes.Count) { $notes -join "; " } else { $null }) })
+        }
+        return @{ Rows = $rows }
+    }
+    finally { Close-ExcelPackage $pkg -NoSave }
+}
+
+# ----------------------------------------------------------------------------
 # Ultramar authorization report (2026-12-23), .xls: "Account No : ...", "Transaction Date From ... To ...", then a heading row:
 #   Date | Card (last 4) | Site | Status | Trx Type | Prompt | Error Code | Secure ID (stars) | Driver/Vehicle | Product | Prod. Qty (L) |
 #   Appr. No | Product loaded (L) | Merch. Daily Sub-total($) | Merch. ($) | Odometer | Job No/Unit No
@@ -2840,7 +2897,7 @@ function Import-CardLists {
 
     foreach ($file in $files) {
         $out.Files++
-        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"
+        $fileNote = $null; $runCounts = $null; $fileStart = Get-Date; $ok = $false; $result = "Success"; $pl = $null; $gone = 0
         $tmp = Join-Path $env:TEMP ("cards_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
         try {
             if ($file.Extension -ieq ".xls") { $tmp = Convert-XlsToXlsx -Path $file.FullName }      # Ultramar's list (2026-12-23)
@@ -2871,11 +2928,21 @@ function Import-CardLists {
                 }
                 $inReg = 0; $notInReg = 0
             }
+            elseif ($pl = Read-PetroDriverList -Path $tmp) {
+                $rows = $pl.Rows
+                if ($file.Name -notlike "PetroPass_Drivers*") {     # "export.xlsx" says nothing: a name its feed schedule knows
+                    $nn = "PetroPass_Drivers_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd"), $file.Extension.ToLower()
+                    if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "PetroPass_Drivers_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss"), $file.Extension.ToLower() }
+                    Write-Log ("{0}: Petro-Canada driver list, renamed {1}" -f $file.Name, $nn)
+                    $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
+                }
+                if ($rows.Count -eq 0) { throw "Petro-Canada driver list: no cards on it; nothing loaded." }
+            }
             else { $rows = Read-CardList -Path $tmp }
             $new = 0; $chg = 0; $same = 0; $older = 0; $bad = 0
             foreach ($c in $rows) {
-                $sup = $(if ($ul) { "Ultramar" } else { $null })
-                if (-not $ul) { foreach ($k in $CardListSupplierMap.Keys) { if ($c.Card.StartsWith($k)) { $sup = $CardListSupplierMap[$k]; break } } }
+                $sup = $(if ($ul) { "Ultramar" } elseif ($pl) { "PetroPass" } else { $null })
+                if (-not $sup) { foreach ($k in $CardListSupplierMap.Keys) { if ($c.Card.StartsWith($k)) { $sup = $CardListSupplierMap[$k]; break } } }
                 if (-not $sup) {
                     $bad++
                     Add-RowException -SourceRow $c.Row -RecordKey $c.Card -FieldName "Number" -OriginalValue $c.Card -ErrorCode "UNKNOWN_SUPPLIER" `
@@ -2897,9 +2964,29 @@ function Import-CardLists {
                 $cmd.CommandText = "EXEC dbo.usp_FuelCardUpsert @Supplier = @s, @CardNumber = @n, @VehicleNumber = @v, @DriverID = @d, @Company = @c, @Status = @st, @ListedAt = @at, @SourceFile = @f;"
                 $vals = [ordered]@{ "@s" = $sup; "@n" = $c.Card; "@v" = $c.Vehicle; "@d" = $c.Driver; "@c" = $c.Company; "@st" = $c.Status
                     "@at" = $file.LastWriteTime; "@f" = $file.Name }
-                if ($ul) { $cmd.CommandText = $cmd.CommandText.TrimEnd(";") + ", @HolderName = @h, @Notes = @no;"; $vals["@h"] = $c.Holder; $vals["@no"] = $c.Notes }
+                if ($ul -or $pl) { $cmd.CommandText = $cmd.CommandText.TrimEnd(";") + ", @HolderName = @h, @Notes = @no;"; $vals["@h"] = $c.Holder; $vals["@no"] = $c.Notes }
                 foreach ($k in $vals.Keys) { $v = $vals[$k]; if ($null -eq $v -or $v -eq "") { $v = [DBNull]::Value }; [void]$cmd.Parameters.AddWithValue($k, $v) }
                 switch ([string]$cmd.ExecuteScalar()) { "New" { $new++ } "Changed" { $chg++ } "Older" { $older++ } default { $same++ } }
+            }
+            if ($pl -and -not $older) {
+                # a card no longer on the list: "Not listed". Many at once means the download was filtered, so they are left alone.
+                $on = @{}; foreach ($c in $rows) { $on[$c.Card] = 1 }
+                $was = @((Invoke-DataQuery -Conn $Conn -Sql "SELECT CardNumber, HolderName, Notes FROM dbo.FuelCard WHERE Supplier = 'PetroPass' AND Status <> 'Not listed';").Rows)
+                $off = @($was | Where-Object { -not $on.ContainsKey(([string]$_.CardNumber).Trim()) })
+                if ($off.Count -gt 5 -and $off.Count -gt 0.2 * $was.Count) {
+                    Write-Warning ("{0}: {1} of our {2} Petro-Canada cards aren't on this list. Was it filtered when it was downloaded? They were left as they were." -f $file.Name, $off.Count, $was.Count)
+                }
+                else {
+                    foreach ($o in $off) {
+                        $cmd = $Conn.CreateCommand()
+                        $cmd.CommandText = "EXEC dbo.usp_FuelCardUpsert @Supplier = 'PetroPass', @CardNumber = @n, @VehicleNumber = NULL, @DriverID = NULL, @Company = NULL, @Status = 'Not listed', @ListedAt = @at, @SourceFile = @f, @HolderName = @h, @Notes = @no;"
+                        [void]$cmd.Parameters.AddWithValue("@n", $o.CardNumber); [void]$cmd.Parameters.AddWithValue("@at", $file.LastWriteTime); [void]$cmd.Parameters.AddWithValue("@f", $file.Name)
+                        [void]$cmd.Parameters.AddWithValue("@h", $o.HolderName); [void]$cmd.Parameters.AddWithValue("@no", $o.Notes)
+                        [void]$cmd.ExecuteScalar(); $gone++
+                        Write-Log ("{0}: card {1} ({2}) is no longer on Petro-Canada's list." -f $file.Name, $o.CardNumber, $o.HolderName)
+                    }
+                    $chg += $gone
+                }
             }
             if ($ul) { Write-Log ("{0}: {1} card(s) matched to our card register, {2} not in it, {3} with a different number there." -f $file.Name, $inReg, $notInReg, $bad) }
             if ($bad -and $ul) { Write-Warning ("{0}: {1} card(s) end in the same 4 digits as a card in our register but the full number differs, not loaded." -f $file.Name, $bad) }
@@ -2909,7 +2996,7 @@ function Import-CardLists {
             $out.New += $new; $out.Changed += $chg
             $fileNote = "card list: {0} new, {1} changed, {2} unchanged" -f $new, $chg, ($same + $older)
             # FeedRun: a new card Inserted, a changed one Updated, unchanged Duplicate, an older list Skipped
-            $runCounts = @{ Received = $rows.Count; Inserted = $new; Updated = $chg; Rejected = $bad; Duplicate = $same; Skipped = $older }
+            $runCounts = @{ Received = ($rows.Count + $gone); Inserted = $new; Updated = $chg; Rejected = $bad; Duplicate = $same; Skipped = $older }
             Write-Log ("{0}: card list, {1} card(s): {2} new, {3} changed (truck / status / driver, see FuelCardHistory), {4} unchanged." -f $file.Name, $rows.Count, $new, $chg, ($same + $older))
             $ok = $true
         }
@@ -3614,6 +3701,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 #   Excel row 1 headings: CardNumber + TransactionDate -> Esso | InvoiceNumber + InvoiceAmount + StartDate -> Esso invoices | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
 #         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | Card No + Site No + Trans. Date + Reference no (any row) -> Ultramar transaction log | Effective Date + Site No + Price (After Tax) (any row) -> Ultramar prices | any other .xls -> Stinson
+#         Card Number + Driver Name + Status + OTP Enabled -> card lists (Petro-Canada's driver list, 2026-12-24)
 #   CSV   "Petro-Pass Price" in the heading -> Petro-Canada price lists (2026-12-24)
 #   Anything else -> Inbox\Unknown, with a WARNING.
 # ----------------------------------------------------------------------------
@@ -3658,6 +3746,7 @@ function Get-FuelInboxKind {
             if (Find-UltramarLogHeader -Pkg $pkg) { return "UltramarLog" }
             if (Find-UltramarPriceHeader -Pkg $pkg) { return "UltramarPrices" }
             if (Find-PetroDeclinedHeader -Pkg $pkg) { return "PetroPassDeclined" }
+            if (Find-PetroDriverHeader -Pkg $pkg) { return "Cards" }       # 2026-12-24: Petro-Canada's driver list
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {

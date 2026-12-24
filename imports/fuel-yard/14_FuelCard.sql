@@ -161,11 +161,12 @@ P AS (
 )
 SELECT P.FuelTransactionID, P.Source, P.Supplier, P.CardNumber, P.TransDate, P.TransDateTime, P.VehicleNumber AS PurchaseUnit,
        C.VehicleNumber AS CardUnit, C.Status AS CardStatus, C.StatusSince, C.VehicleSince, P.ProductType, P.Litres, P.Amount, P.Location,
-       CAST(CASE WHEN C.CardNumber IS NULL THEN 'Card not on the card list'
+       CAST(CASE WHEN C.CardNumber IS NULL OR C.Status = 'Not listed' THEN 'Card not on the card list'
                  ELSE 'Vehicle differs' END AS varchar(30)) AS Issue
 FROM P
 LEFT JOIN dbo.FuelCard AS C ON C.Supplier = P.Supplier AND C.CardNumber = P.CardNumber
 WHERE C.CardNumber IS NULL
+   OR (C.Status = 'Not listed' AND P.TransDate > CAST(C.StatusSince AS date))      -- Petro-Canada took it off its list (2026-12-24)
    OR (C.VehicleNumber IS NOT NULL AND P.VehicleNumber IS NOT NULL
        AND UPPER(LTRIM(RTRIM(P.VehicleNumber))) <> UPPER(LTRIM(RTRIM(C.VehicleNumber)))
        AND P.TransDate >= CAST(C.VehicleSince AS date));

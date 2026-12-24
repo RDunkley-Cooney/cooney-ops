@@ -3,7 +3,7 @@ $pageTitle = 'Fuel Cards';
 /**
  * Fuel Reporting > Fuel Cards: every fuel card and who has really been using it.
  * List: dbo.vFuelCardUsage (one row per card). Click a card for its trucks and drivers (dbo.vFuelCardUnit), its card checks (dbo.vFuelCardCheck),
- * its Esso / Ultramar card-list history (dbo.FuelCardHistory) and its purchases (dbo.vFuelTransaction). Read only.
+ * its card-list history (dbo.FuelCardHistory) and its purchases (dbo.vFuelTransaction). Read only.
  * Cards: PetroPass follows the driver; Esso and Stinson follow the truck; Yard is the pump fobs (vehicle or driver).
  * Card numbers show in full (asked for). A card is opened by a short hash in the address, never by its number.
  */
@@ -167,7 +167,7 @@ $nFlag = 0; $n90 = 0; $L90 = 0.0; $show = [];
 foreach ($rows as $r) {
     $fl = $flagOf($r); if ($fl) $nFlag++;
     if ((int)($r['Purchases90d'] ?? 0) > 0) $n90++; $L90 += (float)($r['Litres90d'] ?? 0);
-    $show[] = ['_key' => $hash($r), '_flag' => $fl, 'Supplier' => $r['Supplier'], 'CardKind' => $r['CardKind'], 'Card' => $r['CardNumber'], 'Company' => $coCol ? $r[$coCol] : null, 'Flag' => $fl ? implode(', ', $fl) : null, 'ListStatus' => ($ls = trim((string)($r['CardListStatus'] ?? ''))) !== '' ? $ls : ((int)($r['Purchases90d'] ?? 0) > 0 ? 'Active' : 'Inactive'), '_src' => trim((string)($r['CardListStatus'] ?? '')) !== '' ? 'From the Esso card list' : 'Used in the last 90 days' . ((int)($r['Purchases90d'] ?? 0) > 0 ? '' : ': no, so inactive'), 'LastUsedDate' => $r['LastUsed'] ?? null,
+    $show[] = ['_key' => $hash($r), '_flag' => $fl, 'Supplier' => $r['Supplier'], 'CardKind' => $r['CardKind'], 'Card' => $r['CardNumber'], 'Company' => $coCol ? $r[$coCol] : null, 'Flag' => $fl ? implode(', ', $fl) : null, 'ListStatus' => ($ls = trim((string)($r['CardListStatus'] ?? ''))) !== '' ? $ls : ((int)($r['Purchases90d'] ?? 0) > 0 ? 'Active' : 'Inactive'), '_src' => trim((string)($r['CardListStatus'] ?? '')) !== '' ? 'From the ' . (trim((string)$r['Supplier']) === 'PetroPass' ? 'Petro-Canada driver' : trim((string)$r['Supplier']) . ' card') . ' list' : 'Used in the last 90 days' . ((int)($r['Purchases90d'] ?? 0) > 0 ? '' : ': no, so inactive'), 'LastUsedDate' => $r['LastUsed'] ?? null,
         'LastTruck' => $r['LastTruck'] ?? null, 'LastDriver' => $r['LastDriver'] ?? null, 'Purchases' => $r['Purchases'] ?? null, 'Litres' => $r['Litres'] ?? null, 'Purchases90d' => $r['Purchases90d'] ?? null, 'Litres90d' => $r['Litres90d'] ?? null,
         'Trucks90d' => $r['Trucks90d'] ?? null, 'Drivers90d' => $r['Drivers90d'] ?? null, 'CardListTruck' => $r['CardListTruck'] ?? null, 'CardListDriver' => $r['CardListDriver'] ?? null,
         'AssignedTruck' => ($r['AssignedTruck'] ?? null) !== null && trim((string)$r['AssignedTruck']) !== '' ? trim((string)$r['AssignedTruck']) . (trim((string)($r['AssignedHow'] ?? '')) !== '' ? ' (' . trim((string)$r['AssignedHow']) . ')' : '') : null];
