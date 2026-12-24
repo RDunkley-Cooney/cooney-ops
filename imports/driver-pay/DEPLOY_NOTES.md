@@ -95,7 +95,8 @@ The type of each file in `C:\Imports\DriverPay` is worked out from its contents.
   - "Bonus" or "Road Test" becomes BONUS.
   - Anything left over becomes Payroll Ad. For example, "1 x Sick Day & Hire Bonus #2" for $1,335.83 becomes
     Sickdays $335.83 + BONUS $1,000.00.
-- **Petty cash** is paid outside payroll, so it is not part of the total.
+- **Petty cash** (the workbook column) is receipts paid back to the driver (CASHRECAN, Medical, TravAllow) and the yearly safety
+  allowance (SafeAllow, a payment, not a reimbursement). No cash is handed out: Paymate pays both as a minus deduction, so it is not part of the total (Rob, 2026-12-24).
 
 ## After each run
 

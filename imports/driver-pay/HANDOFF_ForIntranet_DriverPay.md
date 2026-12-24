@@ -28,7 +28,7 @@ actually paid. Everything is on **CnySQL1, database DBA**. SELECT is granted to 
 | TMWDriverID, PNetDriverID | from DriverAssetInfo, matched on the employee # |
 | WorkbookTotal, JournalTotal, Difference | Difference = workbook - journal |
 | WorkbookVacation, JournalVacation | vacation paid this period |
-| AdditionsNote, PettyCash | workbook description ("1 x Sick Day & Hire Bonus #2"); petty cash is paid outside payroll, not in the totals |
+| AdditionsNote, PettyCash | workbook description ("1 x Sick Day & Hire Bonus #2"); petty cash is receipts paid back, plus the yearly safety allowance, both paid through Paymate as a minus deduction, not in the totals |
 | TotalDeductions, NetPay, VacOwed | from the journal |
 | LinesDiffer | number of pay codes that differ (see the item view) |
 | Status | see below |

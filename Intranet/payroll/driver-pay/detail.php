@@ -52,6 +52,9 @@ $items = dp_merge_items($items, $lk['same']);   // codes named differently on th
 $nonCash = function ($c) use ($lk): bool { return isset($lk['notpaid'][dp_code_key($c)]); };   // a taxable benefit Paymate adds to the earnings that is not paid out: not part of the pay lines total
 $ncN = 0; $ldN = 0; foreach ($items as $it) { if ($it['Status'] === 'OK') continue; if ($nonCash($it['PayCode'])) $ncN++; else $ldN++; }
 if ($chk && $stat === 'Total OK, lines differ') { $sw = 0.0; $sj = 0.0; foreach ($items as $it) { if ($it['Status'] === 'OK' || $nonCash($it['PayCode'])) continue; $sw += (float)$it['WorkbookAmount']; $sj += (float)$it['JournalAmount']; } if (abs($sw - $sj) < 0.02) $stat = 'OK, lines reconciled'; }
+// The workbook's Petty Cash column (receipts paid back, and the yearly safety allowance): which Paymate line paid them.
+require_once __DIR__ . '/../../includes/pay-reimburse.php';
+$reimb = $chk && (float)$chk['PettyCash'] > 0 ? dp_reimb_check((float)$chk['PettyCash'], (string)$chk['EmpCode'], d10($chk['PayPeriodEnd']), $jid > 0, dp_reimb_lines($pdo, trim((string)$chk['EmpCode']))) : null;
 // Sign-off (dbo.DriverPayReview, sql/227): counts only while both totals are what they were when it was ticked.
 $rvKey = $chk ? ($sid ? 's' . $sid : 'j' . $jid) : ''; $rv = null; $rvOk = false; $rvErr = false;
 if ($chk) { try { $st = $pdo->prepare("SELECT WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview WHERE ReviewKey = :k"); $st->execute([':k' => $rvKey]); $rv = $st->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -141,7 +144,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     <div><b>TMW / PNet</b><span><?= h(trim($chk['TMWDriverID'] . ' / ' . $chk['PNetDriverID'], ' /')) ?></span></div>
     <div><b>Status</b><span><span class="pill <?= $pcls ?>"><span class="pill-dot" aria-hidden="true"></span><?= h($stat) ?></span><?php if ($chk['LinesDiffer'] && $stat === 'Total OK, lines differ'): ?> <span class="dim" style="font-weight:400"><?= $ldN ?> line<?= $ldN === 1 ? '' : 's' ?> differ</span><?php endif; ?></span></div>
     <?php if (trim((string)$chk['AdditionsNote']) !== '' || $chk['PettyCash']): ?><div style="flex-basis:100%"><span class="dt-note" style="font-weight:400">
-        <?php if (trim((string)$chk['AdditionsNote']) !== ''): ?>Additions: <b><?= h($chk['AdditionsNote']) ?></b>. <?php endif; ?><?php if ($chk['PettyCash']): ?>Petty cash <b><?= h(m($chk['PettyCash'])) ?></b> is paid outside payroll and is not in the totals.<?php endif; ?></span></div><?php endif; ?>
+        <?php if (trim((string)$chk['AdditionsNote']) !== ''): ?>Additions: <b><?= h($chk['AdditionsNote']) ?></b>. <?php endif; ?><?php if ($reimb): ?><?= h(dp_reimb_label($reimb['codes'])) ?> <b><?= h(m($chk['PettyCash'])) ?></b>: <span<?= $reimb['ok'] === false ? ' style="font-size:12px;color:#b3261e;font-weight:700"' : ' style="font-size:12px;font-weight:400"' ?>><?= h($reimb['text']) ?></span> <?= $reimb['codes'] === 'Payroll Ad' ? 'That is earnings, so it is in the Paymate total but not the workbook total.' : 'It is not in the workbook or Paymate totals.' ?><?php endif; ?></span></div><?php endif; ?>
 </div>
 
 <div class="dt-two<?= $jr ? '' : ' dt-one' ?>">

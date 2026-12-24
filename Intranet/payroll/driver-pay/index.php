@@ -55,6 +55,11 @@ foreach ($rows as &$rw) {
     if (abs($sw - $sj) < 0.02) $rw['status'] = 'OK, lines reconciled';
 }
 unset($rw);
+// The workbook's Petty Cash column (receipts paid back, and the yearly safety allowance): which Paymate line paid them.
+require_once __DIR__ . '/../../includes/pay-reimburse.php'; $rbL = array_filter($rows, fn($r) => $r['petty'] > 0) ? dp_reimb_lines($pdo) : [];
+foreach ($rows as &$rw) if ($rw['petty'] > 0) $rw['rb'] = dp_reimb_check($rw['petty'], $rw['emp'], $rw['pe'], $rw['jid'] !== null, $rbL);
+foreach ($rows as &$rw) if (isset($rw['rb'])) $rw['rb']['label'] = strtolower(dp_reimb_label($rw['rb']['codes']));
+unset($rw);
 // Sign-offs (dbo.DriverPayReview, sql/227): a tick counts only while both totals are what they were when it was made.
 $revOf = []; $revErr = '';
 try { foreach ($pdo->query("SELECT ReviewKey, WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview")->fetchAll(PDO::FETCH_ASSOC) as $rv) $revOf[$rv['ReviewKey']] = $rv; } catch (Throwable $er) { $revErr = 'sql/227 has not been run, so Reviewed ticks cannot be saved yet.'; }
@@ -111,7 +116,7 @@ payroll_shell_head('Driver Pay', $ctl);
   .sp.ok{background:#dcefe3; color:#1f6b3a;} .sp.bad{background:#fbe3e1; color:#a3231d;} .sp.warn{background:#fdf0d5; color:#8a5a00;} .sp.mute{background:#eceff3; color:#7a8594;}
   td.diff.bad{color:#b3261e; font-weight:700;} tr.drv{cursor:pointer;} tr.drv:hover td{background:#f1f5fb;} tr.sub td{background:#f6f8fc; padding:6px 16px 12px 40px;}
   table.items{border-collapse:collapse; font-size:12px;} table.items th,table.items td{padding:3px 12px 3px 0; border:0; background:none;} table.items tr.bad td{color:#b3261e; font-weight:600;}
-  a.dl{color:var(--accent,#2b5d8a); font-weight:600; text-decoration:none;} a.dl:hover{text-decoration:underline;} .muted{color:#7a8594;} .tw{font-size:12px; color:var(--muted); margin-top:4px;}
+  a.dl{color:var(--accent,#2b5d8a); font-weight:600; text-decoration:none;} a.dl:hover{text-decoration:underline;} .muted{color:#7a8594;} .rbx{color:#b3261e; font-weight:700;} .tw{font-size:12px; color:var(--muted); margin-top:4px;}
 </style>
   <div class="stat-bar" id="stats"></div>
   <?php if ($revErr): ?><div class="load-error" style="margin:8px 16px"><?= h($revErr) ?></div><?php endif; ?>
@@ -204,7 +209,7 @@ payroll_shell_head('Driver Pay', $ctl);
     var h = '';
     view.forEach(function (r, i) {
       h += '<tr class="drv" data-i="' + i + '"><td class="nw">' + esc(r.pe) + '</td><td><a class="dl" href="' + href(r) + '">' + esc(r.name) + '</a></td><td>' + esc(r.term) + '</td><td>' + esc(r.wb) + '</td><td>' + esc(r.div) + '</td><td>' + esc(r.emp) + '</td><td class="n">' + money(r.wt) + '</td><td class="n">' + money(r.jt) + '</td>' +
-        '<td class="n diff' + (r.diff != null && Math.abs(r.diff) >= 0.02 ? ' bad' : '') + '">' + money(r.diff) + '</td><td class="n">' + money(r.ded) + '</td><td class="n">' + money(r.net) + '</td><td><span class="sp ' + cls(r.status) + '">' + esc(r.status) + '</span>' + (r.ld ? ' <span class="muted">(' + r.ld + ' line' + (r.ld > 1 ? 's' : '') + ')</span>' : '') + '</td><td class="rv">' + (r.status === 'Nothing to pay' ? '' : '<label title="' + esc(r.revOk ? 'Reviewed by ' + r.rev : (r.rev ? 'Changed since ' + r.rev + ': check it again' : 'Tick when you have checked this pay')) + '"><input type="checkbox" class="rvb" data-k="' + esc(r.k) + '"' + (r.revOk ? ' checked' : '') + '>' + (r.rev && !r.revOk ? ' <span class="sp warn">changed</span>' : '') + '</label>') + '</td><td>' + esc(r.note) + (r.petty ? ' <span class="muted">petty cash ' + money(r.petty) + '</span>' : '') + '</td></tr>';
+        '<td class="n diff' + (r.diff != null && Math.abs(r.diff) >= 0.02 ? ' bad' : '') + '">' + money(r.diff) + '</td><td class="n">' + money(r.ded) + '</td><td class="n">' + money(r.net) + '</td><td><span class="sp ' + cls(r.status) + '">' + esc(r.status) + '</span>' + (r.ld ? ' <span class="muted">(' + r.ld + ' line' + (r.ld > 1 ? 's' : '') + ')</span>' : '') + '</td><td class="rv">' + (r.status === 'Nothing to pay' ? '' : '<label title="' + esc(r.revOk ? 'Reviewed by ' + r.rev : (r.rev ? 'Changed since ' + r.rev + ': check it again' : 'Tick when you have checked this pay')) + '"><input type="checkbox" class="rvb" data-k="' + esc(r.k) + '"' + (r.revOk ? ' checked' : '') + '>' + (r.rev && !r.revOk ? ' <span class="sp warn">changed</span>' : '') + '</label>') + '</td><td>' + esc(r.note) + (r.rb ? ' <span class="' + (r.rb.ok === false ? 'rbx' : 'muted') + '" title="' + esc(r.rb.text) + '">' + esc(r.rb.label) + ' ' + money(r.petty) + (r.rb.ok === false ? ': check' : (r.rb.codes ? ' (' + esc(r.rb.codes) + ')' : '')) + '</span>' : '') + '</td></tr>';
       if (open[r.k]) {
         var it = ITEMS[r.k] || [];
         h += '<tr class="sub"><td colspan="14">' + (it.length ? '<table class="items"><thead><tr><th>Pay code</th><th class="n">Workbook qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Paymate qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Diff</th><th>Status</th></tr></thead><tbody>' +

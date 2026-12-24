@@ -1086,8 +1086,14 @@ No employee match :: the workbook name is not linked to a Paymate employee yet (
 Nothing to pay :: on the workbook with $0 and not in the journal.
 ## Reviewed
 Tick the box on a row once you have checked that driver's pay. The tick keeps who and when (hover it), counts in the Reviewed tile, and takes the row off the Needs review list. If a re-import changes either total, the tick is dropped and the row shows 'changed' so it gets checked again. Status > Reviewed lists the ticked rows.
+## Safety allowance and reimbursements
+Drivers turn in receipts and are paid back on their pay; no petty cash is given out. The workbook's Petty Cash column holds these amounts, and also the yearly safety allowance, which is a payment and not a reimbursement. They are not in the Workbook or Paymate totals, because Paymate pays them as a minus deduction.
+SafeAllow :: The yearly safety allowance. No receipt is being paid back.
+CASHRECAN :: Receipts paid back, such as taxis, grease and scale tickets.
+Medical, TravAllow :: Medicals and travel paid back.
+Check (in red) :: No Paymate line matches the amount for that period, or only part of it was paid. Hover it, or open the driver, to see what was found, including a match in the next period.
 ## Good to know
-Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Petty cash is paid outside payroll and is not in the totals. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
+Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
 
 === payroll-imports | Pay Period Imports | Which pay periods have been imported, and which are missing
 ## What this page does
