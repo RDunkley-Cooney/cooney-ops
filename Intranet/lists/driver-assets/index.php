@@ -190,7 +190,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     { key: "terminal", label: "Terminal", get: function (tr) { return q(tr, "terminal").value; }, fixed: DOM, all: "All terminals" },
     { key: "works",    label: "Works",    get: function (tr) { return q(tr, "works").value; }, fixed: LISTS.works, all: "All Works" },
     { key: "type",     label: "Type",     get: function (tr) { return q(tr, "type").value; }, fixed: LISTS.type, all: "All types" },
-    { key: "paylink",  label: "Pay link", get: function (tr) { var w = tr.querySelector(".p-wb"), n = tr.querySelector(".p-wn"); if (!w) return "Not linked"; return (w.value !== "" && n.value.trim() !== "") ? "Linked" : "Not linked"; }, fixed: ["Linked", "Not linked"], all: "All pay links" },
+    { key: "paylink",  label: "Pay link", get: function (tr) { var w = tr.querySelector(".p-wb"), n = tr.querySelector(".p-wn"); if (w && w.value !== "" && n.value.trim() !== "") return "Linked"; var ty = q(tr, "type").value; return ty === "" || ty === "Company" ? "Not linked" : "Not needed"; /* brokers (IC), their employees and driver services are not on the DRI / WEST workbooks */ }, fixed: ["Linked", "Not linked", "Not needed"], all: "All pay links" },
     { key: "hireyr",   label: "Year of hire", get: function (tr) { return (q(tr, "hiredate").value || "").slice(0, 4); }, fixed: [], all: "Hired", desc: true },
     { key: "lastyr",   label: "Year of last day", get: function (tr) { return (q(tr, "lastday").value || "").slice(0, 4); }, fixed: [], all: "Last Day", desc: true }
   ];
@@ -256,7 +256,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     var tiles = [["Showing", sh.length], ["Active", act], ["Terminated", term]];
     TILE_TYPES.forEach(function (t) { tiles.push([t, sh.filter(function (tr) { return q(tr, "type").value === t; }).length]); });
     var pl = fdef("paylink"); tiles.push(["Pay not linked", sh.filter(function (tr) { return pl.get(tr) === "Not linked"; }).length]);
-    bar.innerHTML = tiles.map(function (t) { return '<div class="stat' + (tileLit(t[0]) ? " on" : "") + '" data-t="' + t[0] + '" title="Click to filter"><div class="k">' + t[0] + '</div><div class="v">' + Number(t[1]).toLocaleString() + "</div></div>"; }).join("");
+    bar.innerHTML = tiles.map(function (t) { return '<div class="stat' + (tileLit(t[0]) ? " on" : "") + '" data-t="' + t[0] + '" title="' + (t[0] === "Pay not linked" ? "Company drivers (or no Type yet) without a Pay book and Pay name. Click to filter" : "Click to filter") + '"><div class="k">' + t[0] + '</div><div class="v">' + Number(t[1]).toLocaleString() + "</div></div>"; }).join("");
   }
   document.getElementById("lxStats").addEventListener("click", function (e) {
     var t = e.target.closest(".stat"); if (!t) return;
