@@ -92,6 +92,10 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
 .pay-tgl { font-size: 11px; padding: 1px 5px; cursor: pointer; border: 1px solid #9bb0cc; background: #eef3fa; color: #1f3d6b; border-radius: 3px; white-space: nowrap; }
 #drTable thead th { font-size: 11px; cursor: pointer; user-select: none; white-space: nowrap; text-overflow: ellipsis; }
 #drTable thead th:hover { text-decoration: underline; }
+/* Emp #, Terminal, Truck and Driver stay in view when the table is scrolled sideways; lockCols() below measures where columns 2 to 4 start */
+#drTable th:nth-child(-n+4), #drTable td:nth-child(-n+4) { position: sticky; left: 0; z-index: 2; } #drTable td:nth-child(-n+4) { background: inherit; }
+#drTable th:nth-child(2), #drTable td:nth-child(2) { left: var(--l2, 0); } #drTable th:nth-child(3), #drTable td:nth-child(3) { left: var(--l3, 0); } #drTable th:nth-child(4), #drTable td:nth-child(4) { left: var(--l4, 0); box-shadow: 1px 0 0 #b9c7da; }
+#drTable thead th:nth-child(-n+4) { z-index: 5; }
 #drTable th.sorted::after { content: " \25BC"; font-size: 10px; color: #000; }
 #drTable th.sorted.asc::after { content: " \25B2"; }
 #drTable input, #drTable select { font-size: 11px; padding: 3px 1px; width: 100%; min-width: 0; box-sizing: border-box; }
@@ -276,8 +280,14 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     var cols = t.querySelectorAll("colgroup col"), sum = 0, i, w;
     for (i = 0; i < cols.length; i++) { if (!cols[i].dataset.w) cols[i].dataset.w = parseFloat(cols[i].style.width) || 0; if (open || i < 22 || i > 26) sum += +cols[i].dataset.w; }
     for (i = 0; i < cols.length; i++) { w = +cols[i].dataset.w; cols[i].style.width = (open ? w : w * 100 / sum) + "%"; }
+    lockCols();
+  }
+  function lockCols() {   // left edge of the locked columns 2 to 4 (the widths change with the window and with Pay info)
+    var t = document.getElementById("drTable"), th = t.querySelectorAll("thead th"), x = 0, i;
+    for (i = 0; i < 3; i++) { x += th[i].getBoundingClientRect().width; t.style.setProperty("--l" + (i + 2), Math.floor(x) + "px"); }
   }
   fitCols();
+  if (window.ResizeObserver) new ResizeObserver(lockCols).observe(document.getElementById("drTable")); else window.addEventListener("resize", lockCols);
   document.getElementById("drClear").addEventListener("click", function () {
     search.value = "";
     FILTERS.forEach(function (f) { filterVals[f.key] = f.def || ""; document.getElementById("drf-" + f.key).value = filterVals[f.key]; });

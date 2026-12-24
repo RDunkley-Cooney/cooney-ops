@@ -700,6 +700,7 @@ The login log has one row per login and one per logoff. They are paired into ses
 === it-drivers | Driver Assets | The driver list
 ## How it works
 One row per driver. Emp # is the permanent identifier and can't be changed once saved. Truck is the unit number (matches Vehicle Assets). Terminal is the driver's home terminal, which the On-Time Delivery report uses for its Home Terminal filter.
+- Emp #, Terminal, Truck and Driver stay in view when you scroll to the right.
 ## Driver IDs: one place
 Emp # :: The employee number. It identifies the driver here and is not the ID used on orders or GPS.
 Pay book, Pay name :: Which payroll workbook pays the driver (DRI or WEST) and the driver's name exactly as on that workbook (the box suggests names not linked yet). Saving links the driver to their Paymate employee (matched by Emp #, which is the TMW driver ID) so the pay check can compare the workbook with what Paymate paid. If a driver has no Paymate employee yet, saving says so. Filter Pay link to see drivers who are Linked or Not linked.
