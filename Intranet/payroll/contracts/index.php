@@ -8,7 +8,7 @@ $pageTitle = 'Union Contracts';
 require __DIR__ . '/../../includes/functions.php';
 require_page_access('payroll-contracts');
 require __DIR__ . '/lib.php';
-$err = ''; $cons = []; $con = null; $clauses = []; $rates = ['Driver' => [], 'Broker' => []]; $docs = []; $sum = []; $nDoc = []; $newer = null;
+$err = ''; $cons = []; $con = null; $clauses = []; $rates = ['Driver' => [], 'Broker' => []]; $docs = []; $sum = []; $nDoc = []; $newer = null; $ext = [];
 $tabs = ['text' => 'Agreement', 'driver' => 'Company driver rates', 'broker' => 'Broker rates', 'docs' => 'Documents', 'all' => 'All contracts'];
 $tab = isset($tabs[$_GET['t'] ?? '']) ? $_GET['t'] : 'text';
 try {
@@ -19,6 +19,9 @@ try {
     if (!$con && $cons) $con = $cons[0];
     if ($con) {
         $cid = (int)$con['ContractID'];
+        // A contract's rates carry on past its end date until the next contract's rates start (Rob, 2026-12-25): the last day they apply
+        $st = []; foreach ($pdo->query("SELECT ContractID, CONVERT(varchar(10), MIN(EffectiveDate), 23) AS D FROM dbo.UnionContractRate WHERE Part = 'Driver' AND RateCode = 'HOUR' GROUP BY ContractID")->fetchAll(PDO::FETCH_ASSOC) as $r) $st[(int)$r['ContractID']] = $r['D'];
+        $nx = []; foreach ($cons as $x) { $d = $st[$nx[$x['LocalNo']] ?? 0] ?? ''; if ($d !== '' && $x['Ex'] && ($d = date('Y-m-d', strtotime("$d -1 day"))) > $x['Ex']) $ext[(int)$x['ContractID']] = $d; $nx[$x['LocalNo']] = (int)$x['ContractID']; }
         foreach ($cons as $x) if ($x['LocalNo'] === $con['LocalNo'] && $x['Eff'] > $con['Eff']) { $newer = $x; break; }   // newest first: the local's current contract
         if ($tab === 'text') {
             foreach ($pdo->query("SELECT Part, Section, ArticleNo, ArticleTitle, ClauseNo, Body, IsPay, SourcePage FROM dbo.UnionContractClause WHERE ContractID = $cid ORDER BY SortOrder, Seq")->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -84,7 +87,7 @@ $periodTable = function (array $list, string $first) use ($start) {
 <?php elseif (!$con): ?><div class="fx-card"><div class="empty-state">No contracts yet. Run sql/286 to add Local 879.</div></div>
 <?php else: ?>
 <div class="fx-card uc-strip"><b>Local <?= h($con['LocalNo']) ?></b><span><?= h($con['UnionName']) ?></span><?php if ($con['Terminal']): ?><span><span class="dim">Terminal</span> <?= h($con['Terminal']) ?></span><?php endif; ?>
-  <span><span class="dim">In effect</span> <?= h(uc_date($con['Eff'])) ?> to <?= h(uc_date($con['Ex'])) ?></span><span class="uc-pill<?= $con['Status'] === 'Signed' ? ' ok' : '' ?>"><?= h($con['Status']) ?><?= $con['Status'] === 'Voted in' ? ', signed copy to come' : '' ?></span><?php if ($con['Rat']): ?><span><span class="dim">Voted in</span> <?= h(uc_date($con['Rat'])) ?></span><?php endif; ?><?php if ($newer): ?><span>Previous contract. <a href="<?= h($self . '?c=' . (int)$newer['ContractID'] . '&t=' . $tab) ?>">Open the current one</a></span><?php endif; ?></div>
+  <span><span class="dim">In effect</span> <?= h(uc_date($con['Eff'])) ?> to <?= h(uc_date($con['Ex'])) ?></span><?php if (isset($ext[$cid])): ?><span><span class="dim">Rates extended to</span> <?= h(uc_date($ext[$cid])) ?></span><?php endif; ?><span class="uc-pill<?= $con['Status'] === 'Signed' ? ' ok' : '' ?>"><?= h($con['Status']) ?><?= $con['Status'] === 'Voted in' ? ', signed copy to come' : '' ?></span><?php if ($con['Rat']): ?><span><span class="dim">Voted in</span> <?= h(uc_date($con['Rat'])) ?></span><?php endif; ?><?php if ($newer): ?><span>Previous contract. <a href="<?= h($self . '?c=' . (int)$newer['ContractID'] . '&t=' . $tab) ?>">Open the current one</a></span><?php endif; ?></div>
 <?php if ($msg !== ''): ?><div class="uc-msg bad"><?= h($msg) ?></div><?php elseif ($ok !== ''): ?><div class="uc-msg"><?= h($ok) ?></div><?php endif; ?>
 <div class="uc-tabs"><?php foreach ($tabs as $k => $v): ?><a href="<?= h($self . '?c=' . $cid . '&t=' . $k) ?>"<?= $k === $tab ? ' class="on"' : '' ?>><?= h($v) ?></a><?php endforeach; ?>
   <?php if ($tab === 'text'): ?><span class="sp"></span><label><input type="checkbox" id="ucP"> Pay clauses only</label><input type="text" id="ucQ" placeholder="Search words or clause number" title="Search"><?php endif; ?></div>
@@ -101,7 +104,7 @@ $periodTable = function (array $list, string $first) use ($start) {
 <?php elseif ($tab === 'all'): $r2 = function ($id, $code, $unit) use ($sum) { $l = $sum[$id][$code] ?? []; if (!$l) return ''; $a = uc_amount($l[0]['Amount'], $unit); $b = uc_amount(end($l)['Amount'], $unit); return $a === $b ? $a : str_replace(' / ' . $unit, '', $a) . ' to ' . $b; }; $seen = []; ?>
 <div class="fx-card uc-main">
   <h3>Current and previous contracts</h3>
-  <table class="report-table uc-t js-sort"><thead><tr><th data-t="text">Local</th><th>In effect</th><th>Status</th><th class="n">Driver hourly rate</th><th class="n">Driver mileage</th><th class="n">Documents</th><th>Note</th></tr></thead><tbody><?php foreach ($cons as $x): $i = (int)$x['ContractID']; $cur = !isset($seen[$x['LocalNo']]); $seen[$x['LocalNo']] = 1; ?><tr><td><a href="<?= h($self . '?c=' . $i) ?>">Local <?= h($x['LocalNo']) ?></a><?= $x['Terminal'] ? ' <span class="dim">' . h($x['Terminal']) . '</span>' : '' ?></td><td data-s="<?= h(str_replace('-', '', (string)$x['Eff'])) ?>"><?= h(uc_date($x['Eff'])) ?> to <?= h(uc_date($x['Ex'])) ?></td><td><?= $cur ? 'Current: ' . h(lcfirst($x['Status'])) : h($x['Status']) ?></td><td class="n"><?= h($r2($i, 'HOUR', 'hour')) ?></td><td class="n"><?= h($r2($i, 'MILE', 'mile')) ?></td><td class="n"><a href="<?= h($self . '?c=' . $i . '&t=docs') ?>"><?= (int)($nDoc[$i] ?? 0) ?></a></td><td class="dim"><?= h($x['Notes']) ?></td></tr><?php endforeach; ?></tbody></table>
+  <table class="report-table uc-t js-sort"><thead><tr><th data-t="text">Local</th><th>In effect</th><th>Status</th><th class="n">Driver hourly rate</th><th class="n">Driver mileage</th><th class="n">Documents</th><th>Note</th></tr></thead><tbody><?php foreach ($cons as $x): $i = (int)$x['ContractID']; $cur = !isset($seen[$x['LocalNo']]); $seen[$x['LocalNo']] = 1; ?><tr><td><a href="<?= h($self . '?c=' . $i) ?>">Local <?= h($x['LocalNo']) ?></a><?= $x['Terminal'] ? ' <span class="dim">' . h($x['Terminal']) . '</span>' : '' ?></td><td data-s="<?= h(str_replace('-', '', (string)$x['Eff'])) ?>"><?= h(uc_date($x['Eff'])) ?> to <?= h(uc_date($x['Ex'])) ?><?= isset($ext[$i]) ? '<br><span class="dim">Rates extended to ' . h(uc_date($ext[$i])) . '</span>' : '' ?></td><td><?= $cur ? 'Current: ' . h(lcfirst($x['Status'])) : h($x['Status']) ?></td><td class="n"><?= h($r2($i, 'HOUR', 'hour')) ?></td><td class="n"><?= h($r2($i, 'MILE', 'mile')) ?></td><td class="n"><a href="<?= h($self . '?c=' . $i . '&t=docs') ?>"><?= (int)($nDoc[$i] ?? 0) ?></a></td><td class="dim"><?= h($x['Notes']) ?></td></tr><?php endforeach; ?></tbody></table>
 </div>
 <?php elseif ($tab === 'docs'): ?>
 <div class="fx-card uc-main">
