@@ -1085,12 +1085,15 @@ function bp_key_item(array $i): string { return $i['T'] . '|' . $i['Item'] . '|'
 const BP_WORKBOOK_DIR = '\\\\systems-pc\\c$\\Imports\\BrokerPay\\Processed';
 
 /**
- * The workbook a pay sheet came from, as HTML: the file name as a link to the file on the network share, plus a Copy path button
- * (browsers often refuse to open a share from a web page, and the pasted path works in Windows Explorer or the Open box).
+ * The workbook a pay sheet came from, as HTML: its name, which opens the copy the import stored (dbo.BrokerPayFile, workbook.php), as on Driver Pay.
+ * A workbook with no stored copy still shows the link to the network share with a Copy path button.
  */
 function bp_workbook_html($file): string {
     $f = trim((string)$file);
     if ($f === '') return '<span class="dim">-</span>';
+    static $has = [];
+    if (!isset($has[$f])) { $has[$f] = false; try { $st = get_pdo()->prepare("SELECT COUNT(*) FROM dbo.BrokerPayFile WHERE FileName = :f"); $st->execute([':f' => $f]); $has[$f] = (int)$st->fetchColumn() > 0; } catch (Throwable $e) {} }   // the table exists only after imports/broker-pay/05
+    if ($has[$f]) return '<a href="' . h(BASE_URL . '/payroll/brokers/workbook.php?f=' . rawurlencode($f)) . '" download title="Open this workbook in Excel">' . h($f) . '</a>';
     $unc = BP_WORKBOOK_DIR . '\\' . $f;
     $url = 'file://' . str_replace('\\', '/', ltrim(BP_WORKBOOK_DIR, '\\')) . '/' . rawurlencode($f);
     static $js = false; $out = '';

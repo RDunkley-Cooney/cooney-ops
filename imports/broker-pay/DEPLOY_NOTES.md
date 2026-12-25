@@ -11,6 +11,7 @@ per unit, each with the settlement, the deductions, the fuel purchases and the p
 | `01b_BrokerPay_AddFuelCost.sql` | CnySQL1 / DBA | 2026-10-18: fuel and DEF price and cost columns on existing tables |
 | `02_TaskHeader_Row_BrokerPay.sql` | CnySQL1 / DBA | TaskHeader row 23 (layout copied from the Gate import's row) |
 | `03_BrokerPayLineCheck_View.sql` | CnySQL1 / DBA | vBrokerPayLineCheck: payment lines against TMW orders and legs |
+| `05_BrokerPay_WorkbookFiles_20261225.sql` | CnySQL1 / DBA | BrokerPayFile: a copy of each workbook, so the Intranet can open it |
 | `Import-BrokerPay.ps1` | import machine (`C:\PS1\`) | the import |
 | `samples/` | - | the January 3, 2026 pay period workbook |
 
@@ -134,3 +135,10 @@ lines to a pay already loaded when its workbook is dropped in again. It adds lin
 5. lamp: `Intranet/payroll/brokers/DEPLOY_NOTES_20261225_contract-check.md`.
 
 Tested on both December workbooks: every sheet's lines add up to its earnings except 868. Not run against SQL Server.
+
+## Workbook copies for the Intranet (2026-12-25)
+The import stores each workbook in `dbo.BrokerPayFile`, and its name on Broker Pay opens it, as on Driver Pay.
+1. SSMS: `05_BrokerPay_WorkbookFiles_20261225.sql`. Stored is No for every row until step 2.
+2. SYSTEMS-PC: rename `C:\PS1\Import-BrokerPay.ps1` to `Import-BrokerPay_20261225b.bak`, copy the new one in, Unblock-File, run it once (no file needed). It stores every loaded workbook still in `Processed\`.
+3. Run script 05 again: Stored is Yes.
+4. lamp: `Intranet/payroll/brokers/DEPLOY_NOTES_20261225_layout.md`. Before steps 1 and 2 the page keeps the old network link and Copy path.

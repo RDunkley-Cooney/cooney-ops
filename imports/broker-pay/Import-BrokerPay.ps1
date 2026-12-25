@@ -67,6 +67,7 @@
 
     *** REQUIRES ***
     - Scripts 01 (tables + grants) and 02 (TaskHeader row 23) on CnySQL1.
+    - Script 05 (BrokerPayFile) for the workbook copies the Intranet opens; without it they are skipped.
     - ImportExcel module (Install-Module ImportExcel -Scope AllUsers).
     - C:\Imports\Lib\CooneyImport.psm1 and C:\Imports\taskcred.xml (shared
       module and TaskUser credential; no password in this script).
@@ -973,6 +974,50 @@ function Save-UnionLocals {
     catch { Write-Warning ("{0} -- union locals were not saved (the pay itself is not affected): {1}" -f $FileName, $_.Exception.Message) }
 }
 
+function Save-WorkbookFiles {
+    # 2026-12-25: a copy of each loaded workbook goes in dbo.BrokerPayFile (script 05), so the Intranet can open it. Covers every
+    # workbook in BrokerPaySettlement with no copy yet that is still in Processed\, older ones too. A problem here never fails the import.
+    param($Connection, [string]$Folder)
+    try {
+        $cmd = $Connection.CreateCommand()
+        $cmd.CommandText = "SELECT CASE WHEN OBJECT_ID('dbo.BrokerPayFile') IS NULL THEN 0 ELSE 1 END;"
+        if ([int]$cmd.ExecuteScalar() -eq 0) { Write-Log "Workbook copies: dbo.BrokerPayFile is not there (run script 05); skipped."; return }
+        $cmd = $Connection.CreateCommand()
+        $cmd.CommandText = "SELECT DISTINCT s.SourceFile FROM dbo.BrokerPaySettlement s WHERE s.SourceFile IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.BrokerPayFile f WHERE f.FileName = s.SourceFile);"
+        $names = New-Object System.Collections.Generic.List[string]
+        $rd = $cmd.ExecuteReader()
+        try { while ($rd.Read()) { $names.Add(([string]$rd.GetValue(0)).Trim()) } } finally { $rd.Close() }
+    }
+    catch { Write-Warning ("Workbook copies: could not read the list ({0})." -f $_.Exception.Message); return }
+    $stored = 0; $missing = 0
+    foreach ($n in $names) {
+        $path = Join-Path $Folder $n
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            # dropped in again later: Processed\ has the same name with a newer time stamp. The latest one is stored, under the name the pay was loaded with.
+            $plain = $n -replace '^(\d{8}_\d{6}_)+', ''
+            $again = @(Get-ChildItem -LiteralPath $Folder -File | Where-Object { ($_.Name -replace '^(\d{8}_\d{6}_)+', '') -eq $plain } | Sort-Object Name)
+            if ($again.Count -eq 0) { $missing++; Write-Log ("  No copy of {0} found." -f $n); continue }
+            $path = $again[-1].FullName
+            Write-Log ("  {0}: stored from {1} (dropped in again)." -f $n, $again[-1].Name)
+        }
+        try {
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+            $cmd = $Connection.CreateCommand()
+            $cmd.CommandText = "INSERT INTO dbo.BrokerPayFile (FileName, SizeBytes, Sha256, Data) VALUES (@F, @S, @H, @D);"
+            Add-SqlParam $cmd "@F" ([System.Data.SqlDbType]::VarChar) $n 260
+            Add-SqlParam $cmd "@S" ([System.Data.SqlDbType]::Int) $bytes.Length
+            Add-SqlParam $cmd "@H" ([System.Data.SqlDbType]::Char) $hash 64
+            Add-SqlParam $cmd "@D" ([System.Data.SqlDbType]::VarBinary) $bytes
+            [void]$cmd.ExecuteNonQuery()
+            $stored++
+        }
+        catch { Write-Warning ("Workbook copy of {0} was not stored: {1}" -f $n, $_.Exception.Message) }
+    }
+    Write-Log ("Workbook copies: {0} stored for the Intranet, {1} not in {2}." -f $stored, $missing, $Folder)
+}
+
 function Add-PaymentLine {
     param($Connection, $Transaction, [int]$SettlementID, $Settlement, $Line, [datetime]$Stamp)
     $s = $Settlement; $l = $Line; $V = [System.Data.SqlDbType]::VarChar; $D = [System.Data.SqlDbType]::Decimal
@@ -1305,6 +1350,8 @@ try {
     $units = 0; $lines = 0; $repeatUnits = 0
     foreach ($r in $results) { $units += [int]$r.UnitsLoaded; $lines += [int]$r.LinesInserted; $repeatUnits += [int]$r.UnitsRepeat }
     Write-Log ("Imports: {0} file(s), {1} loaded, {2} duplicate, {3} failed. Units loaded: {4}, payment lines: {5}, possibly carried forward: {6}." -f $results.Count, $ok.Count, $dups.Count, $failed.Count, $units, $lines, $repeatUnits)
+
+    Save-WorkbookFiles -Connection $connection -Folder $ArchivePath
 
     # --- TaskHeader status, End Task (CooneyImport): FAILED / WARNING / OK from what was logged ---------
     $message = $(if ($results.Count -eq 0) { "No files to import." } else {
