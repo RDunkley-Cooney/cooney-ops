@@ -1066,9 +1066,11 @@ Pick a payroll code (or type one), add a description and order, and press Add re
 
 === payroll-driver-pay-analysis | Driver Pay Analysis | Company driver pay totals and trends
 ## What this shows
-Four tabs over the company driver pay periods you pick in the Pay period box (Year and Month, then a single period, with arrows to step through them; the year starts as the current one): Pay periods (a chart and table of workbook against Paymate totals), Drivers, Pay codes, and Differences.
+Four tiles over the company driver pay periods you pick in the Pay period box (Year and Month, then a single period, with arrows to step through them; the year starts as the current one): Pay periods (a chart and table of workbook against Paymate totals), Drivers, Pay codes, and Differences.
 ## How to read it
-Workbook total is what the payroll workbook calculated; Paymate total is what the payroll journal paid; Difference is workbook minus Paymate, and under 2 cents counts as OK. Differences counts drivers whose pay differs, is missing from the journal or workbook, or has no employee match. Click a column heading to sort; click a pay period to open it in Driver Pay, or a driver on the Differences tab for the full pay detail. The chart heading shrinks or expands the chart. Differences leaves out drivers that are reconciled or marked Reviewed.
+Workbook total is what the payroll workbook calculated; Paymate total is what the payroll journal paid; Difference is workbook minus Paymate, and under 2 cents counts as OK. Differences counts drivers whose pay differs, is missing from the journal or workbook, or has no employee match. Click a column heading to sort; click a pay period to open it in Driver Pay, or a driver on the Differences tile for the full pay detail.
+- Click a pay code to see it broken down by driver for the periods chosen at the top: pay periods, quantity (hours, miles or count), average rate, workbook and Paymate amounts. A driver paid the code once in the range links to that pay detail. All pay codes goes back to the list.
+- The chart heading shrinks or expands the chart. Differences leaves out drivers that are reconciled or marked Reviewed.
 > This is payroll data. Limit it to the people who need it in Manage Permissions.
 
 === payroll-driver-pay | Driver Pay | Company driver pay: payroll workbooks against what Paymate paid

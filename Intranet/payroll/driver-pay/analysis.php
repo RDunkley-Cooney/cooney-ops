@@ -50,11 +50,20 @@ if ($err === '') try {
                      FROM #dpa C WHERE C.Status <> 'Nothing to pay' GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(C.EmpCode)), ''), LTRIM(RTRIM(ISNULL(C.DriverName, ''))))");
     }
     {
-        $byK = $run("SELECT LTRIM(RTRIM(I.PayCode)) AS Code, COUNT(*) AS Lines, SUM(ISNULL(I.WorkbookAmount, 0)) AS Wb, SUM(ISNULL(I.JournalAmount, 0)) AS Jn, SUM(ISNULL(I.AmountDiff, 0)) AS Diff,
-                            SUM(CASE WHEN I.Status <> 'OK' THEN 1 ELSE 0 END) AS NotOk
-                     FROM (SELECT I.PayCode, I.WorkbookAmount, I.JournalAmount, I.AmountDiff, I.Status FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON I.SettlementID = C.SettlementID
-                           UNION ALL SELECT I.PayCode, I.WorkbookAmount, I.JournalAmount, I.AmountDiff, I.Status FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON C.SettlementID IS NULL AND I.SettlementID IS NULL AND I.JournalID = C.JournalID) I
-                     GROUP BY LTRIM(RTRIM(I.PayCode))");
+        // one row per pay code and driver; the Pay codes tile adds them up, and a click on a code shows its drivers
+        $dk = "ISNULL(NULLIF(LTRIM(RTRIM(C.EmpCode)), ''), LTRIM(RTRIM(ISNULL(C.DriverName, ''))))"; $dn = "LTRIM(RTRIM(CASE WHEN ISNULL(C.DriverName, '') <> '' THEN C.DriverName ELSE C.EmployeeName END))";
+        $ic = "I.PayCode, I.WorkbookQty, I.JournalQty, I.WorkbookAmount, I.JournalAmount, I.AmountDiff, I.Status, C.PayPeriodEnd, C.SettlementID, $dk AS K, $dn AS Name, LTRIM(RTRIM(ISNULL(C.EmpCode, ''))) AS Emp";
+        $kd = $run("SELECT LTRIM(RTRIM(I.PayCode)) AS Code, I.K, MAX(I.Name) AS Name, MAX(I.Emp) AS Emp, COUNT(*) AS Lines, COUNT(DISTINCT I.PayPeriodEnd) AS Periods, SUM(ISNULL(I.WorkbookAmount, 0)) AS Wb, SUM(ISNULL(I.JournalAmount, 0)) AS Jn, SUM(ISNULL(I.AmountDiff, 0)) AS Diff,
+                           SUM(CASE WHEN I.Status <> 'OK' THEN 1 ELSE 0 END) AS NotOk, SUM(ISNULL(ISNULL(I.WorkbookQty, I.JournalQty), 0)) AS Qty,
+                           SUM(CASE WHEN ISNULL(ISNULL(I.WorkbookQty, I.JournalQty), 0) <> 0 THEN ISNULL(I.WorkbookAmount, ISNULL(I.JournalAmount, 0)) ELSE 0 END) AS QtyAmt, MAX(I.SettlementID) AS Sid
+                    FROM (SELECT $ic FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON I.SettlementID = C.SettlementID
+                          UNION ALL SELECT $ic FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON C.SettlementID IS NULL AND I.SettlementID IS NULL AND I.JournalID = C.JournalID) I
+                    GROUP BY LTRIM(RTRIM(I.PayCode)), I.K");
+        foreach ($kd as $r) {
+            $ck = strtoupper((string)$r['Code']); $byK[$ck] ??= ['Code' => $r['Code'], 'Lines' => 0, 'Wb' => 0.0, 'Jn' => 0.0, 'Diff' => 0.0, 'NotOk' => 0, 'D' => []];
+            foreach (['Lines', 'Wb', 'Jn', 'Diff', 'NotOk'] as $f) $byK[$ck][$f] += $r[$f]; $byK[$ck]['D'][] = $r;
+        }
+        $byK = array_values($byK);
     }
     {
         $diffs = $run("SELECT CONVERT(varchar(10), C.PayPeriodEnd, 23) AS P, LTRIM(RTRIM(CASE WHEN ISNULL(C.DriverName, '') <> '' THEN C.DriverName ELSE C.EmployeeName END)) AS Name, LTRIM(RTRIM(ISNULL(C.EmpCode, ''))) AS Emp,
@@ -102,6 +111,9 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 .fx-fit > .an-grid { flex: 1 1 0; min-height: 0; margin-bottom: 3px; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }   /* the four tiles share the room down to the bottom of the menu */
 .fx-fit > .an-grid > .fx-card, .fx-fit > .an-grid > .fx-card.open { height: auto; min-height: 0; }
 .fx-fit > .an-grid.has-open { grid-template-rows: minmax(0, 1fr); }
+.an-grid > .fx-card:not(.open) .x { display: none; }   /* only when the tile is expanded */
+.an-code { font: inherit; font-weight: 600; color: var(--accent, #2b5d8a); background: none; border: 0; padding: 0; margin: 0; cursor: pointer; } .an-code:hover { text-decoration: underline; }
+.an-sc[hidden] { display: none; }
 .an-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 700 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--navy, #0e1a2e); min-height: 26px; margin: 0 0 4px; }
 .an-h small { font-weight: 400; color: #5b6b7f; font-size: 11px; margin-left: 6px; }
 .fs-xb { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--line, #e1e6ef); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #2b5d8a); cursor: pointer; } .fs-xb:hover { background: #eef4fc; }
@@ -175,15 +187,45 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 </tbody></table></div>
 <?php endif; ?></div>
 
-<div class="fx-card"><div class="an-h"><span>Pay codes <small><?= count($byK) ?> codes · <?= $kF ?> lines differ</small></span><button type="button" class="fs-xb an-xb" data-open="0">Expand</button></div>
+<div class="fx-card" id="anKC"><div class="an-h"><span id="anKT">Pay codes <small><?= count($byK) ?> codes · <?= $kF ?> lines differ · click a code to see its drivers</small></span><button type="button" class="fs-xb" id="anKB" style="margin-left:auto" hidden>&lsaquo; All pay codes</button><button type="button" class="fs-xb an-xb" data-open="0">Expand</button></div>
 <?php if (!$byK): ?><p class="dim">No pay lines in that range.</p><?php else: ?>
-<div class="an-sc"><table class="report-table bp-table" id="anK"><thead><tr>
+<div class="an-sc" id="anKS"><table class="report-table bp-table" id="anK"><thead><tr>
     <th>Pay code</th><th class="num">Lines</th><th class="num" title="Workbook amount">Workbook</th><th class="num" title="Paymate amount">Paymate</th><th class="num" title="Difference">Diff</th><th class="num" title="Lines where the workbook and Paymate do not agree on the amount or one side is missing">Differ</th></tr>
 <tr class="bp-total"><td>Total</td><td class="num"><?= $kL ?></td><td class="num"><?= h(bp_money($kW)) ?></td><td class="num"><?= h(bp_money($kJ)) ?></td><td class="num"><?= h(bp_money(round($kW - $kJ, 2))) ?></td><td class="num"><?= $kF ?: '' ?></td></tr></thead><tbody>
-<?php foreach ($byK as $r): $d = round((float)$r['Wb'] - (float)$r['Jn'], 2); ?>
-    <tr><td><?= h($r['Code']) ?></td><td class="num"><?= (int)$r['Lines'] ?></td><td class="num"><?= h(bp_money($r['Wb'])) ?></td><td class="num"><?= h(bp_money($r['Jn'])) ?></td><td class="num<?= abs($d) >= 0.02 ? ' bad' : '' ?>"><?= h(bp_money($d)) ?></td><td class="num<?= (int)$r['NotOk'] ? ' bad' : '' ?>"><?= (int)$r['NotOk'] ?: '' ?></td></tr>
+<?php foreach ($byK as $ki => $r): $d = round((float)$r['Wb'] - (float)$r['Jn'], 2); ?>
+    <tr><td data-v="<?= h($r['Code']) ?>"><button type="button" class="an-code" data-k="<?= $ki ?>" title="Show the drivers paid this code"><?= h($r['Code']) ?></button></td><td class="num"><?= (int)$r['Lines'] ?></td><td class="num"><?= h(bp_money($r['Wb'])) ?></td><td class="num"><?= h(bp_money($r['Jn'])) ?></td><td class="num<?= abs($d) >= 0.02 ? ' bad' : '' ?>"><?= h(bp_money($d)) ?></td><td class="num<?= (int)$r['NotOk'] ? ' bad' : '' ?>"><?= (int)$r['NotOk'] ?: '' ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
+<div class="an-sc" id="anKDS" hidden><table class="report-table bp-table" id="anKD"><thead><tr>
+    <th>Driver</th><th class="x">Emp #</th><th class="num" title="Pay periods with this code">Periods</th><th class="num" title="Hours, miles or count, from the workbook (from Paymate when the workbook has none)">Quantity</th><th class="num" title="Amount divided by quantity">Avg rate</th><th class="num" title="Workbook amount">Workbook</th><th class="num" title="Paymate amount">Paymate</th><th class="num" title="Difference">Diff</th><th class="num" title="Lines where the workbook and Paymate do not agree or one side is missing">Differ</th></tr>
+<tr class="bp-total" id="anKDT"></tr></thead><tbody></tbody></table></div>
+<?php   // the drivers of each code, ready for the click: [name, emp, periods, quantity, avg rate, workbook, Paymate, difference, lines that differ, pay detail id (one sheet only)]
+    $kq = fn($v) => abs((float)$v) < 0.005 ? '' : rtrim(rtrim(number_format((float)$v, 2), '0'), '.'); $kr = fn($r) => abs((float)$r['Qty']) < 0.005 ? '' : '$' . number_format((float)$r['QtyAmt'] / (float)$r['Qty'], 4);
+    $kRow = fn($r) => [$kq($r['Qty']), $kr($r), bp_money($r['Wb']), bp_money($r['Jn']), bp_money(round((float)$r['Wb'] - (float)$r['Jn'], 2)), (int)$r['NotOk'] ?: ''];
+    $kj = []; foreach ($byK as $r) { $ds = $r['D']; usort($ds, fn($a, $b) => max((float)$b['Wb'], (float)$b['Jn']) <=> max((float)$a['Wb'], (float)$a['Jn']));
+        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')]), 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], (string)$x['Emp'], (int)$x['Periods']], $kRow($x), [(int)$x['Periods'] === 1 && (int)$x['Lines'] === 1 ? (int)$x['Sid'] : 0]), $ds)]; } ?>
+<script>
+(function () {   // click a pay code: the same tile shows its drivers for the periods chosen at the top
+  var K = <?= json_encode($kj, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>, U = <?= json_encode(BASE_URL . '/payroll/driver-pay/detail.php?s=', JSON_HEX_TAG) ?>, R = <?= json_encode($fp !== '' ? bp_date($fp) : $n . ' pay periods', JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+  var g = function (i) { return document.getElementById(i); }, T = g("anKT"), H = T.innerHTML, t = g("anKD");
+  function cell(tr, v, c) { var d = tr.insertCell(); d.textContent = v; if (c) d.className = c; return d; }
+  function back() { g("anKDS").hidden = true; g("anKS").hidden = false; g("anKB").hidden = true; T.innerHTML = H; }
+  function show(i) {
+    var k = K[i], tb = t.tBodies[0], tot = g("anKDT"); tb.textContent = ""; tot.textContent = "";
+    Array.prototype.forEach.call(t.tHead.rows[0].cells, function (h) { h.classList.remove("s-asc", "s-desc"); });
+    cell(tot, "Total"); cell(tot, "", "x"); cell(tot, ""); k.t.forEach(function (v) { cell(tot, v, "num"); });
+    k.d.forEach(function (r) {
+      var tr = tb.insertRow(), a, c = cell(tr, r[9] ? "" : r[0]); c.setAttribute("data-v", r[0]);
+      if (r[9]) { a = document.createElement("a"); a.className = "bp-link"; a.href = U + r[9]; a.textContent = r[0]; c.appendChild(a); }
+      cell(tr, r[1], "x"); cell(tr, r[2], "num"); for (var j = 3; j < 9; j++) cell(tr, r[j], "num" + ((j === 7 && Math.abs(parseFloat(r[j].replace(/[^0-9.]/g, ""))) >= 0.02) || (j === 8 && r[j]) ? " bad" : ""));
+    });
+    T.textContent = k.c + " "; var m = document.createElement("small"); m.textContent = k.d.length + (k.d.length === 1 ? " driver" : " drivers") + " \u00b7 " + R; T.appendChild(m);
+    g("anKS").hidden = true; g("anKDS").hidden = false; g("anKB").hidden = false; g("anKDS").scrollTop = 0; t.style.setProperty("--an-th", t.tHead.rows[0].cells[0].offsetHeight + "px");
+  }
+  g("anK").addEventListener("click", function (e) { var b = e.target.closest(".an-code"); if (b) show(+b.getAttribute("data-k")); });
+  g("anKB").addEventListener("click", back);
+})();
+</script>
 <?php endif; ?></div>
 
 <div class="fx-card"><div class="an-h"><span>Differences <small><?= count($diffs) ?> to look at · total <?= h(bp_money($aw)) ?></small></span><button type="button" class="fs-xb an-xb" data-open="0">Expand</button></div>
@@ -210,7 +252,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 Array.prototype.forEach.call(document.querySelectorAll(".an-sc table"), function (t) { var th = t.querySelector("thead th"); if (th) t.style.setProperty("--an-th", th.offsetHeight + "px"); });
 Array.prototype.forEach.call(document.querySelectorAll(".an-xb"), function (b) { b.addEventListener("click", function () { var c = b.closest(".fx-card"), on = c.classList.toggle("open"); b.textContent = on ? "Collapse" : "Expand"; c.parentNode.classList.toggle("has-open", on); }); });
 </script>
-<?php bp_sort_js(['anP', 'anD', 'anK', 'anX']); ?>
+<?php bp_sort_js(['anP', 'anD', 'anK', 'anKD', 'anX']); ?>
 <?php endif; ?>
 <?php payroll_shell_end(); ?>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
