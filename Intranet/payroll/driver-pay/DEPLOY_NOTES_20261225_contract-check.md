@@ -6,7 +6,7 @@ Company driver pay against the union contract (dbo.UnionContractRate, sql/285-28
 - Changed: `includes/page-notes.php`, `payroll/driver-pay/index.php` (Contract column, Contract check row under By status), `payroll/driver-pay/detail.php` (Contract check section), `payroll/contracts/index.php` (opens on a clause with ?q=24.1)
 - New: `assets/table-sort.js` (sortable headers for tables with class `js-sort`: the driver's pay page and the contract rate and document tables)
 - Changed: `lists/driver-assets/index.php`, `save.php` (Lead column and tile)
-- `payroll/driver-pay/detail.php`: the page ends where the menu does (sections scroll inside); each tile's note moved into its header; weekdays in the daily rows were wrong (the date was read without CONVERT)
+- `payroll/driver-pay/detail.php`: the page ends where the menu does (sections scroll inside); each tile's note moved into its header; Contract check and Daily rows sit side by side, and Daily rows leaves out the columns with nothing in them; weekdays in the daily rows were wrong (the date was read without CONVERT)
 
 ## Deploy
 1. Compare the live `lists/driver-assets/index.php` and `save.php`, and `payroll/driver-pay/index.php` and `detail.php` (compared 2026-12-25: same) with the repo before replacing them. Keep the live copies as the backup.

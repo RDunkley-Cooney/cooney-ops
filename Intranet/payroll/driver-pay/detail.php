@@ -120,14 +120,14 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 #dtStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:6px !important; background:none !important; border:0 !important; margin:0 !important; padding:0 !important; height:auto !important; min-height:0 !important;}
 #dtStats .stat{display:block !important; box-sizing:border-box !important; background:#fff !important; border:1px solid var(--line,#e1e6ef) !important; border-top:3px solid #cfd7e4 !important; border-radius:8px !important; box-shadow:0 1px 3px rgba(20,40,70,.08) !important; padding:3px 8px 4px !important; min-width:0 !important; height:auto !important; min-height:0 !important; flex:none !important;}
 #dtStats .stat .k{white-space:nowrap !important; font-size:9.5px !important; letter-spacing:.03em !important; overflow:hidden; text-overflow:ellipsis;} #dtStats .stat .v{font-size:16px !important; font-family:inherit !important;} #dtStats .stat .v.flag{color:#b23a2e;}
-.fx-stack > .fx-card.dt-info, .fx-stack > .fx-card.dt-days, .dt-two > .fx-card { flex: none !important; min-width: 0; padding: 8px 12px; box-sizing: border-box; }
+.fx-stack > .fx-card.dt-info, .dt-two > .fx-card { flex: none !important; min-width: 0; padding: 8px 12px; box-sizing: border-box; }
 .dt-info { display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: flex-start; }
 .dt-info > div { display: flex; flex-direction: column; min-width: 0; }
 .dt-info b { font-size: 9.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #5b6b7f; white-space: nowrap; line-height: 1.3; }
 .dt-info span { font-size: 13px; font-weight: 600; white-space: nowrap; line-height: 1.4; }
 .dt-info .dt-who span { font-size: 17px; font-weight: 700; } .dt-info em { font-style: normal; font-size: 12px; font-weight: 600; color: #5b6b7f; }
 .dt-note { font-size: 12px; color: #5b6b7f; margin: 6px 0 0; } .dt-info .dt-note b { font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; color: #1f2937; }
-.fx-stack > .fx-card.dt-con { flex: none !important; min-width: 0; padding: 8px 12px; box-sizing: border-box; } .dt-con td.wrap { white-space: normal; min-width: 160px; }
+.dt-con td.wrap { white-space: normal; min-width: 160px; }
 .pc-p { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 10px; border-radius: 10px; background: #e6e8ec; color: #5b6472; } .pc-ok { background: #dcefe3; color: #1f6b3a; } .pc-below { background: #fbe3e1; color: #a3231d; } .pc-above, .pc-check { background: #fdf0d5; color: #8a5a00; }
 .dt-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; align-items: stretch; }
 .dt-one { grid-template-columns: minmax(0, 1fr); }
@@ -145,11 +145,10 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 .fx-stack .fx-card.open .dt-sc { max-height: none; }
 .fx-stack.fx-fit { padding-bottom: 13px; }   /* level with the bottom of the menu */
 /* In a normal window the page ends where the menu does: the sections share the room that is left and scroll inside. A small window scrolls the whole page as before. */
-.fx-stack.fx-fit > .dt-two, .fx-stack.fx-fit > .fx-card.dt-con { flex: 0 1 auto !important; min-height: 104px; } .fx-stack.fx-fit > .fx-card.dt-days { flex: 1 1 auto !important; min-height: 104px; }
+.fx-stack.fx-fit > .dt-two { flex: 0 1 auto !important; min-height: 104px; } .fx-stack.fx-fit > .dt-two.dt-low { flex: 1 1 auto !important; }
 .fx-stack.fx-fit > .dt-two { grid-template-rows: minmax(0, 1fr); } .fx-stack.fx-fit > .dt-two > .fx-card { min-height: 0; overflow: hidden; }
-.fx-stack.fx-fit > .fx-card.dt-con, .fx-stack.fx-fit > .fx-card.dt-days { display: flex; flex-direction: column; overflow: hidden; }
 .fx-stack.fx-fit .dt-h, .fx-stack.fx-fit .dt-note { flex: none; } .fx-stack.fx-fit .dt-sc { max-height: none; min-height: 0; }
-.fx-stack.fx-fit > .fx-card.open, .fx-stack.fx-fit > .dt-two.has-open-in { flex: 1 1 0 !important; height: auto; } .fx-stack.fx-fit > .dt-two > .fx-card.open { height: auto; }
+.fx-stack.fx-fit > .dt-two.has-open-in { flex: 1 1 0 !important; height: auto; } .fx-stack.fx-fit > .dt-two > .fx-card.open { height: auto; }
 .fx-stack.fx-fit.has-open > :not(.open):not(.has-open-in):not(#dtStats):not(.dbx-head) { display: none; }
 </style>
 <?php if ($err !== ''): ?><div class="fx-card"><p class="empty"><?= h($err) ?></p></div><?php endif; ?>
@@ -192,6 +191,13 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <?php endif; ?>
 </div>
 
+<?php // Contract check and Daily rows side by side (one alone takes the full width). Daily shows only the columns that hold something in this period.
+$hasCon = $pcErr !== '' || $pc; $dCols = [];
+foreach (['Hours' => 'Hours', 'TrainingHours' => 'Training', 'StatHours' => 'Stat', 'CdnMiles' => 'CDN mi', 'CdnLoadedMiles' => 'CDN loaded', 'CdnEmptyMiles' => 'CDN empty', 'UsMiles' => 'US mi', 'UsLoadedMiles' => 'US loaded', 'UsEmptyMiles' => 'US empty', 'BTrainMiles' => 'B-train mi', 'TankUnloads' => 'Unloads', 'BorderCrossings' => 'Border', 'TruckWash' => 'Wash', 'WeekendUnder6' => 'Wkend <6', 'WeekendOver6' => 'Wkend >6'] as $c => $t)
+    foreach ($days as $d) if ((float)$d[$c] != 0.0) { $dCols[$c] = $t; break; }
+$dNote = (bool)array_filter($days, fn($d) => trim((string)$d['Note']) !== '');
+if ($hasCon || $days): ?><div class="dt-two dt-low<?= $hasCon && $days ? '' : ' dt-one' ?>">
+<?php endif; ?>
 <?php if ($pcErr !== ''): ?><div class="fx-card dt-con"><div class="dt-h"><span>Contract check</span></div><p class="dt-note">Couldn't check this pay against the contract. <?= h($pcErr) ?></p></div>
 <?php elseif ($pc): $cu = BASE_URL . '/payroll/contracts/?c=' . $pc['cid']; ?>
 <div class="fx-card dt-con"><div class="dt-h"><span>Contract check: Local <?= h($pc['local']) ?> <small><?= $pc['assumed'] ? 'no local on the workbook, checked as a West driver &middot; ' : '' ?><?= $pc['journal'] ? '' : 'not in Paymate yet, so the workbook is checked &middot; ' ?><a href="<?= h($cu) ?>">Open the contract</a></small></span><?php if ($pc['lines']): ?><small class="dt-hn" title="Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections and bereavement.">Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections and bereavement.</small><button type="button" class="fs-xb dt-xb">Expand</button><?php endif; ?></div>
@@ -206,12 +212,13 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <?php endif; ?>
 <?php if ($days): ?>
 <div class="fx-card dt-days"><div class="dt-h"><span>Daily rows from the workbook <small><?= count($days) ?> days</small></span><button type="button" class="fs-xb dt-xb">Expand</button></div>
-<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Date</th><th class="num">Hours</th><th class="num">Training</th><th class="num">Stat</th><th class="num">CDN mi</th><th class="num">CDN loaded</th><th class="num">CDN empty</th><th class="num">US mi</th><th class="num">US loaded</th><th class="num">US empty</th><th class="num">B-train mi</th><th class="num">Unloads</th><th class="num">Border</th><th class="num">Wash</th><th class="num">Wkend &lt;6</th><th class="num">Wkend &gt;6</th><th>Note</th></tr></thead><tbody>
+<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Date</th><?php foreach ($dCols as $t): ?><th class="num"><?= h($t) ?></th><?php endforeach; ?><?php if ($dNote): ?><th>Note</th><?php endif; ?></tr></thead><tbody>
 <?php foreach ($days as $d): ?>
-    <tr><td data-s="<?= h(str_replace('-', '', d10($d['WorkDate']))) ?>"><?= h(date('D, M j', strtotime(d10($d['WorkDate'])))) ?></td><?php foreach (['Hours','TrainingHours','StatHours','CdnMiles','CdnLoadedMiles','CdnEmptyMiles','UsMiles','UsLoadedMiles','UsEmptyMiles','BTrainMiles','TankUnloads','BorderCrossings','TruckWash','WeekendUnder6','WeekendOver6'] as $c): ?><td class="num"><?= q($d[$c]) ?></td><?php endforeach; ?><td><?= h($d['Note']) ?></td></tr>
+    <tr><td data-s="<?= h(str_replace('-', '', d10($d['WorkDate']))) ?>"><?= h(date('D, M j', strtotime(d10($d['WorkDate'])))) ?></td><?php foreach ($dCols as $c => $t): ?><td class="num"><?= q($d[$c]) ?></td><?php endforeach; ?><?php if ($dNote): ?><td><?= h($d['Note']) ?></td><?php endif; ?></tr>
 <?php endforeach; ?>
 </tbody></table></div></div>
 <?php endif; ?>
+<?php if ($hasCon || $days): ?></div><?php endif; ?>
 
 <script>
 (function () {   // Expand pills: the tile fills the page; Collapse brings the others back
