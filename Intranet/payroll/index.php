@@ -87,6 +87,12 @@ $tiles[] = [BASE_URL . '/payroll/imports.php', 'Pay Period Imports', ($im['B'] =
 if ($im['B'] !== '') $hs['Broker pay import current'] = [$bOld ? 0 : 1, 1];
 if ($im['D'] !== '') $hs['Driver pay import current'] = [$dOld ? 0 : 1, 1];
 
+// ---- 7. Union Contracts ----
+$uc = [];
+try { $uc = $one("SELECT LocalNo, Status, CONVERT(varchar(10), ExpiryDate, 23) AS X FROM dbo.UnionContract ORDER BY LocalNo"); } catch (Throwable $e) { }   // sql/285 not run yet: the tile says No data
+$tiles[] = [BASE_URL . '/payroll/contracts/', 'Union Contracts', $uc ? 'ok' : 'na', $uc ? count($uc) . (count($uc) === 1 ? ' contract' : ' contracts') : 'No data',
+    array_map(function ($c) use ($fd) { return ['Local ' . $c['LocalNo'] . ': ' . strtolower((string)$c['Status']), $c['X'] ? 'to ' . $fd($c['X']) : '-']; }, array_slice($uc, 0, 8)) ?: [['Contracts', '0']], null, 'payroll-contracts'];
+
 // ---- Overall payroll health: the average of the shares above that have data ----
 $hsFr = []; foreach ($hs as $l0 => [$g0, $t0]) if ($t0 > 0) $hsFr[$l0] = max(0, min(1, $g0 / $t0));
 $hsScore = $hsFr ? (int)round(array_sum($hsFr) / count($hsFr) * 100) : 0; $hsTone = !$hsFr ? 'na' : ($hsScore >= 90 ? 'ok' : ($hsScore >= 60 ? 'warn' : 'bad'));

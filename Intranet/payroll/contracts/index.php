@@ -1,0 +1,151 @@
+<?php
+/**
+ * Payroll > Union Contracts: a local's contract split into its articles and clauses, the rates it sets, and the PDF copies.
+ * ?c=<ContractID>, ?t=text | driver | broker | docs. Read only (report_ro): dbo.UnionContract, UnionContractClause, UnionContractRate, UnionContractDocument (sql/285, 286).
+ * PDFs are opened through doc.php and stored through doc-save.php.
+ */
+$pageTitle = 'Union Contracts';
+require __DIR__ . '/../../includes/functions.php';
+require_page_access('payroll-contracts');
+require __DIR__ . '/lib.php';
+$err = ''; $cons = []; $con = null; $clauses = []; $rates = ['Driver' => [], 'Broker' => []]; $docs = [];
+$tabs = ['text' => 'Agreement', 'driver' => 'Company driver rates', 'broker' => 'Broker rates', 'docs' => 'Documents'];
+$tab = isset($tabs[$_GET['t'] ?? '']) ? $_GET['t'] : 'text';
+try {
+    $pdo = get_pdo();
+    $cons = $pdo->query("SELECT ContractID, LocalNo, UnionName, Terminal, Status, StartsConfirmed, Notes, CONVERT(varchar(10), RatifiedDate, 23) AS Rat, CONVERT(varchar(10), EffectiveDate, 23) AS Eff, CONVERT(varchar(10), ExpiryDate, 23) AS Ex
+        FROM dbo.UnionContract ORDER BY LocalNo, EffectiveDate DESC")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($cons as $x) if ((int)$x['ContractID'] === (int)($_GET['c'] ?? 0)) $con = $x;
+    if (!$con && $cons) $con = $cons[0];
+    if ($con) {
+        $cid = (int)$con['ContractID'];
+        if ($tab === 'text') {
+            foreach ($pdo->query("SELECT Part, Section, ArticleNo, ArticleTitle, ClauseNo, Body, IsPay, SourcePage FROM dbo.UnionContractClause WHERE ContractID = $cid ORDER BY SortOrder, Seq")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $a = $r['ArticleNo']; $n = $r['ClauseNo'];
+                if (!isset($clauses[$a])) $clauses[$a] = ['title' => $r['ArticleTitle'], 'section' => $r['Section'], 'pay' => 0, 'c' => []];
+                if (isset($clauses[$a]['c'][$n])) $clauses[$a]['c'][$n]['body'] .= "\n" . $r['Body'];   // a long clause carries on in Seq 2, 3 ...
+                else $clauses[$a]['c'][$n] = ['body' => $r['Body'], 'pay' => (int)$r['IsPay'], 'page' => $r['SourcePage']];
+                if ((int)$r['IsPay']) $clauses[$a]['pay'] = 1;
+            }
+        } elseif ($tab === 'docs') {
+            $docs = $pdo->query("SELECT DocID, Title, FileName, SizeBytes, IsCurrent, UploadedBy, CONVERT(varchar(10), UploadedAt, 23) AS At FROM dbo.UnionContractDocument WHERE ContractID = $cid AND IsComplete = 1 ORDER BY IsCurrent DESC, DocID DESC")->fetchAll(PDO::FETCH_ASSOC);
+        } else {
+            foreach ($pdo->query("SELECT Part, RateCode, Title, Period, CONVERT(varchar(10), EffectiveDate, 23) AS Eff, Amount, Unit, MilesFrom, ClauseNo, Note FROM dbo.UnionContractRate WHERE ContractID = $cid ORDER BY SortOrder")->fetchAll(PDO::FETCH_ASSOC) as $r) $rates[$r['Part']][] = $r;
+        }
+    }
+} catch (Throwable $e) { $err = safe_err($e); }
+$msg = ''; if (!empty($_SESSION['uc_err'])) { $msg = (string)$_SESSION['uc_err']; unset($_SESSION['uc_err']); }
+$ok = ['upload' => 'Document stored.', 'retire' => 'Document retired. The copy is kept.'][$_GET['done'] ?? ''] ?? '';
+$self = BASE_URL . '/payroll/contracts/';
+$breadcrumb = '<a href="' . BASE_URL . '/payroll/">Payroll</a> / Union Contracts';
+require __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/payroll-shell.php';
+payroll_shell_start('payroll-contracts');
+$ctl = '';
+if (count($cons) > 1) {
+    $ctl = '<div class="dbx-ctl"><select id="ucC" class="month-select" title="Contract">';
+    foreach ($cons as $x) $ctl .= '<option value="' . (int)$x['ContractID'] . '"' . ($x === $con ? ' selected' : '') . '>Local ' . h($x['LocalNo']) . ' (' . h(substr((string)$x['Eff'], 0, 4) . ' to ' . substr((string)$x['Ex'], 0, 4)) . ')</option>';
+    $ctl .= '</select></div>';
+}
+payroll_shell_head('Union Contracts', $ctl);
+// the start date of a rate; a date the contract leaves open is marked until payroll confirms it
+$start = function (?string $d) use ($con) { if (!$d) return 'Start date not set'; $s = 'From ' . uc_date($d); return $con && !(int)$con['StartsConfirmed'] && $d === $con['Rat'] ? $s . ' (assumed)' : $s; };
+// One table for rates that change by period: a row per rate, a column per period
+$periodTable = function (array $list, string $first) use ($start) {
+    $cols = []; $rows = [];
+    foreach ($list as $r) { $cols[$r['Period']] = $r['Eff']; $k = $r['RateCode'] . '|' . $r['Title']; if (!isset($rows[$k])) $rows[$k] = ['t' => $r['Title'], 'cl' => $r['ClauseNo'], 'note' => '', 'v' => []]; $rows[$k]['v'][$r['Period']] = uc_amount($r['Amount'], $r['MilesFrom'] !== null ? 'each' : $r['Unit']); if ($r['Note']) $rows[$k]['note'] = $r['Note']; }
+    $band = $list[0]['MilesFrom'] !== null;
+    echo '<table class="report-table uc-t"><thead><tr><th>' . h($first) . '</th>';
+    foreach ($cols as $p => $d) echo '<th class="n">' . h($p) . '<small>' . h($p === 'Previous' ? 'Before this contract' : $start($d)) . '</small></th>';
+    echo ($band ? '' : '<th>Clause</th>') . '<th>Note</th></tr></thead><tbody>';
+    foreach ($rows as $r) { echo '<tr><td>' . h($r['t']) . '</td>'; foreach ($cols as $p => $d) echo '<td class="n">' . h($r['v'][$p] ?? '') . '</td>'; echo ($band ? '' : '<td>' . h($r['cl']) . '</td>') . '<td class="dim">' . h($r['note']) . '</td></tr>'; }
+    echo '</tbody></table>';
+};
+?>
+<style>
+  .uc-strip{flex:none !important; display:flex; flex-wrap:wrap; gap:4px 26px; align-items:baseline; padding:8px 16px !important; font-size:13px;} .uc-strip b{font-size:15px; color:var(--navy);} .uc-strip span{white-space:nowrap;} .uc-strip .dim,.uc-t .dim,.uc-m{color:var(--ink-soft);}
+  .uc-pill{display:inline-block; font-size:11px; font-weight:600; padding:1px 10px; border-radius:10px; background:#fdf0d5; color:#8a5a00;} .uc-pill.ok{background:#dcefe3; color:#1f6b3a;}
+  .uc-tabs{flex:none; display:flex; flex-wrap:wrap; gap:6px; align-items:center;} .uc-tabs a{padding:4px 14px; border:1px solid var(--line); border-radius:6px; background:var(--panel,#fff); color:var(--accent); font-size:13px; font-weight:600; text-decoration:none;} .uc-tabs a.on{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .uc-tabs .sp{flex:1;} .uc-tabs input[type=text]{width:220px; height:28px; box-sizing:border-box; padding:2px 8px; border:1px solid #c9d1de; border-radius:6px; font:inherit; font-size:13px; background:#fff; color:#1b2430;} .uc-tabs label{font-size:13px; display:inline-flex; gap:5px; align-items:center;}
+  .uc-two{display:grid; grid-template-columns:290px minmax(0,1fr); gap:6px; flex:1 1 auto; min-height:0;} .uc-two > .fx-card{overflow:auto; min-height:0;}
+  .uc-list{padding:4px 6px 12px !important;} .uc-list h4{margin:12px 8px 3px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft);} .uc-list a{display:flex; gap:8px; padding:3px 8px; border-radius:6px; font-size:13px; line-height:1.35; color:inherit; text-decoration:none;} .uc-list a i{font-style:normal; min-width:20px; color:var(--ink-soft); font-variant-numeric:tabular-nums;} .uc-list a:hover{background:#f1f5fb;} .uc-list a.on{background:#e4eefb; font-weight:700;}
+  .uc-art{max-width:860px; margin:0 0 26px;} .uc-art h3{margin:4px 0 8px; font-size:16px; color:var(--navy);} .uc-cl{display:grid; grid-template-columns:120px minmax(0,1fr); gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; line-height:1.5;} .uc-cl .no{font-weight:700;} .uc-cl .no small{display:block; font-weight:400; color:var(--ink-soft); font-size:11.5px;} .uc-cl p{margin:0 0 7px;} .uc-cl p:last-child{margin:0;} .uc-cl p.in{padding-left:18px;}
+  .uc-pay{display:inline-block; font-size:10.5px; font-weight:700; padding:0 7px; border-radius:8px; background:#e4eefb; color:#2b5d8a;} mark{background:#ffe9a8; color:inherit; padding:0;}
+  .uc-main{overflow:auto; min-height:0;} .uc-main h3{margin:16px 0 6px; font-size:14px; color:var(--navy);} .uc-main h3:first-child{margin-top:2px;} .uc-t{border-collapse:collapse;} .uc-t th,.uc-t td{padding:4px 14px 4px 8px; font-size:13px; text-align:left; vertical-align:top;} .uc-t th.n,.uc-t td.n{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;} .uc-t th small{display:block; font-weight:400; text-transform:none; letter-spacing:0;}
+  .uc-f{max-width:460px;} .uc-f label{display:block; font-size:12px; font-weight:600; margin:8px 0 2px;} .uc-f input[type=text],.uc-f select{width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:4px 6px; border:1px solid #c9d1de; border-radius:6px;} .uc-b{font:inherit; font-size:12px; font-weight:600; padding:3px 12px; border:1px solid var(--accent); border-radius:6px; background:var(--accent); color:#fff; cursor:pointer;} .uc-b.l{background:none; color:#b23a2e; border-color:#d9b1ab; padding:0 8px;}
+  .uc-msg{flex:none; padding:6px 12px; border-radius:6px; font-size:13px; background:#e7f5ee; color:#1f7a4d;} .uc-msg.bad{background:#fbeaea; color:#b23a2e;}
+  @media (max-width:900px){ .uc-two{grid-template-columns:1fr;} .uc-list{max-height:240px;} .uc-cl{grid-template-columns:1fr; gap:2px;} }
+</style>
+<?php if ($err): ?><div class="fx-card"><div class="load-error"><strong>Couldn't load the contracts.</strong><br><?= h($err) ?></div></div>
+<?php elseif (!$con): ?><div class="fx-card"><div class="empty-state">No contracts yet. Run sql/286 to add Local 879.</div></div>
+<?php else: ?>
+<div class="fx-card uc-strip"><b>Local <?= h($con['LocalNo']) ?></b><span><?= h($con['UnionName']) ?></span><?php if ($con['Terminal']): ?><span><span class="dim">Terminal</span> <?= h($con['Terminal']) ?></span><?php endif; ?>
+  <span><span class="dim">In effect</span> <?= h(uc_date($con['Eff'])) ?> to <?= h(uc_date($con['Ex'])) ?></span><span class="uc-pill<?= $con['Status'] === 'Signed' ? ' ok' : '' ?>"><?= h($con['Status']) ?><?= $con['Status'] === 'Voted in' ? ', signed copy to come' : '' ?></span><?php if ($con['Rat']): ?><span><span class="dim">Voted in</span> <?= h(uc_date($con['Rat'])) ?></span><?php endif; ?></div>
+<?php if ($msg !== ''): ?><div class="uc-msg bad"><?= h($msg) ?></div><?php elseif ($ok !== ''): ?><div class="uc-msg"><?= h($ok) ?></div><?php endif; ?>
+<div class="uc-tabs"><?php foreach ($tabs as $k => $v): ?><a href="<?= h($self . '?c=' . $cid . '&t=' . $k) ?>"<?= $k === $tab ? ' class="on"' : '' ?>><?= h($v) ?></a><?php endforeach; ?>
+  <?php if ($tab === 'text'): ?><span class="sp"></span><label><input type="checkbox" id="ucP"> Pay clauses only</label><input type="text" id="ucQ" placeholder="Search words or clause number" title="Search"><?php endif; ?></div>
+<?php if ($tab === 'text'): ?>
+<div class="uc-two">
+  <nav class="fx-card uc-list" id="ucL" aria-label="Articles"><?php
+    $bySec = []; foreach ($clauses as $a => $x) $bySec[$x['section']][$a] = $x;
+    $ord = array_flip(['Pay and hours', 'Vacation, holidays and leave', 'Pension, benefits and allowances', 'Seniority, dispatch and jobs', 'Union and grievances', 'Discipline and termination', 'Safety and equipment', 'General']);   // pay first; anything else (the appendices) after
+    uksort($bySec, function ($p, $q) use ($ord) { return ($ord[$p] ?? 99) - ($ord[$q] ?? 99); });
+    foreach ($bySec as $s => $list): ?><div class="g"><h4><?= h($s) ?></h4><?php foreach ($list as $a => $x): ?><a href="#a<?= h($a) ?>" data-a="<?= h($a) ?>"><i><?= h($a) ?></i><span><?= h($x['title']) ?></span></a><?php endforeach; ?></div><?php endforeach; ?></nav>
+  <div class="fx-card" id="ucT"><?php foreach ($clauses as $a => $x): ?><section class="uc-art" id="a<?= h($a) ?>" data-a="<?= h($a) ?>" data-t="<?= h($x['title']) ?>"><h3><?= is_numeric($a) ? 'Article ' . h($a) . ': ' : '' ?><?= h($x['title']) ?></h3><?php foreach ($x['c'] as $n => $c): ?><div class="uc-cl" data-p="<?= $c['pay'] ?>"><div class="no"><span><?= h($n) ?></span><small><?php if ($c['pay']): ?><span class="uc-pay">Pay</span> <?php endif; ?>Page <?= h($c['page']) ?></small></div><div class="tx"><?php foreach (explode("\n", $c['body']) as $p): ?><p<?= preg_match('/^(\([a-z]\)|[a-z]\)|[a-z]\.|[ivx]+\.|- |\d(st|nd|rd|th) offense)/', $p) ? ' class="in"' : '' ?>><?= h($p) ?></p><?php endforeach; ?></div></div><?php endforeach; ?></section><?php endforeach; ?>
+    <div class="empty-state" id="ucE" style="display:none">No clause matches.</div></div>
+</div>
+<?php elseif ($tab === 'docs'): ?>
+<div class="fx-card uc-main">
+  <h3>Copies of the contract</h3>
+  <?php if (!$docs): ?><p class="uc-m">No PDF has been added yet.</p><?php else: ?><table class="report-table uc-t"><thead><tr><th>Document</th><th>File</th><th class="n">Size</th><th>Added</th><th>By</th><th></th></tr></thead><tbody><?php foreach ($docs as $d): ?><tr><td><a href="doc.php?id=<?= (int)$d['DocID'] ?>" download><?= h($d['Title']) ?></a><?= (int)$d['IsCurrent'] ? '' : ' <span class="dim">(retired)</span>' ?></td><td class="dim"><?= h($d['FileName']) ?></td><td class="n"><?= number_format($d['SizeBytes'] / 1024) ?> KB</td><td><?= h(uc_date($d['At'])) ?></td><td><?= h($d['UploadedBy']) ?></td><td><?php if ((int)$d['IsCurrent']): ?><form method="post" action="doc-save.php" onsubmit="return confirm('Retire this copy? It is kept, but no longer shown as current.');"><input type="hidden" name="c" value="<?= $cid ?>"><input type="hidden" name="do" value="retire"><input type="hidden" name="doc" value="<?= (int)$d['DocID'] ?>"><button class="uc-b l" type="submit">Retire</button></form><?php endif; ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+  <h3>Add a PDF</h3>
+  <form class="uc-f" method="post" action="doc-save.php" enctype="multipart/form-data"><input type="hidden" name="c" value="<?= $cid ?>"><input type="hidden" name="do" value="upload">
+    <label for="uf">File (PDF, 15 MB or less)</label><input id="uf" type="file" name="file" accept="application/pdf,.pdf" required>
+    <label for="ut">Title</label><input id="ut" type="text" name="title" maxlength="200" placeholder="Local 879 agreement, signed" required>
+    <label for="ur">Replaces</label><select id="ur" name="replaces"><option value="0">Nothing, it is a new document</option><?php foreach ($docs as $d) if ((int)$d['IsCurrent']): ?><option value="<?= (int)$d['DocID'] ?>"><?= h($d['Title']) ?></option><?php endif; ?></select>
+    <p style="margin:12px 0 0"><button class="uc-b" type="submit">Add the PDF</button></p></form>
+</div>
+<?php else: $list = $rates[$tab === 'driver' ? 'Driver' : 'Broker'];
+    $per = array_values(array_filter($list, function ($r) { return $r['Period'] !== '' && $r['MilesFrom'] === null; })); $band = array_values(array_filter($list, function ($r) { return $r['MilesFrom'] !== null; })); $one = array_values(array_filter($list, function ($r) { return $r['Period'] === ''; })); ?>
+<div class="fx-card uc-main">
+  <?php if (!$list): ?><p class="uc-m">This contract has no rates here.</p><?php endif; ?>
+  <?php if ($per): ?><h3>Hourly and mileage rates</h3><?php $periodTable($per, 'Rate'); endif; ?>
+  <?php if ($one): ?><h3><?= $tab === 'driver' ? 'Other pay rules' : 'Rates, fuel and deductions' ?></h3><table class="report-table uc-t"><thead><tr><th>Item</th><th class="n">Amount</th><th>Clause</th><th>Note</th></tr></thead><tbody><?php foreach ($one as $r): ?><tr><td><?= h($r['Title']) ?></td><td class="n"><?= h(uc_amount($r['Amount'], $r['Unit'])) ?></td><td><?= h($r['ClauseNo']) ?></td><td class="dim"><?= h($r['Note']) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+  <?php if ($band): ?><h3>Load rates, $ per tonne by distance</h3><?php $periodTable($band, 'Distance'); endif; ?>
+</div>
+<?php endif; ?>
+<?php endif; ?>
+<?php payroll_shell_end(); ?>
+<script>
+(function () {
+  var c = document.getElementById('ucC'); if (c) c.onchange = function () { location.href = '?c=' + c.value + '&t=<?= h($tab) ?>'; };
+  var T = document.getElementById('ucT'), L = document.getElementById('ucL'), Q = document.getElementById('ucQ'), P = document.getElementById('ucP'), E = document.getElementById('ucE'); if (!T) return;
+  var arts = [].slice.call(T.querySelectorAll('.uc-art')), links = {};
+  [].forEach.call(L.querySelectorAll('a'), function (a) { links[a.getAttribute('data-a')] = a; });
+  arts.forEach(function (s) { s._c = [].slice.call(s.querySelectorAll('.uc-cl')).map(function (el) { var ps = [].slice.call(el.querySelectorAll('.tx p')); return { el: el, no: el.querySelector('.no span').textContent.toLowerCase(), ps: ps, raw: ps.map(function (p) { return p.textContent; }), pay: el.getAttribute('data-p') === '1', hit: false }; }); });
+  function paint(c, q) {   // marks the search words; text nodes only, so nothing in the contract is read as HTML
+    c.ps.forEach(function (p, i) {
+      var t = c.raw[i], low = t.toLowerCase(), at = 0, k; p.textContent = '';
+      while (q && (k = low.indexOf(q, at)) >= 0) { p.appendChild(document.createTextNode(t.slice(at, k))); var m = document.createElement('mark'); m.textContent = t.slice(k, k + q.length); p.appendChild(m); at = k + q.length; }
+      p.appendChild(document.createTextNode(t.slice(at)));
+    }); c.hit = !!q;
+  }
+  function run() {
+    var q = Q.value.trim().toLowerCase(), isNo = /^\d+(\.\d*)?$/.test(q), n = 0;
+    arts.forEach(function (s) {
+      var ttl = !isNo && q !== '' && s.getAttribute('data-t').toLowerCase().indexOf(q) >= 0, any = false;
+      s._c.forEach(function (c) {
+        var byNo = isNo && (q.indexOf('.') < 0 ? c.no.split('.')[0] === q : (c.no + ' ').indexOf(q.replace(/\.$/, '') + (/\.$/.test(q) ? '.' : ' ')) === 0);
+        var txt = c.raw.join('\n').toLowerCase().indexOf(q) >= 0, show = (q === '' || byNo || ttl || txt) && (!P.checked || c.pay);
+        if (c.hit || q) paint(c, txt ? q : ''); c.el.style.display = show ? '' : 'none'; if (show) { any = true; n++; }
+      });
+      s.style.display = any ? '' : 'none'; var a = links[s.getAttribute('data-a')]; if (a) a.style.display = any ? '' : 'none';
+    });
+    [].forEach.call(L.querySelectorAll('.g'), function (g) { g.style.display = [].some.call(g.querySelectorAll('a'), function (a) { return a.style.display !== 'none'; }) ? '' : 'none'; });
+    E.style.display = n ? 'none' : ''; if (q) T.scrollTop = 0; spy();
+  }
+  function spy() { var top = T.getBoundingClientRect().top + 60, on = null; arts.forEach(function (s) { if (s.style.display !== 'none' && (!on || s.getBoundingClientRect().top <= top)) on = s; }); for (var k in links) links[k].className = on && on.getAttribute('data-a') === k ? 'on' : ''; }
+  Q.oninput = run; P.onchange = run; T.onscroll = spy; spy();
+})();
+</script>
+<?php require __DIR__ . '/../../includes/footer.php'; ?>

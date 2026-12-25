@@ -1095,6 +1095,18 @@ Check (in red) :: No Paymate line matches the amount for that period, or only pa
 ## Good to know
 Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
 
+=== payroll-contracts | Union Contracts | The union contracts, clause by clause, with the rates they set
+## What this shows
+One contract per local (pick it at the top when there is more than one). Agreement holds the contract's own wording, split into articles and clauses, with the discipline rules (Appendix A) and the independent contractor terms (Appendix B) at the end. Company driver rates and Broker rates list every rate and amount with the clause it comes from. Documents holds the PDF copies.
+## Finding something
+Pick an article on the left, or type in the search box: it looks through every clause, and a number such as 24.1 finds that clause. Tick Pay clauses only to see just the ones that affect somebody's pay. Page is the page of the PDF.
+## Start dates
+Assumed :: The contract does not give an exact start date for a rate, so the page shows the date we are using until payroll confirms it.
+Not set :: The contract names the rate (for example Year 2) but not when it starts.
+## Documents
+PDF only, 15 MB or less. Every upload and download is logged. When the signed copy arrives, add it and pick the old one under Replaces: the old copy is kept.
+> The page shows the contract and does not change it. The PDF is the official text; if the two differ, the PDF is right. This is payroll data: keep it to the people who need it.
+
 === payroll-imports | Pay Period Imports | Which pay periods have been imported, and which are missing
 ## What this page does
 Lists every pay period imported for broker pay (the CBS Owner Operator pay workbook) and for company driver pay (the two driver pay workbooks and the Paymate payroll journal), and points out any that look missing, so a skipped or partial import is caught before someone relies on the pay pages. Pay type filters to Company, Broker or both.
