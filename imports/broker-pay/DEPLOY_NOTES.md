@@ -119,10 +119,18 @@ Checked on the September 26 workbook (22 units, 327 payment lines, net pay $110,
 Already-loaded pay periods have no costs. To fill them, delete the period and re-import (the query is at the bottom
 of 01b).
 
-## Union local (2026-12-25)
-`BrokerPaySettlement.UnionLocal` holds the number from the "Local 879" side note on each unit's sheet, for the contract checks on Broker Pay.
-1. SSMS: `04_BrokerPay_AddUnionLocal.sql`.
-2. SYSTEMS-PC: rename `C:\PS1\Import-BrokerPay.ps1` to `Import-BrokerPay_20261225.bak`, copy the new one in, Unblock-File.
-3. Copy the workbooks for the pay periods ending December 5 and 19, 2026 from `Processed\` back into `C:\Imports\BrokerPay` and run Task 23. They log as Duplicate (nothing loads twice) with "Union local saved for N unit(s)".
-4. Run script 04 again: WithLocal is filled in. A unit whose sheet has no number after Local stays empty and is named in the log.
+## Union local, and payment lines left out (2026-12-25)
+**Union local:** `BrokerPaySettlement.UnionLocal` holds the number from the "Local 879" side note on each unit's sheet, for the contract checks on Broker Pay.
 
+**Payment lines left out:** the second stop of a split load has its own row with only a city and an amount. The import took it for the totals row
+and stopped, so the lines below it were never loaded (December 5, unit 844: 5 of 30 lines; December 19, unit 876: 1 of 23). Earnings, deductions and
+net pay were always right. The updated import reads that row as a payment line (no order number, note "Second stop of order ...") and adds the missing
+lines to a pay already loaded when its workbook is dropped in again. It adds lines only when the sheet's totals and the lines already loaded match.
+
+1. SSMS: `04_BrokerPay_AddUnionLocal.sql` (run it even if an earlier copy was run: it has a new grant). Its second result lists every pay with less in its lines than in its earnings, and the workbook.
+2. SYSTEMS-PC: rename `C:\PS1\Import-BrokerPay.ps1` to `Import-BrokerPay_20261225.bak`, copy the new one in, Unblock-File.
+3. Copy the workbooks for the pay periods ending December 5 and 19, 2026, and the ones the second result listed, from `Processed\` back into `C:\Imports\BrokerPay` and run Task 23. They log as Duplicate (nothing loads twice) with "Union local saved for N unit(s)" and "N payment line(s) added".
+4. Run script 04 again: WithLocal is filled in, and the second result is down to sheets that really differ (December 19, unit 868: order 794895 has $259.00 in Gross and $0 in Total). A unit whose sheet has no number after Local stays empty and is named in the log.
+5. lamp: `Intranet/payroll/brokers/DEPLOY_NOTES_20261225_contract-check.md`.
+
+Tested on both December workbooks: every sheet's lines add up to its earnings except 868. Not run against SQL Server.

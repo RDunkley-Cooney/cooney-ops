@@ -153,11 +153,11 @@ $periodTable = function (array $list, string $first) use ($start) {
     }); c.hit = !!q;
   }
   function run() {
-    var q = Q.value.trim().toLowerCase(), isNo = /^\d+(\.\d*)?$/.test(q), n = 0;
+    var q = Q.value.trim().toLowerCase(), isNo = /^\d+(\.\d*)?$/.test(q), isAp = /^[a-z]-\d+$/.test(q), n = 0;   // isAp: an appendix clause, like B-4
     arts.forEach(function (s) {
       var ttl = !isNo && q !== '' && s.getAttribute('data-t').toLowerCase().indexOf(q) >= 0, any = false;
       s._c.forEach(function (c) {
-        var byNo = isNo && (q.indexOf('.') < 0 ? c.no.split('.')[0] === q : (c.no + ' ').indexOf(q.replace(/\.$/, '') + (/\.$/.test(q) ? '.' : ' ')) === 0);
+        var byNo = isAp ? (c.no + ' ').indexOf(q + ' ') === 0 : isNo && (q.indexOf('.') < 0 ? c.no.split('.')[0] === q : (c.no + ' ').indexOf(q.replace(/\.$/, '') + (/\.$/.test(q) ? '.' : ' ')) === 0);
         var txt = c.raw.join('\n').toLowerCase().indexOf(q) >= 0, show = (q === '' || byNo || ttl || txt) && (!P.checked || c.pay) && (!O || !O.checked || c.ch);
         if (c.hit || q) paint(c, txt ? q : ''); c.el.style.display = show ? '' : 'none'; if (show) { any = true; n++; }
       });

@@ -55,7 +55,8 @@
         or from the file name
     Duplicate: a unit + pay period already loaded is skipped (WARNING); the
     others in the file still load. A re-dropped file loads nothing, but fills
-    in the union local of settlements that have none (2026-12-25).
+    in the union local of settlements that have none, and adds payment lines
+    that an earlier version left out (after a split load) (2026-12-25).
     Carried forward: a unit sheet identical to the unit's previous loaded
     settlement (same driver, totals, payment lines and fuel; a sheet payroll
     didn't clear) is loaded with a WARNING and reviewed on the intranet
@@ -656,8 +657,12 @@ function Read-UnitSheet {
         $order = Get-CellText $Sheet $r $pc.Order
         $dt = $(if ($pc.Date) { Get-CellDate $Sheet $r $pc.Date } else { $null })
         $tractor = $(if ($pc.Tractor) { Get-CellText $Sheet $r $pc.Tractor } else { $null })
-        if (-not $order -and -not $dt -and -not $tractor) {
-            # the totals row (amounts, no order / date / tractor) ends the table
+        # 2026-12-25: the second stop of a split load has its own row with only the cities and an amount. It is a payment line,
+        # not the totals row (which has no cities); before this, the lines below it were left out.
+        $split = $(if (-not $order -and -not $dt -and -not $tractor -and $lines.Count -gt 0) {
+            (($pc.Shipper -and (Get-CellText $Sheet $r $pc.Shipper)) -or ($pc.Consignee -and (Get-CellText $Sheet $r $pc.Consignee))) -and $null -ne (Get-CellNumber $Sheet $r $pc.Gross) } else { $false })
+        if (-not $order -and -not $dt -and -not $tractor -and -not $split) {
+            # the totals row (amounts, no order / date / tractor / city) ends the table
             if ($null -ne (Get-CellNumber $Sheet $r $pc.Gross)) { $sheetTotal = Get-CellNumber $Sheet $r $pc.Total; break }
             $blankRun++
             if ($blankRun -ge 5) { break }
@@ -665,6 +670,7 @@ function Read-UnitSheet {
         }
         $blankRun = 0
         $notes = New-Object System.Collections.Generic.List[string]
+        if ($split) { $lastOrder = $null; foreach ($pl in $lines) { if ($pl.OrderNumber) { $lastOrder = $pl.OrderNumber } }; $notes.Add($(if ($lastOrder) { "Second stop of order $lastOrder" } else { "Second stop" })) }
         $amt = @{}
         foreach ($k in @('Gross', 'Hourly', 'Bonus', 'Weekend', 'Total')) {
             if (-not $pc[$k]) { continue }
@@ -967,6 +973,81 @@ function Save-UnionLocals {
     catch { Write-Warning ("{0} -- union locals were not saved (the pay itself is not affected): {1}" -f $FileName, $_.Exception.Message) }
 }
 
+function Add-PaymentLine {
+    param($Connection, $Transaction, [int]$SettlementID, $Settlement, $Line, [datetime]$Stamp)
+    $s = $Settlement; $l = $Line; $V = [System.Data.SqlDbType]::VarChar; $D = [System.Data.SqlDbType]::Decimal
+    $cmd = $Connection.CreateCommand(); $cmd.Transaction = $Transaction
+    $cmd.CommandText = "INSERT INTO $LineTable (SettlementID, PayPeriodEnd, Unit, LineNumber, OrderNumber, OrderDateTime, ShipperCity, ConsigneeCity, Tractor, Trailer, Gross, Hourly, Bonus, Weekend, Total, Note, ImportDateTime) VALUES (@SID, @P, @U, @N, @O, @DT, @SC, @CC, @TR, @TL, @G, @H, @B, @W, @T, @NOTE, @IDT);"
+    Add-SqlParam $cmd "@SID" ([System.Data.SqlDbType]::Int) $SettlementID
+    Add-SqlParam $cmd "@P"   ([System.Data.SqlDbType]::Date) $s.PayPeriodEnd
+    Add-SqlParam $cmd "@U"   $V (Cut $s.Unit 10) 10
+    Add-SqlParam $cmd "@N"   ([System.Data.SqlDbType]::Int) $l.LineNumber
+    Add-SqlParam $cmd "@O"   $V (Cut $l.OrderNumber 20) 20
+    Add-SqlParam $cmd "@DT"  ([System.Data.SqlDbType]::DateTime) $l.OrderDateTime
+    Add-SqlParam $cmd "@SC"  $V (Cut $l.ShipperCity 60) 60
+    Add-SqlParam $cmd "@CC"  $V (Cut $l.ConsigneeCity 60) 60
+    Add-SqlParam $cmd "@TR"  $V (Cut $l.Tractor 20) 20
+    Add-SqlParam $cmd "@TL"  $V (Cut $l.Trailer 20) 20
+    Add-SqlParam $cmd "@G"   $D $l.Gross 0 12 2
+    Add-SqlParam $cmd "@H"   $D $l.Hourly 0 12 2
+    Add-SqlParam $cmd "@B"   $D $l.Bonus 0 12 2
+    Add-SqlParam $cmd "@W"   $D $l.Weekend 0 12 2
+    Add-SqlParam $cmd "@T"   $D $l.Total 0 12 2
+    Add-SqlParam $cmd "@NOTE" $V (Cut $l.Note 200) 200
+    Add-SqlParam $cmd "@IDT" ([System.Data.SqlDbType]::DateTime) $Stamp
+    [void]$cmd.ExecuteNonQuery()
+}
+
+function Add-MissingLines {
+    # A settlement already loaded with fewer payment lines than its sheet has: until 2026-12-25 the lines after a split load were left
+    # out. Adds the missing ones. Only when the sheet is the same one: same net pay and total earnings, and the lines that are loaded are
+    # the sheet's own first lines. Anything else is a WARNING and nothing changes. Returns the number of lines added.
+    param($Connection, $Units, [string]$FileName)
+    $added = 0
+    foreach ($u in $Units) {
+        $s = $u.Settlement
+        try {
+            $cmd = $Connection.CreateCommand()
+            $cmd.CommandText = "SELECT S.SettlementID, S.NetPay, S.TotalEarnings, L.LineNumber, L.OrderNumber, L.OrderDateTime, L.Total FROM $SettlementTable S LEFT JOIN $LineTable L ON L.SettlementID = S.SettlementID WHERE S.PayPeriodEnd = @P AND S.Unit = @U ORDER BY L.LineNumber;"
+            Add-SqlParam $cmd "@P" ([System.Data.SqlDbType]::Date) $s.PayPeriodEnd
+            Add-SqlParam $cmd "@U" ([System.Data.SqlDbType]::VarChar) (Cut $s.Unit 10) 10
+            $sid = $null; $net = $null; $earn = $null; $have = New-Object System.Collections.Generic.List[string]
+            $rd = $cmd.ExecuteReader()
+            try {
+                while ($rd.Read()) {
+                    $sid = $rd.GetValue(0); $net = $rd.GetValue(1); $earn = $rd.GetValue(2)
+                    if ($rd.GetValue(3) -isnot [DBNull]) { $have.Add((Get-LineKey $rd.GetValue(4) $rd.GetValue(5) $rd.GetValue(6))) }
+                }
+            } finally { $rd.Close() }
+            if ($null -eq $sid -or $have.Count -ge $u.Lines.Count) { continue }
+            $same = (Test-SameMoney $s.NetPay $net) -and (Test-SameMoney $s.TotalEarnings $earn)
+            for ($i = 0; $same -and $i -lt $have.Count; $i++) { $l = $u.Lines[$i]; if ((Get-LineKey $l.OrderNumber $l.OrderDateTime $l.Total) -ne $have[$i]) { $same = $false } }
+            if (-not $same) {
+                Write-Warning ("{0} [{1}] -- {2} payment line(s) are loaded and the sheet has {3}, but the sheet has changed since, so nothing was added." -f $FileName, $s.Unit, $have.Count, $u.Lines.Count)
+                continue
+            }
+            $tx = $Connection.BeginTransaction()
+            try {
+                for ($i = $have.Count; $i -lt $u.Lines.Count; $i++) {
+                    Add-PaymentLine -Connection $Connection -Transaction $tx -SettlementID ([int]$sid) -Settlement $s -Line $u.Lines[$i] -Stamp (Get-Date)
+                }
+                $cmd = $Connection.CreateCommand(); $cmd.Transaction = $tx
+                $cmd.CommandText = "UPDATE $SettlementTable SET PaymentLines = @N, PaymentLinesTotal = @T WHERE SettlementID = @S;"
+                Add-SqlParam $cmd "@N" ([System.Data.SqlDbType]::Int) $s.PaymentLines
+                Add-SqlParam $cmd "@T" ([System.Data.SqlDbType]::Decimal) $s.PaymentLinesTotal 0 12 2
+                Add-SqlParam $cmd "@S" ([System.Data.SqlDbType]::Int) ([int]$sid)
+                [void]$cmd.ExecuteNonQuery()
+                $tx.Commit()
+            }
+            catch { try { $tx.Rollback() } catch { }; throw }
+            $added += ($u.Lines.Count - $have.Count)
+            Write-Log ("  [{0}] {1} payment line(s) added that an earlier import left out." -f $s.Unit, ($u.Lines.Count - $have.Count))
+        }
+        catch { Write-Warning ("{0} [{1}] -- missing payment lines were not added: {2}" -f $FileName, $s.Unit, $_.Exception.Message) }
+    }
+    return $added
+}
+
 function Import-BrokerPayFile {
     # $StoredName: the name the file is filed under in Processed\ / Failed\
     # (yyyyMMdd_HHmmss_<name>), saved as SourceFile so it points at a real file.
@@ -1073,26 +1154,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
                     $sid = [int]$cmd.ExecuteScalar()
 
                     foreach ($l in $u.Lines) {
-                        $cmd = $Connection.CreateCommand(); $cmd.Transaction = $tx
-                        $cmd.CommandText = "INSERT INTO $LineTable (SettlementID, PayPeriodEnd, Unit, LineNumber, OrderNumber, OrderDateTime, ShipperCity, ConsigneeCity, Tractor, Trailer, Gross, Hourly, Bonus, Weekend, Total, Note, ImportDateTime) VALUES (@SID, @P, @U, @N, @O, @DT, @SC, @CC, @TR, @TL, @G, @H, @B, @W, @T, @NOTE, @IDT);"
-                        Add-SqlParam $cmd "@SID" ([System.Data.SqlDbType]::Int) $sid
-                        Add-SqlParam $cmd "@P"   ([System.Data.SqlDbType]::Date) $s.PayPeriodEnd
-                        Add-SqlParam $cmd "@U"   $V (Cut $s.Unit 10) 10
-                        Add-SqlParam $cmd "@N"   ([System.Data.SqlDbType]::Int) $l.LineNumber
-                        Add-SqlParam $cmd "@O"   $V (Cut $l.OrderNumber 20) 20
-                        Add-SqlParam $cmd "@DT"  ([System.Data.SqlDbType]::DateTime) $l.OrderDateTime
-                        Add-SqlParam $cmd "@SC"  $V (Cut $l.ShipperCity 60) 60
-                        Add-SqlParam $cmd "@CC"  $V (Cut $l.ConsigneeCity 60) 60
-                        Add-SqlParam $cmd "@TR"  $V (Cut $l.Tractor 20) 20
-                        Add-SqlParam $cmd "@TL"  $V (Cut $l.Trailer 20) 20
-                        Add-SqlParam $cmd "@G"   $D $l.Gross 0 12 2
-                        Add-SqlParam $cmd "@H"   $D $l.Hourly 0 12 2
-                        Add-SqlParam $cmd "@B"   $D $l.Bonus 0 12 2
-                        Add-SqlParam $cmd "@W"   $D $l.Weekend 0 12 2
-                        Add-SqlParam $cmd "@T"   $D $l.Total 0 12 2
-                        Add-SqlParam $cmd "@NOTE" $V (Cut $l.Note 200) 200
-                        Add-SqlParam $cmd "@IDT" ([System.Data.SqlDbType]::DateTime) $stamp
-                        [void]$cmd.ExecuteNonQuery()
+                        Add-PaymentLine -Connection $Connection -Transaction $tx -SettlementID $sid -Settlement $s -Line $l -Stamp $stamp
                         $linesIn++
                     }
                     foreach ($it in $u.Items) {
@@ -1142,6 +1204,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
             }
         }
         Save-UnionLocals -Connection $Connection -Units $wb.Units -FileName $fileName
+        if ($dupes -gt 0) { [void](Add-MissingLines -Connection $Connection -Units @($wb.Units | Where-Object { $dupList -contains $_.Settlement.Unit }) -FileName $fileName) }
         if ($loaded -eq 0 -and ($dupes + $(if ($SkipRepeats) { $repeats } else { 0 })) -gt 0) { $status = "Duplicate" }
     }
     catch {

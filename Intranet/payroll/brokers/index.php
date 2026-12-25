@@ -7,7 +7,8 @@ ini_set('max_execution_time', 120);
 require __DIR__ . '/../../includes/functions.php';
 require_page_access('payroll-brokers');
 require __DIR__ . '/lib.php';
-$pdo = get_pdo();
+require_once __DIR__ . '/../../includes/broker-contract.php';
+$pdo = get_pdo(); $con = [];   // pay sheets checked against the union contract, by SettlementID
 
 $err = '';
 $id = (int)($_GET['id'] ?? 0);
@@ -72,6 +73,7 @@ try {
                     [TMW Delivery Tractor] AS TmwTractor, [TMW Delivery Driver] AS TmwDriver, [Tractor Match] AS TractorMatch, [Times Paid] AS TimesPaid, [Pay % Of Line Haul] AS PayPct, " . $CF_STATUS . " AS CheckStatus" . $CF_COLS . "
                     FROM dbo.vBrokerPayLineCheck v" . $CF_JOIN . " WHERE v.SettlementID = :i ORDER BY v.[Line]");
             $st->execute([':i' => $id]); $lines = $st->fetchAll();
+            try { $con = broker_contract_checks($pdo, (string)$set['PayPeriodEnd'], (string)$set['PayPeriodEnd'], $id) ?? []; } catch (Throwable $eCn) { error_log('broker contract check: ' . $eCn->getMessage()); }
             $accOf = bp_accessorials($pdo, array_column($lines, 'OrderNumber'));   // accessorials per order, for the TMW revenue
             try { $dupO = array_column(array_filter($lines, fn($l) => (int)$l['TimesPaid'] > 1), 'OrderNumber'); if ($dupO) $dupAt = bp_paid_elsewhere($pdo, $dupO); } catch (Throwable $e6) {}   // where else an order paid more than once was paid
         }
@@ -149,6 +151,7 @@ try {
                 $st->execute([':a' => $lo, ':b' => $hi]);
                 foreach ($st->fetchAll() as $r) $flag[(int)$r['SettlementID']] = (int)$r['N'];
             } catch (Throwable $e2) {}
+            try { $con = broker_contract_checks($pdo, $lo, $hi) ?? []; } catch (Throwable $eCn) { error_log('broker contract check: ' . $eCn->getMessage()); }
             if (user_can_access_page('fuel-broker-pay-fuel')) {   // fuel bought but not on the pay sheet (or the other way round)
                 try { foreach (array_unique(array_column($rows, 'PayPeriodEnd')) as $pe) $fuelFlag += bp_fuel_flags($pdo, $pe); } catch (Throwable $e5) {}
             }
@@ -381,6 +384,7 @@ if ($earnItems): foreach ($earnItems as $r): ?>    <tr><td><?= h($r['Item']) ?><
 </div>
 </div>
 
+<?php if (isset($con[$id])) { echo bc_css(); bc_section($con[$id]); } ?>
 <?php if ($fuel || ($fchk && empty($fchk['error']) && $fchk['rec'])): $hasChk = $fchk && empty($fchk['error']);
     $dedFuel = 0.0; foreach ($items as $it) if ($it['ItemType'] === 'Deduction' && $it['Category'] === 'Fuel') $dedFuel += (float)$it['Amount'];
     $shL = 0.0; foreach ($fuel as $r) if ($r['FuelType'] === 'Diesel') $shL += (float)$r['Litres'];
@@ -464,7 +468,7 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
   });
 })();
 </script>
-<?php if ($hasConf && $lines) bp_confirm_dialog(); bp_sort_js(['bpFuel', 'bpLines']); ?>
+<?php if ($hasConf && $lines) bp_confirm_dialog(); bp_sort_js(['bpFuel', 'bpLines', 'bpContract']); ?>
 <script>
 (function () { var t = document.getElementById("bpLines"); if (!t) return; var hd = t.tHead;   // pin the totals row under the heading row whatever its height
   function f() { var y = 0; Array.prototype.forEach.call(hd.rows, function (r) { Array.prototype.forEach.call(r.children, function (c) { c.style.top = y + "px"; }); y += r.offsetHeight; }); }
@@ -541,7 +545,7 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
 <div class="table-scroll table-fill" data-fit-below>
 <table class="report-table bp-table" id="bpPeriodTable"><thead><tr>
     <?php if ($canCmp): ?><th data-nosort title="Tick up to four pay sheets, then click Compare selected"></th><?php endif; ?><?php if ($multi): ?><th>Pay period</th><?php endif; ?><th>Unit</th><th>Company</th><th>Driver</th><th class="num">Loads</th><th class="num" title="Revenue share on the loads">Cement</th><th class="num">Hourly</th><th class="num">Bonus</th><th class="num">Weekend</th><th class="num">Other</th>
-    <th class="num">Total Earnings</th><th class="num">Deductions</th><th class="num">Net Pay</th><th class="num">Holdback</th><th title="Payment lines that are not in TMW, paid twice or on a different tractor, and fuel bought but not on the pay sheet">To review</th><th title="Correct: marked correct on Pay Repeats to Review. Deleted: removed from the pay data (Show deleted)">Status</th></tr></thead><tbody>
+    <th class="num">Total Earnings</th><th class="num">Deductions</th><th class="num">Net Pay</th><th class="num">Holdback</th><th title="Payment lines that are not in TMW, paid twice or on a different tractor, and fuel bought but not on the pay sheet">To review</th><?php if ($con): ?><th title="Pay against the union contract, for the locals we hold one for. Open the unit to see each rule">Contract</th><?php endif; ?><th title="Correct: marked correct on Pay Repeats to Review. Deleted: removed from the pay data (Show deleted)">Status</th></tr></thead><tbody>
 <?php foreach ($rows as $r): $n = (float)$r['NetPay']; $fl = $flag[(int)$r['SettlementID']] ?? 0; $dl = $r['Deleted'] ?? null; $rc = $dl ? null : ($repConf[$r['PayPeriodEnd'] . '|' . trim((string)$r['Unit'])] ?? null); ?>
     <tr<?= $dl ? ' class="bp-del" title="Deleted ' . h($dl['At']) . ' by ' . h($dl['By']) . ': ' . h($dl['Reason']) . '"' : '' ?>><?php if ($canCmp): ?><td><?php if ((int)$r['SettlementID'] > 0): ?><input type="checkbox" class="cpPick" value="<?= (int)$r['SettlementID'] ?>" aria-label="Compare unit <?= h($r['Unit']) ?>, <?= h(bp_date($r['PayPeriodEnd'])) ?>"><?php endif; ?></td><?php endif; ?><?php if ($multi): ?><td data-v="<?= h($r['PayPeriodEnd']) ?>"><?= h(bp_date($r['PayPeriodEnd'])) ?></td><?php endif; ?><td><?php if ($dl && (int)$r['SettlementID'] > 0): ?><a class="bp-link" href="<?= h($self) ?>compare.php?ids=<?= (int)$r['SettlementID'] ?>" title="View or restore this deleted pay sheet"><?= h($r['Unit']) ?></a><?php elseif ($dl): ?><?= h($r['Unit']) ?><?php else: ?><a class="bp-link" href="<?= h($self) ?>?id=<?= (int)$r['SettlementID'] ?>"><?= h($r['Unit']) ?></a><?php endif; ?></td><td><?= h($r['CompanyName']) ?></td><td><?= h($r['DriverName']) ?></td>
         <td class="num"><?= (int)$r['PaymentLines'] ?></td>
@@ -551,12 +555,13 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
         <td class="num <?= $n < 0 ? 'bad' : '' ?>" title="<?= $n < 0 ? 'Negative: deductions with no loads to cover them' : '' ?>"><?= h(bp_money($n)) ?></td><td class="num"><?= h(bp_money($r['HoldbackBalance'], true)) ?></td>
         <?php $ff = $fuelFlag[(int)$r['SettlementID']] ?? null; ?>
         <td class="<?= ($fl || $ff) ? 'warn' : 'dim' ?>" data-v="<?= $fl + ($ff ? 0.5 : 0) ?>"><?= $fl ? '<a class="bp-link" href="' . h($self) . '?id=' . (int)$r['SettlementID'] . '" style="color:inherit">' . $fl . ' line' . ($fl === 1 ? '' : 's') . '</a>' : '' ?><?php if ($ff): ?><?= $fl ? ' &middot; ' : '' ?><a class="bp-link" style="color:inherit" href="<?= h($self) ?>?id=<?= (int)$r['SettlementID'] ?>" title="Pay sheet diesel <?= h(number_format($ff['sheet'], 1)) ?> L, fuel records <?= h(number_format($ff['rec'], 1)) ?> L"><?= $ff['kind'] === 'missing' ? 'Fuel missing' : 'Fuel not in records' ?></a><?php endif; ?></td>
+        <?php if ($con): [$cp, $cv] = bc_pill($dl ? null : ($con[(int)$r['SettlementID']] ?? null), $self . '?id=' . (int)$r['SettlementID'] . '#contract'); ?><td data-v="<?= $cv ?>"><?= $cp ?></td><?php endif; ?>
         <td data-v="<?= $dl ? 'Deleted' : ($rc ? 'Correct' : '') ?>"><?php if ($dl): ?><span class="pill pill-failed" title="Deleted <?= h($dl['At']) ?> by <?= h($dl['By']) ?>: <?= h($dl['Reason']) ?>"><span class="pill-dot" aria-hidden="true"></span>Deleted</span><?php elseif ($rc): ?><span class="pill pill-success" title="<?= h(($rc['Note'] ?? '') . ' - ' . $rc['ConfirmedBy'] . ', ' . $rc['At']) ?>"><span class="pill-dot" aria-hidden="true"></span>Correct</span><?php endif; ?></td></tr>
 <?php endforeach; ?>
     <tr class="bp-total"><?php if ($canCmp): ?><td></td><?php endif; ?><td>Total</td><?php if ($multi): ?><td></td><?php endif; ?><td></td><td></td><td class="num"><?= (int)$T['PaymentLines'] ?></td>
-        <?php foreach (['CementGross', 'HourlyPay', 'BonusPay', 'WeekendPay', 'OtherEarnings', 'TotalEarnings', 'Deductions', 'NetPay', 'HoldbackBalance'] as $k): ?><td class="num"><?= h(bp_money($T[$k], true)) ?></td><?php endforeach; ?><td></td><td></td></tr>
+        <?php foreach (['CementGross', 'HourlyPay', 'BonusPay', 'WeekendPay', 'OtherEarnings', 'TotalEarnings', 'Deductions', 'NetPay', 'HoldbackBalance'] as $k): ?><td class="num"><?= h(bp_money($T[$k], true)) ?></td><?php endforeach; ?><td></td><?php if ($con): ?><td></td><?php endif; ?><td></td></tr>
 </tbody></table></div>
-<?php bp_sort_js(['bpPeriodTable']); endif; ?>
+<?php if ($con) echo bc_css(); bp_sort_js(['bpPeriodTable']); endif; ?>
 <script>
 (function () {
   var f = document.getElementById("bpForm"); if (!f) return;
