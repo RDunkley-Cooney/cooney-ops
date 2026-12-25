@@ -1102,7 +1102,7 @@ One contract per local (pick it at the top when there is more than one). Agreeme
 Pick an article on the left, or type in the search box: it looks through every clause, and a number such as 24.1 finds that clause. Tick Pay clauses only to see just the ones that affect somebody's pay. Page is the page of the PDF.
 ## Start dates
 Assumed :: The contract does not give an exact start date for a rate, so the page shows the date we are using until payroll confirms it.
-Broker years :: The contract does not date Year 1, 2 and 3 for the brokers. They start on the same days as the company driver increases.
+Broker years :: The contract does not date Year 1, 2 and 3 for the brokers. For Local 879, Year 1 starts November 22, 2026, and Years 2 and 3 start with the company driver increases on June 1.
 ## Documents
 PDF only, 15 MB or less. Every upload and download is logged. When the signed copy arrives, add it and pick the old one under Replaces: the old copy is kept.
 > The page shows the contract and does not change it. The PDF is the official text; if the two differ, the PDF is right. This is payroll data: keep it to the people who need it.
