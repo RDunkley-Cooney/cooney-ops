@@ -1470,8 +1470,10 @@ function Update-FuelPriceFca {
     $actions = New-Object System.Collections.Generic.List[object]
     foreach ($m in $complete) {
         $key = $m.MonthStart.ToString("yyyy-MM")
-        $rows = $(if ($existing.ContainsKey($key)) { $existing[$key] } else { $null })
-        if ($null -eq $rows -or $rows.Count -eq 0) {
+        # @( ) and not $( ) (2026-12-25): a month with one row came back as that row itself, whose Count is its 3 fields, so it
+        # was reported as "3 rows" and a changed price was never updated. The same for the weeks below.
+        $rows = @(if ($existing.ContainsKey($key)) { $existing[$key] })
+        if ($rows.Count -eq 0) {
             $actions.Add(@{ Action = "Insert"; Month = $m })
         }
         elseif ($rows.Count -gt 1) {
@@ -1574,8 +1576,8 @@ function Update-FuelPriceFcaWeekly {
     foreach ($w in ($Parsed.Weeks | Sort-Object { $_.EffectiveDate })) {
         $price = [Math]::Round([decimal]$w.CanadaPrice / $FcaCentsPerUnit, $FcaPriceScale, [MidpointRounding]::AwayFromZero)
         $key = $w.EffectiveDate.ToString("yyyy-MM-dd")
-        $rows = $(if ($existing.ContainsKey($key)) { $existing[$key] } else { $null })
-        if ($null -eq $rows -or $rows.Count -eq 0) {
+        $rows = @(if ($existing.ContainsKey($key)) { $existing[$key] })
+        if ($rows.Count -eq 0) {
             $actions.Add(@{ Action = "Insert"; Date = $w.EffectiveDate; Price = $price; Cents = $w.CanadaPrice })
         }
         elseif ($rows.Count -gt 1) {

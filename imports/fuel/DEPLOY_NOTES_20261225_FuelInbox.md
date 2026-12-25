@@ -25,3 +25,9 @@
     SELECT TOP (30) TaskNumber, LogDateTime, LogMessage FROM dbo.TaskExecutionLog
     WHERE TaskNumber IN (3, 31) AND (LogMessage LIKE 'Inbox:%' OR LogMessage LIKE 'Input:%' OR LogMessage LIKE '%Moved to%')
     ORDER BY LogDateTime DESC;
+
+## Status and FCA fix (2026-12-25)
+- Steps 1 to 4 done: `Fuel Update Effective 2026-12-28.msg` went Inbox -> `FCA` -> `FCA\Processed` (Dec 28 week and the December average inserted).
+- That run gave 23 false warnings, "FCA 2025-01 has 3 'FCA Monthly' rows ... Remove the extra row(s)". **There are no extra rows; delete nothing.** An older fault
+  in `Import-FuelTaxData.ps1`: a single row's 3 fields were counted as 3 rows (2 for a week). It also meant a changed FCA price was never updated.
+- Fixed in the repo. Before copying it in, look at which monthly prices differ from the average of their weeks: the next FCA file will update those.
