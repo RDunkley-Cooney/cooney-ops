@@ -149,3 +149,11 @@ for old workbooks: it only adds lines missing from sheets that are loaded.
 1. SYSTEMS-PC: back up `C:\PS1\Import-BrokerPay.ps1` as `Import-BrokerPay_20261225c.bak`, copy in the new one and `Redo-BrokerPayLines_20261225.ps1`, Unblock-File both.
 2. Run `Redo-BrokerPayLines_20261225.ps1` once: it runs the 18 workbooks script 04's second result listed (through November 7, 2026) with `-AddMissingOnly`.
 3. SSMS: script 04 again. What is left on its second result is a real difference on the sheet.
+
+## Unit 875, a sheet with the wrong Pay Period End (2026-12-25)
+875's sheet kept September 12, 2026 as its Pay Period End in the September 26, October 10, October 24 and November 7, 2026 workbooks, so those pays
+were taken for the September 12 one and skipped. The import now saves such a sheet under the workbook's pay period, with a WARNING, when the file name and
+at least half of the sheets give that date and most of the sheet's loads fall in its 14 days. `-OnlyUnits` loads only the units named.
+The re-run of the 18 older workbooks (above) was done 2026-12-25: 831 (August 30, 2025) got 12 lines and 835 (April 11, 2026) 11.
+1. SYSTEMS-PC: back up `C:\PS1\Import-BrokerPay.ps1` as `Import-BrokerPay_20261225d.bak`, copy in the new one and `Redo-BrokerPay875_20261225.ps1`, Unblock-File both.
+2. Run `Redo-BrokerPay875_20261225.ps1` once. The log should show 4 files loaded, 1 unit each.

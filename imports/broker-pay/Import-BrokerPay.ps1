@@ -100,6 +100,9 @@ param(
     # A sheet that is not loaded is left alone, because it may have been deleted on the Intranet.
     [switch]$AddMissingOnly,
 
+    # Load only these units (comma separated), and leave the workbook's other sheets alone. For an older workbook with one sheet that was missed.
+    [string]$OnlyUnits,
+
     [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
 
     [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
@@ -717,6 +720,29 @@ function Read-UnitSheet {
     return [PSCustomObject]@{ Settlement = [PSCustomObject]$s; Lines = $lines; Items = $items; Fuel = $fuel }
 }
 
+function Repair-SheetPeriod {
+    # 2026-12-25: a new driver's sheet can keep the pay period end it was first made with (unit 875: 2026-09-12 on four later workbooks),
+    # and was then taken for that earlier pay and skipped. Such a sheet gets the workbook's pay period and pay date, with a WARNING, when
+    # the file name and at least half of the sheets give that date, and most of the sheet's own loads fall in its 14 days. Any other sheet keeps its date:
+    # one that wasn't cleared since an earlier pay still has that pay's loads.
+    param($Units, [string]$FileName)
+    $fd = Get-FilePeriodDate $FileName
+    if (-not $fd) { return }
+    $right = @($Units | Where-Object { $_.Settlement.PayPeriodEnd -eq $fd })
+    if ($right.Count * 2 -lt $Units.Count) { return }
+    foreach ($u in $Units) {
+        $s = $u.Settlement
+        if ($s.PayPeriodEnd -eq $fd) { continue }
+        $dates = @($u.Lines | Where-Object { $_.OrderDateTime } | ForEach-Object { ([datetime]$_.OrderDateTime).Date })
+        $in = @($dates | Where-Object { $_ -gt $fd.AddDays(-14) -and $_ -le $fd })
+        if ($in.Count -eq 0 -or $in.Count * 2 -le $dates.Count) { continue }
+        Write-Warning ("{0} [{1}] -- Pay Period End is typed as {2}, but {3} of its {4} dated loads are in the pay period ending {5}; saved under {5}. Correct the date on the sheet." -f `
+            $FileName, $s.Unit, $s.PayPeriodEnd.ToString("yyyy-MM-dd"), $in.Count, $dates.Count, $fd.ToString("yyyy-MM-dd"))
+        $s.PayPeriodEnd = $fd
+        $s.PayDate = $right[0].Settlement.PayDate
+    }
+}
+
 function Read-BrokerPayWorkbook {
     # All unit sheets of one workbook. Returns @{Units; Skipped; PeriodEnd; Summary}.
     param($Sheets, [string]$FileName)
@@ -729,6 +755,7 @@ function Read-BrokerPayWorkbook {
     }
     if ($units.Count -eq 0) { throw "no unit sheets found (only: $($skipped -join ', '))" }
 
+    Repair-SheetPeriod -Units $units -FileName $FileName
     $periods = @($units | ForEach-Object { $_.Settlement.PayPeriodEnd } | Sort-Object -Unique)
     foreach ($pe in $periods) { Add-ImportDataDay $pe }        # FeedRun DataFrom / DataTo: the pay period end (2026-12-02)
     if ($periods.Count -gt 1) {
@@ -1137,6 +1164,14 @@ function Import-BrokerPayFile {
         foreach ($u in $wb.Units) {
             $key = $u.Settlement.PayPeriodEnd.ToString("yyyy-MM-dd") + "|" + $u.Settlement.Unit.ToUpperInvariant()
             if ($existing.Contains($key)) { $dupList.Add($u.Settlement.Unit) } else { $toLoad.Add($u) }
+        }
+        if ($OnlyUnits -and $toLoad.Count -gt 0) {
+            $want = @($OnlyUnits -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $other = @($toLoad | Where-Object { $want -notcontains $_.Settlement.Unit } | ForEach-Object { $_.Settlement.Unit })
+            if ($other.Count -gt 0) { Write-Log ("  -OnlyUnits {0}: {1} other unit(s) in the workbook are not in the pay data and were left out: {2}." -f $OnlyUnits, $other.Count, ($other -join ', ')) }
+            $only = New-Object System.Collections.Generic.List[object]
+            foreach ($u in $toLoad) { if ($want -contains $u.Settlement.Unit) { $only.Add($u) } }
+            $toLoad = $only
         }
         $dupes = $dupList.Count
         if ($dupes -gt 0) {
