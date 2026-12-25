@@ -212,7 +212,8 @@ if ($hasCon || $days): ?><div class="dt-two dt-low<?= $hasCon && $days ? '' : ' 
 <?php endif; ?>
 <?php if ($days): ?>
 <div class="fx-card dt-days"><div class="dt-h"><span>Daily rows from the workbook <small><?= count($days) ?> days</small></span><button type="button" class="fs-xb dt-xb">Expand</button></div>
-<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Date</th><?php foreach ($dCols as $t): ?><th class="num"><?= h($t) ?></th><?php endforeach; ?><?php if ($dNote): ?><th>Note</th><?php endif; ?></tr></thead><tbody>
+<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Date</th><?php foreach ($dCols as $t): ?><th class="num"><?= h($t) ?></th><?php endforeach; ?><?php if ($dNote): ?><th>Note</th><?php endif; ?></tr>
+    <?php if ($dCols): ?><tr class="bp-total"><td>Total</td><?php foreach ($dCols as $c => $t): ?><td class="num"><?= q(array_sum(array_map('floatval', array_column($days, $c)))) ?></td><?php endforeach; ?><?php if ($dNote): ?><td></td><?php endif; ?></tr><?php endif; ?></thead><tbody>
 <?php foreach ($days as $d): ?>
     <tr><td data-s="<?= h(str_replace('-', '', d10($d['WorkDate']))) ?>"><?= h(date('D, M j', strtotime(d10($d['WorkDate'])))) ?></td><?php foreach ($dCols as $c => $t): ?><td class="num"><?= q($d[$c]) ?></td><?php endforeach; ?><?php if ($dNote): ?><td><?= h($d['Note']) ?></td><?php endif; ?></tr>
 <?php endforeach; ?>
