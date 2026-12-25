@@ -232,7 +232,7 @@ if ($set) echo '<div class="fx-card">';
 .bp-table tr.bp-total td { font-weight: 700; border-top: 2px solid var(--ink); }
 .bp-table .pill { padding: 1px 8px 1px 6px; font-size: 12px; }
 .bp-link { color: var(--accent); font-weight: 600; text-decoration: none; }
-.bp-strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 20px; background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; margin: 0 0 8px; position: sticky; top: 44px; z-index: 20; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
+.bp-strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 11px; background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; margin: 0 0 8px; position: sticky; top: 44px; z-index: 20; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
 .fx-fit .bp-strip { top: 0 !important; }   /* the card scrolls, not the page: 44px left a gap and covered the headings below */
 @media (max-width: 1700px) { .bp-strip { gap: 4px 9px; padding: 6px 8px; } .bp-strip .bp-sep { padding-left: 9px; } .bp-strip .bp-who, .bp-strip .bp-nav { padding-right: 10px; } }
 body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top: 0; z-index: 30; }
@@ -248,10 +248,16 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
 .bp-first { align-self: flex-end; height: 30px; display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .bp-first:hover { border-color: var(--ink); }
 .bp-nav a:hover { border-color: var(--ink); } .bp-nav span { color: var(--ink-soft); opacity: .4; }
-.bp-strip .bp-sep { border-left: 1px solid var(--line); padding-left: 17px; }
+.bp-strip .bp-sep { border-left: 1px solid var(--line); padding-left: 11px; }
 .bp-strip .bp-net span { font-weight: 800; } .bp-strip .bp-net.neg span { color: var(--fail); }
 #bpFuel { width: auto; min-width: 760px; }
 .bp-two.bp-fuel2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.bp-two.bp-top3 { grid-template-columns: minmax(0, 1.05fr) minmax(0, .5fr) minmax(0, 1.6fr); gap: 4px 22px; }   /* deductions, earnings and the contract check share one row */
+.bp-top3 .bp-table th, .bp-top3 .bp-table td { padding-left: 6px; padding-right: 6px; }
+@media (max-width: 1100px) { .bp-two.bp-top3 { grid-template-columns: minmax(0, 1fr); } }
+.bp-h label { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 14px; cursor: pointer; } .bp-h label input { margin: 0 4px 0 0; vertical-align: -1px; }
+#bpLines th, #bpLines td { padding-left: 5px; padding-right: 5px; } #bpLines td.bp-cut { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.bp-table.bp-only tbody tr:not(.bp-look) { display: none; }
 .bp-fuel2 > div { overflow-x: auto; }
 .bp-fuel2 #bpFuel { width: 100%; min-width: 0; }
 .bp-table td.bp-else { color: #2a6fb0; font-weight: 600; }
@@ -318,13 +324,7 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
     <div class="bp-net<?= $net < 0 ? ' neg' : '' ?>"><b>Net pay</b><span><?= h(bp_money($net)) ?></span></div>
     <div><b>Holdback</b><span><?= h(bp_money($set['HoldbackBalance'])) ?></span></div>
     <div><b>Loads</b><span><?= (int)$set['PaymentLines'] ?></span></div>
-    <div class="bp-sep"><b>Fuel yard L</b><span><?= h(number_format((float)$set['FuelYardLitres'], 1)) ?></span></div>
-    <div><b>Fuel road L</b><span><?= h(number_format((float)$set['FuelRoadLitres'], 1)) ?></span></div>
-    <div><b>DEF L</b><span><?= h(number_format((float)$set['DEFLitres'], 1)) ?></span></div>
-    <div><b>Yard $/L</b><span title="Yard fuel price on the pay sheet"><?= $set['FuelYardPrice'] !== null ? h(number_format((float)$set['FuelYardPrice'], 4)) : '-' ?></span></div>
-    <div><b>Road $/L</b><span title="Road (cardlock) fuel price on the pay sheet"><?php $rdP = $set['FuelRoadPrice'] ?? $set['FuelPricePerLitre']; ?><?= $rdP !== null ? h(number_format((float)$rdP, 4)) : '-' ?></span></div>
 <?php $defAmt = 0.0; foreach ($items as $it) if ($it['ItemType'] === 'Deduction' && $it['Category'] === 'DEF' && empty($it['Carried'])) $defAmt += (float)$it['Amount']; ?>
-    <div><b>DEF $/L</b><span title="DEF deducted (before HST) divided by the DEF litres"><?= ((float)$set['DEFLitres'] > 0 && $defAmt > 0) ? h(number_format($defAmt / (float)$set['DEFLitres'], 4)) : '-' ?></span></div>
 <?php if ($canCmp): $okCf = null; $okReady = false;   // mark this pay sheet correct (the same mark as on Compare Pay Sheets; it also confirms the sheet's duplicate order lines)
     try { $st = $pdo->prepare("SELECT Note, ConfirmedBy, CONVERT(varchar(16), ConfirmedAt, 120) AS At FROM dbo.BrokerPayRepeatConfirm WHERE PayPeriodEnd = CAST(:p AS date) AND LTRIM(RTRIM(Unit)) = :u"); $st->execute([':p' => $set['PayPeriodEnd'], ':u' => trim((string)$set['Unit'])]); $okCf = $st->fetch() ?: null; $okReady = true; } catch (Throwable $eOk) {} ?>
 <div class="bp-ok" id="bpOk">
@@ -356,7 +356,9 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
 
 <?php $fuelHtml = '';   // the fuel table is drawn first so the Deductions above it can show the same red for fuel that does not agree
 if ($fchk && empty($fchk['error'])) { ob_start(); bp_fuel_aligned($fuel, $fchk['rec'], false, false, array_values(array_filter($items, fn($it) => $it['ItemType'] === 'Deduction' && in_array($it['Category'], ['Fuel', 'DEF'], true) && empty($it['Carried']))), false, '', false, user_can_access_page('fuel-broker-pay-fuel')); $fuelHtml = ob_get_clean(); }
-$vd = bp_fuel_verdict(); ?>
+$vd = bp_fuel_verdict();
+$fuelRates = []; foreach (['yard' => $set['FuelYardPrice'], 'road' => $set['FuelRoadPrice'] ?? $set['FuelPricePerLitre'], 'DEF' => ((float)$set['DEFLitres'] > 0 && $defAmt > 0) ? $defAmt / (float)$set['DEFLitres'] : null] as $k => $v) if ($v !== null) $fuelRates[] = $k . ' $' . number_format((float)$v, 4);
+$fuelRates = $fuelRates ? ' <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400" title="Prices per litre on the pay sheet. DEF is the DEF deducted (before HST) divided by the DEF litres">(pay sheet, per litre: ' . h(implode(', ', $fuelRates)) . ')</span>' : ''; ?>
 <?php $bpItems = function (string $ty, string $label) use ($items, $vd, $canCmp, $carryReady) { $sub = array_values(array_filter($items, fn($r) => $r['ItemType'] === $ty && (abs((float)$r['Amount']) >= 0.005 || abs((float)$r['HST']) >= 0.005 || abs((float)$r['Total']) >= 0.005))); ?>
 <div class="bp-h" data-grp="ed"><?= h($label) ?></div>
 <?php if (!$sub): ?><p class="dim" style="margin:2px 0">None.</p><?php else: $ta = $th = $tt = 0.0; ?>
@@ -371,7 +373,8 @@ $vd = bp_fuel_verdict(); ?>
 <?php endif; ?>
 <?php }; ?>
 <style>.bp-carried td { color: var(--ink-soft); text-decoration: line-through; } .bp-carried .pill, .bp-carried button { text-decoration: none; } .bp-cf, .bp-cf-undo { font-size: 10px; padding: 0 5px; cursor: pointer; margin-left: 4px; }</style>
-<div class="bp-two bp-fuel2">
+<?php $conU = $con[$id] ?? null; echo bc_css(); ?>
+<div class="bp-two bp-fuel2<?= $conU ? ' bp-top3' : '' ?>">
 <div>
 <?php $bpItems('Deduction', 'Deductions'); ?>
 <?php if ($canCmp && $carryReady): ?>
@@ -403,24 +406,27 @@ if ($earnItems): foreach ($earnItems as $r): ?>    <tr><td><?= h($r['Item']) ?><
     <tr class="bp-total"><td>Total</td><td class="num"><?= h(bp_money($set['TotalEarnings'])) ?></td></tr>
 </tbody></table>
 </div>
+<?php if ($conU): ?><div><?php bc_section($conU); ?></div><?php endif; ?>
 </div>
 
-<?php if (isset($con[$id])) { echo bc_css(); bc_section($con[$id]); } ?>
 <?php if ($fuel || ($fchk && empty($fchk['error']) && $fchk['rec'])): $hasChk = $fchk && empty($fchk['error']);
     $dedFuel = 0.0; foreach ($items as $it) if ($it['ItemType'] === 'Deduction' && $it['Category'] === 'Fuel') $dedFuel += (float)$it['Amount'];
     $shL = 0.0; foreach ($fuel as $r) if ($r['FuelType'] === 'Diesel') $shL += (float)$r['Litres'];
     $rcL = 0.0; $rcC = 0.0; if ($hasChk) foreach ($fchk['rec'] as $r) if (empty($r['def'])) { $rcL += (float)$r['Litres']; $rcC += (float)$r['BrokerCost']; } ?>
-<?php if ($hasChk): ?>
-<div class="bp-h">Fuel and DEF purchases, <?= h(date('M j', strtotime($fchk['start']))) ?> - <?= h(date('M j', strtotime($set['PayPeriodEnd']))) ?> <a href="<?= h(BASE_URL) ?>/fuel/broker-pay-fuel.php?period=<?= h($set['PayPeriodEnd']) ?>&amp;unit=<?= urlencode((string)$set['Unit']) ?>" style="text-transform:none;letter-spacing:0;font-weight:600;margin-left:10px">Fuel check &rarr;</a></div>
+<?php if ($hasChk):   // every purchase matched, litres and dollars agree: the section starts closed and its heading gives the result
+    $dL = $shL - $rcL; $dD = $dedFuel - $rcC; $fuelOk = abs($dL) <= 0.5 && abs($dD) <= 0.5 && !$vd['fuelBad'] && !$vd['defBad']; $nOne = 0;
+    foreach ($fuel as $r) if ($r['FuelType'] === 'Diesel' && ($r['match'] ?? null) === null) $nOne++;
+    foreach ($fchk['rec'] as $r) if (empty($r['matched'])) $nOne++;
+    if ($nOne) $fuelOk = false; ?>
+<div class="bp-h"<?= $fuelOk ? ' data-auto="1"' : '' ?>>Fuel and DEF purchases, <?= h(date('M j', strtotime($fchk['start']))) ?> - <?= h(date('M j', strtotime($set['PayPeriodEnd']))) ?><?= $fuelRates ?> <a href="<?= h(BASE_URL) ?>/fuel/broker-pay-fuel.php?period=<?= h($set['PayPeriodEnd']) ?>&amp;unit=<?= urlencode((string)$set['Unit']) ?>" style="text-transform:none;letter-spacing:0;font-weight:600;margin-left:10px">Fuel check &rarr;</a><?php if ($fuelOk): ?><span class="pc-p pc-ok" style="letter-spacing:0;text-transform:none;margin-left:12px" title="Every purchase is in the fuel records, and the litres and dollars agree. Click the heading to see them">All matched: <?= h(number_format($shL, 1)) ?> L, <?= h(bp_money($dedFuel)) ?></span><?php endif; ?></div>
 <?= $fuelHtml ?>
-<?php $dL = $shL - $rcL; $dD = $dedFuel - $rcC; ?>
 <?php if (round($dL, 1) != 0 || round($dD, 2) != 0): ?>
 <p class="bp-fuelsum">Litres: pay sheet <b><?= h(number_format($shL, 1)) ?></b> vs records <b><?= h(number_format($rcL, 1)) ?></b> <span class="<?= abs($dL) > 2 ? 'bad' : 'dim' ?>">(<?= h(($dL < 0 ? '-' : '+') . number_format(abs($dL), 1)) ?> L)</span>
     &nbsp;&middot;&nbsp; Dollars: deducted <b><?= h(bp_money($dedFuel)) ?></b> vs Broker rate <b><?= h(bp_money($rcC)) ?></b> <span class="<?= abs($dD) > 5 ? 'bad' : 'dim' ?>">(<?= h(($dD < 0 ? '-' : '+') . bp_money(abs($dD))) ?>)</span>
 <?php if ($dD < -0.5 && $dL < -0.5): ?><br><span class="dim">The deductions add up to the pay sheet fuel. They are short <b><?= h(bp_money(abs($dD))) ?></b> (<?= h(number_format(abs($dL), 1)) ?> L) because fuel purchased in this period is not on the pay sheet.</span><?php endif; ?></p>
 <?php endif; ?>
 <?php else: ?>
-<div class="bp-h">Fuel and DEF purchases</div>
+<div class="bp-h">Fuel and DEF purchases<?= $fuelRates ?></div>
 <table class="report-table bp-table" id="bpFuel"><thead><tr><th>Type</th><th>Date</th><th>Location</th><th>Vendor</th><th class="num">Yard</th><th class="num">Road</th><th class="num">Litres</th></tr></thead><tbody>
 <?php foreach ($fuel as $r): ?>
     <tr><td><?= h($r['FuelType']) ?></td><td data-v="<?= h($r['PurchaseDate']) ?>"><?= h(bp_date($r['PurchaseDate'])) ?></td><td><?= h($r['Location']) ?></td><td><?= h($r['Vendor']) ?></td>
@@ -435,7 +441,7 @@ if ($earnItems): foreach ($earnItems as $r): ?>    <tr><td><?= h($r['Item']) ?><
 <?php endif; ?>
 <?php if ($fchk && !empty($fchk['error'])): ?><p class="dim">The fuel records could not be read: <?= h($fchk['error']) ?></p><?php endif; ?>
 
-<div class="bp-h">Payment lines checked against TMW <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">(<?= count($lines) ?> lines, <?= h(bp_money($set['PaymentLinesTotal'])) ?>)</span></div>
+<div class="bp-h">Payment lines checked against TMW <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">(<?= count($lines) ?> lines, <?= h(bp_money($set['PaymentLinesTotal'])) ?>)</span><label id="bpLookL" hidden><input type="checkbox" id="bpLook">Only lines to look at (<span id="bpLookN"></span>)</label></div>
 <?php if (!$lines): ?><p class="dim">No payment lines on this settlement.</p><?php else: ?>
 <?php
 $tG = $tH = $tB = $tW = $tT = $tRev = $tGRev = $tMi = $tTon = 0.0;
@@ -445,30 +451,41 @@ foreach ($lines as $r0) {
     $mi0 = $milesOf[trim((string)$r0['OrderNumber'])] ?? null; $tMi += (float)($mi0['mi'] ?? 0); $tTon += (float)($mi0['t'] ?? 0);
     if ($t0 !== null && $t0 > 0) { $tRev += $t0; $tGRev += (float)$r0['Gross']; }
 }
+$cLoad = []; foreach ($conU['loads'] ?? [] as $f) $cLoad[$f['key']] = $f; $cMatch = $conU['match'] ?? []; $sC = (bool)($cLoad || $cMatch);   // the contract check of each load, by order and gross
+$sTr = $sTt = $sAl = $sNo = false;   // a column shows only when it says something: hourly, bonus and weekend pay, a tractor that is not this unit, a line paid elsewhere, a note
+foreach ($lines as $k => $r0) {
+    $ln = trim((string)$r0['OrderNumber']) . '|' . number_format((float)$r0['Gross'], 2, '.', ''); $lines[$k]['Key'] = $ln; $lines[$k]['Look'] = (isset($cLoad[$ln]) || (string)$r0['CheckStatus'] !== 'OK');
+    if (trim((string)$r0['Tractor']) !== trim((string)$set['Unit'])) $sTr = true;
+    if ($r0['InTmw'] && !(int)$r0['TractorMatch']) $sTt = true;
+    if ((int)$r0['TimesPaid'] > 1 && bp_real_order($r0['OrderNumber'])) $sAl = true;
+    if (trim((string)$r0['Note']) !== '' || !empty($r0['ConfirmID'])) $sNo = true;
+}
+$any = function (string $c) use ($lines): bool { foreach ($lines as $x) if (abs((float)$x[$c]) >= 0.005) return true; return false; };
+$sH = $any('Hourly'); $sB = $any('Bonus'); $sW = $any('Weekend'); $sT = false; foreach ($lines as $x) if (abs((float)$x['Total'] - (float)$x['Gross']) >= 0.005) $sT = true;
 $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== '') ? round($tT - (float)$set['PaymentLinesTotal'], 2) : 0.0;
 ?>
 <div class="table-scroll bp-fill"><table class="report-table bp-table" id="bpLines"><thead><tr>
-    <th class="num">#</th><th>Order</th><th>Date</th><th>Time</th><th>From</th><th>To</th><th>Tractor</th><th>Trailer</th>
+    <th class="num">#</th><th>Order</th><th>Date</th><th>Time</th><th>From</th><th>To</th><?php if ($sTr): ?><th>Tractor</th><?php endif; ?><th>Trailer</th>
     <th class="num" title="Billed miles on the order in TMW. The truck's trip miles show beside it when they differ">TMW Miles</th><th class="num" title="Total weight on the order in TMW">TMW Tonnes</th>
-    <th class="num">Gross</th><th class="num">Hourly</th><th class="num">Bonus</th><th class="num">Weekend</th><th class="num">Total</th>
-    <th>TMW Bill To</th><th>TMW Delivered</th><th class="num"><span title="TMW revenue: line haul + fuel surcharge + accessorials">TMW Revenue</span></th><th class="num" title="Gross paid divided by the order's TMW revenue (line haul + fuel surcharge + accessorials)">Pay % of Rev</th><th>TMW Tractor</th><th>Check</th><th title="Where else this order was paid">Also paid on</th><th>Note</th></tr>
-    <tr class="bp-tot-h"><th data-nosort colspan="8">Total (<?= count($lines) ?> lines)</th>
+    <th class="num">Gross</th><?php if ($sC): ?><th class="num" title="What the contract pays: tonnes (the minimum at least) x the rate for the miles">Contract</th><th class="num" title="Gross less the contract">Difference</th><th>Contract Check</th><?php endif; ?><?php if ($sH): ?><th class="num">Hourly</th><?php endif; ?><?php if ($sB): ?><th class="num">Bonus</th><?php endif; ?><?php if ($sW): ?><th class="num">Weekend</th><?php endif; ?><?php if ($sT || $tDiff != 0.0): ?><th class="num">Total</th><?php endif; ?>
+    <th>TMW Bill To</th><th>TMW Delivered</th><th class="num"><span title="TMW revenue: line haul + fuel surcharge + accessorials">TMW Revenue</span></th><th class="num" title="Gross paid divided by the order's TMW revenue (line haul + fuel surcharge + accessorials)">Pay % of Rev</th><?php if ($sTt): ?><th>TMW Tractor</th><?php endif; ?><th>Check</th><?php if ($sAl): ?><th title="Where else this order was paid">Also paid on</th><?php endif; ?><?php if ($sNo || $tDiff != 0.0): ?><th>Note</th><?php endif; ?></tr>
+    <tr class="bp-tot-h"><th data-nosort colspan="<?= $sTr ? 8 : 7 ?>">Total (<?= count($lines) ?> lines)</th>
     <th class="num" data-nosort><?= $tMi > 0 ? number_format($tMi) : '' ?></th><th class="num" data-nosort><?= $tTon > 0 ? number_format($tTon, 2) : '' ?></th>
-    <th class="num" data-nosort><?= h(bp_money($tG)) ?></th><th class="num" data-nosort><?= h(bp_money($tH)) ?></th><th class="num" data-nosort><?= h(bp_money($tB)) ?></th><th class="num" data-nosort><?= h(bp_money($tW)) ?></th>
-    <th class="num<?= $tDiff != 0.0 ? ' bad' : '' ?>" data-nosort><?= h(bp_money($tT)) ?></th>
+    <th class="num" data-nosort><?= h(bp_money($tG)) ?></th><?php if ($sC): $tOff = array_sum(array_map(fn($f) => (float)$f['off'], $cLoad)); ?><th data-nosort></th><th class="num" data-nosort><?= abs($tOff) >= 0.005 ? h(bp_money($tOff)) : '' ?></th><th data-nosort></th><?php endif; ?><?php if ($sH): ?><th class="num" data-nosort><?= h(bp_money($tH)) ?></th><?php endif; ?><?php if ($sB): ?><th class="num" data-nosort><?= h(bp_money($tB)) ?></th><?php endif; ?><?php if ($sW): ?><th class="num" data-nosort><?= h(bp_money($tW)) ?></th><?php endif; ?>
+    <?php if ($sT || $tDiff != 0.0): ?><th class="num<?= $tDiff != 0.0 ? ' bad' : '' ?>" data-nosort><?= h(bp_money($tT)) ?></th><?php endif; ?>
     <th data-nosort colspan="2"></th><th class="num" data-nosort><?= $tRev > 0 ? h(bp_money($tRev)) : '' ?></th><th class="num" data-nosort><?= $tRev > 0 ? h(number_format($tGRev / $tRev * 100, 1)) . '%' : '' ?></th>
-    <th data-nosort colspan="3"></th><th data-nosort class="<?= $tDiff != 0.0 ? 'bad' : '' ?>" style="white-space:normal"><?= $tDiff != 0.0 ? h('Lines add to ' . bp_money($tT) . ', the pay sheet says ' . bp_money($set['PaymentLinesTotal']) . ' (' . ($tDiff > 0 ? '+' : '') . number_format($tDiff, 2) . ')') : '' ?></th></tr></thead><tbody>
+    <th data-nosort colspan="<?= 1 + ($sTt ? 1 : 0) + ($sAl ? 1 : 0) ?>"></th><?php if ($sNo || $tDiff != 0.0): ?><th data-nosort class="<?= $tDiff != 0.0 ? 'bad' : '' ?>" style="white-space:normal"><?= $tDiff != 0.0 ? h('Lines add to ' . bp_money($tT) . ', the pay sheet says ' . bp_money($set['PaymentLinesTotal']) . ' (' . ($tDiff > 0 ? '+' : '') . number_format($tDiff, 2) . ')') : '' ?></th><?php endif; ?></tr></thead><tbody>
 <?php foreach ($lines as $r): ?>
-    <tr><td class="num"><?= h($r['LineNum']) ?></td><td><?= h($r['OrderNumber']) ?></td>
+    <tr<?= $r['Look'] ? ' class="bp-look"' : '' ?>><td class="num"><?= h($r['LineNum']) ?></td><td><?= h($r['OrderNumber']) ?></td>
         <td data-v="<?= h(substr((string)$r['OrderDate'], 0, 10)) ?>"><?= h(bp_date($r['OrderDate'], false)) ?></td><td><?= h(bp_time($r['OrderDate'])) ?></td>
-        <td><?= h($r['ShipCity']) ?></td><td><?= h($r['ConsCity']) ?></td><td><?= h($r['Tractor']) ?></td><td><?= h($r['Trailer']) ?></td><?php $mt = $milesOf[trim((string)$r['OrderNumber'])] ?? null; $mi = $mt['mi'] ?? null; $trip = $mt['trip'] ?? null; $td = $mi !== null && $trip !== null && $trip > 0 && abs($trip - $mi) >= 1; ?>
+        <td><?= h($r['ShipCity']) ?></td><td><?= h($r['ConsCity']) ?></td><?php if ($sTr): ?><td><?= h($r['Tractor']) ?></td><?php endif; ?><td><?= h($r['Trailer']) ?></td><?php $mt = $milesOf[trim((string)$r['OrderNumber'])] ?? null; $mi = $mt['mi'] ?? null; $trip = $mt['trip'] ?? null; $td = $mi !== null && $trip !== null && $trip > 0 && abs($trip - $mi) >= 1; ?>
         <td class="num" data-v="<?= $mi !== null ? $mi : '' ?>"<?= $td ? ' title="' . h(number_format($mi) . ' billed miles, ' . number_format($trip) . ' miles on the truck\'s trip in TMW') . '"' : '' ?>><?= $td ? '<span class="dim">(trip ' . number_format($trip) . ')</span> ' : '' ?><?= $mi !== null ? number_format($mi) : '' ?></td><td class="num"><?= ($mt['t'] ?? 0) > 0 ? number_format($mt['t'], 2) : '' ?></td>
-        <td class="num"><?= h(bp_money($r['Gross'], true)) ?></td><td class="num"><?= h(bp_money($r['Hourly'], true)) ?></td><td class="num"><?= h(bp_money($r['Bonus'], true)) ?></td><td class="num"><?= h(bp_money($r['Weekend'], true)) ?></td><td class="num"><?= h(bp_money($r['Total'])) ?></td>
-        <td><?= h($r['BillTo']) ?></td><td data-v="<?= h($r['TmwDate']) ?>"><?= h(bp_date($r['TmwDate'], false)) ?></td><?php $acc = (float)($accOf[trim((string)$r['OrderNumber'])] ?? 0); $tr = bp_tmw_revenue($r['TmwLH'], $r['TmwFsc'], $acc); $rev = ($tr !== null && $tr > 0) ? $tr : null; ?>
+        <td class="num"><?= h(bp_money($r['Gross'], true)) ?></td><?php if ($sC): $ln = $r['Key']; $f = $cLoad[$ln] ?? null; $due = $f ? $f['due'] : ($cMatch[$ln] ?? null); ?><td class="num"<?= $f && $f['rate'] !== null ? ' title="' . h('Contract rate ' . pc_r($f['rate']) . ' a tonne') . '"' : '' ?>><?= $due !== null ? h(bp_money($due)) : '' ?></td><td class="num<?= $f && $f['res'] === 'below' ? ' bad' : '' ?>"><?= $f && $f['off'] !== null ? h(bp_money($f['off'])) : '' ?></td><td data-v="<?= $f ? h(array_search($f['res'], ['below', 'check', 'above'], true) . $f['why']) : ($due !== null ? '9' : '') ?>"><?php if ($f): ?><span class="pc-p pc-<?= h($f['res']) ?>" title="<?= h(PC_LABEL[$f['res']] . ($f['note'] !== '' ? ': ' . $f['note'] : '')) ?>"><?= h(ucfirst($f['why'])) ?></span><?php elseif ($due !== null): ?><span class="pc-p pc-ok">OK</span><?php endif; ?></td><?php endif; ?><?php if ($sH): ?><td class="num"><?= h(bp_money($r['Hourly'], true)) ?></td><?php endif; ?><?php if ($sB): ?><td class="num"><?= h(bp_money($r['Bonus'], true)) ?></td><?php endif; ?><?php if ($sW): ?><td class="num"><?= h(bp_money($r['Weekend'], true)) ?></td><?php endif; ?><?php if ($sT || $tDiff != 0.0): ?><td class="num"><?= h(bp_money($r['Total'])) ?></td><?php endif; ?>
+        <td class="bp-cut" title="<?= h($r['BillTo']) ?>"><?= h($r['BillTo']) ?></td><td data-v="<?= h($r['TmwDate']) ?>"><?= h(bp_date($r['TmwDate'], false)) ?></td><?php $acc = (float)($accOf[trim((string)$r['OrderNumber'])] ?? 0); $tr = bp_tmw_revenue($r['TmwLH'], $r['TmwFsc'], $acc); $rev = ($tr !== null && $tr > 0) ? $tr : null; ?>
         <td class="num" data-v="<?= $tr !== null ? round($tr, 2) : '' ?>"<?= $tr !== null ? ' title="' . h('Line haul ' . bp_money($r['TmwLH']) . ' + fuel surcharge ' . bp_money($r['TmwFsc']) . ' + accessorials ' . bp_money($acc)) . '"' : '' ?>><?= $tr !== null ? h(bp_money($tr)) : '' ?></td>
         <td class="num" data-v="<?= $rev ? round((float)$r['Gross'] / $rev * 100, 2) : '' ?>"><?= $rev ? h(number_format((float)$r['Gross'] / $rev * 100, 1)) . '%' : '' ?></td>
-        <td class="<?= $r['InTmw'] && !(int)$r['TractorMatch'] ? 'bad' : '' ?>"><?= h($r['TmwTractor']) ?></td>
-        <td><?= bp_check_cell($r, $hasConf) ?></td><td style="white-space:nowrap"><?= ((int)$r['TimesPaid'] > 1 && bp_real_order($r['OrderNumber'])) ? bp_paid_elsewhere_html($dupAt[trim((string)$r['OrderNumber'])] ?? [], $self, $r['LineID']) : '' ?></td><td class="dim" style="white-space:normal;min-width:240px"><?= h($r['Note']) ?><?= bp_confirm_note($r) ?></td></tr>
+        <?php if ($sTt): ?><td class="<?= $r['InTmw'] && !(int)$r['TractorMatch'] ? 'bad' : '' ?>"><?= h($r['TmwTractor']) ?></td><?php endif; ?>
+        <td><?= bp_check_cell($r, $hasConf) ?></td><?php if ($sAl): ?><td style="white-space:nowrap"><?= ((int)$r['TimesPaid'] > 1 && bp_real_order($r['OrderNumber'])) ? bp_paid_elsewhere_html($dupAt[trim((string)$r['OrderNumber'])] ?? [], $self, $r['LineID']) : '' ?></td><?php endif; ?><?php if ($sNo || $tDiff != 0.0): ?><td class="dim" style="white-space:normal;min-width:160px"><?= h($r['Note']) ?><?= bp_confirm_note($r) ?></td><?php endif; ?></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
@@ -482,22 +499,32 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
   function apply(h) { var on = h.classList.contains("shut"); body(h).forEach(function (n) { n.classList.toggle("bp-hide", on); }); }
   Array.prototype.forEach.call(document.querySelectorAll(".bp-h"), function (h) {
     var k = h.getAttribute("data-grp") || name(h); h.setAttribute("title", "Click to shrink or expand");
-    if (shut[k]) h.classList.add("shut"); apply(h);
+    if (shut[k] || (h.hasAttribute("data-auto") && shut[k] !== 0)) h.classList.add("shut"); apply(h);
     h.addEventListener("click", function (e) {
-      if (e.target.closest("a")) return;
+      if (e.target.closest("a, label")) return;
       var on = !h.classList.contains("shut");
       Array.prototype.forEach.call(document.querySelectorAll(".bp-h"), function (g) { if ((g.getAttribute("data-grp") || name(g)) === k) { g.classList.toggle("shut", on); apply(g); } });
-      if (on) shut[k] = 1; else delete shut[k];
+      if (h.hasAttribute("data-auto")) { if (on) delete shut[k]; else shut[k] = 0; } else if (on) shut[k] = 1; else delete shut[k];   // 0: keep a section open that would start closed
       try { localStorage.setItem(KEY, JSON.stringify(shut)); } catch (x) {}
     });
   });
 })();
 </script>
-<?php if ($hasConf && $lines) bp_confirm_dialog(); bp_sort_js(['bpFuel', 'bpLines', 'bpContract', 'bpLoads']); ?>
+<?php if ($hasConf && $lines) bp_confirm_dialog(); bp_sort_js(['bpFuel', 'bpLines', 'bpContract']); ?>
 <script>
 (function () { var t = document.getElementById("bpLines"); if (!t) return; var hd = t.tHead;   // pin the totals row under the heading row whatever its height
   function f() { var y = 0; Array.prototype.forEach.call(hd.rows, function (r) { Array.prototype.forEach.call(r.children, function (c) { c.style.top = y + "px"; }); y += r.offsetHeight; }); }
   f(); window.addEventListener("resize", f); if (document.fonts && document.fonts.ready) document.fonts.ready.then(f); })();
+(function () {   // the payment lines take the room left on the screen, so the page itself does not scroll; with too little room left the page scrolls as before
+  var t = document.getElementById("bpLines"), w = t && t.closest(".bp-fill"), c = document.querySelector(".fx-stack.fx-fit > .fx-card") || (w && w.closest(".fx-card")); if (!w || !c) return;
+  function fit() { w.style.maxHeight = ""; if (window.innerWidth < 1100) return;
+    var pad = parseFloat(getComputedStyle(c).paddingBottom) || 0, room = c.clientHeight - pad - 2 - (w.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop);
+    if (room >= 200) w.style.maxHeight = Math.floor(room) + "px"; }
+  fit(); window.addEventListener("resize", function () { setTimeout(fit, 0); }); window.addEventListener("load", function () { setTimeout(fit, 0); });
+  document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest(".bp-h")) setTimeout(fit, 0); });
+  var n = t.querySelectorAll("tr.bp-look").length, l = document.getElementById("bpLookL"), k = document.getElementById("bpLook");
+  if (n && n < t.tBodies[0].rows.length) { l.hidden = false; document.getElementById("bpLookN").textContent = n; k.checked = false; k.addEventListener("change", function () { t.classList.toggle("bp-only", k.checked); fit(); }); }
+})();
 </script>
 
 
