@@ -103,6 +103,10 @@ param(
     # Load only these units (comma separated), and leave the workbook's other sheets alone. For an older workbook with one sheet that was missed.
     [string]$OnlyUnits,
 
+    # With -OnlyUnits: those units' sheets are for the pay period in the file name, whatever date is typed on them.
+    # For a sheet with the wrong date and no loads to show it (875, 2026-09-26: training pay only).
+    [switch]$UseFilePeriod,
+
     [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
 
     [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
@@ -720,6 +724,12 @@ function Read-UnitSheet {
     return [PSCustomObject]@{ Settlement = [PSCustomObject]$s; Lines = $lines; Items = $items; Fuel = $fuel }
 }
 
+function Test-OnlyUnit {
+    # is this unit named in -OnlyUnits?
+    param([string]$Unit)
+    return (@($OnlyUnits -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -contains $Unit.Trim())
+}
+
 function Repair-SheetPeriod {
     # 2026-12-25: a new driver's sheet can keep the pay period end it was first made with (unit 875: 2026-09-12 on four later workbooks),
     # and was then taken for that earlier pay and skipped. Such a sheet gets the workbook's pay period and pay date, with a WARNING, when
@@ -733,6 +743,12 @@ function Repair-SheetPeriod {
     foreach ($u in $Units) {
         $s = $u.Settlement
         if ($s.PayPeriodEnd -eq $fd) { continue }
+        if ($UseFilePeriod -and (Test-OnlyUnit $s.Unit)) {
+            Write-Warning ("{0} [{1}] -- Pay Period End is typed as {2}; saved under {3} (-UseFilePeriod). Correct the date on the sheet." -f $FileName, $s.Unit, $s.PayPeriodEnd.ToString("yyyy-MM-dd"), $fd.ToString("yyyy-MM-dd"))
+            $s.PayPeriodEnd = $fd
+            $s.PayDate = $right[0].Settlement.PayDate
+            continue
+        }
         $dates = @($u.Lines | Where-Object { $_.OrderDateTime } | ForEach-Object { ([datetime]$_.OrderDateTime).Date })
         $in = @($dates | Where-Object { $_ -gt $fd.AddDays(-14) -and $_ -le $fd })
         if ($in.Count -eq 0 -or $in.Count * 2 -le $dates.Count) { continue }
@@ -1166,16 +1182,37 @@ function Import-BrokerPayFile {
             if ($existing.Contains($key)) { $dupList.Add($u.Settlement.Unit) } else { $toLoad.Add($u) }
         }
         if ($OnlyUnits -and $toLoad.Count -gt 0) {
-            $want = @($OnlyUnits -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-            $other = @($toLoad | Where-Object { $want -notcontains $_.Settlement.Unit } | ForEach-Object { $_.Settlement.Unit })
+            $other = @($toLoad | Where-Object { -not (Test-OnlyUnit $_.Settlement.Unit) } | ForEach-Object { $_.Settlement.Unit })
             if ($other.Count -gt 0) { Write-Log ("  -OnlyUnits {0}: {1} other unit(s) in the workbook are not in the pay data and were left out: {2}." -f $OnlyUnits, $other.Count, ($other -join ', ')) }
             $only = New-Object System.Collections.Generic.List[object]
-            foreach ($u in $toLoad) { if ($want -contains $u.Settlement.Unit) { $only.Add($u) } }
+            foreach ($u in $toLoad) { if (Test-OnlyUnit $u.Settlement.Unit) { $only.Add($u) } }
             $toLoad = $only
         }
         $dupes = $dupList.Count
         if ($dupes -gt 0) {
             Write-Warning ("{0} -- {1} unit(s) already loaded for this pay period were skipped: {2}." -f $fileName, $dupes, ($dupList -join ', '))
+        }
+
+        # 2026-12-25: a sheet dated differently from its workbook, skipped as already loaded, but with other amounts than that pay:
+        # probably this workbook's pay with an old date on it. Nothing is guessed; the WARNING says how to load it.
+        $fileDate = Get-FilePeriodDate $fileName
+        foreach ($u in $wb.Units) {
+            $s = $u.Settlement
+            if (-not $fileDate -or $s.PayPeriodEnd -eq $fileDate -or $dupList -notcontains $s.Unit) { continue }
+            try {
+                $cmd = $Connection.CreateCommand()
+                $cmd.CommandText = "SELECT TotalEarnings, NetPay FROM $SettlementTable WHERE PayPeriodEnd = @P AND Unit = @U;"
+                Add-SqlParam $cmd "@P" ([System.Data.SqlDbType]::Date) $s.PayPeriodEnd
+                Add-SqlParam $cmd "@U" ([System.Data.SqlDbType]::VarChar) (Cut $s.Unit 10) 10
+                $te = $null; $np = $null
+                $rd = $cmd.ExecuteReader()
+                try { if ($rd.Read()) { $te = $rd.GetValue(0); $np = $rd.GetValue(1) } } finally { $rd.Close() }
+                if (-not ((Test-SameMoney $s.TotalEarnings $te) -and (Test-SameMoney $s.NetPay $np))) {
+                    Write-Warning ("{0} [{1}] -- NOT LOADED: the sheet is dated {2}, and that pay is already loaded with other amounts (net pay {3}, this sheet {4}). If it is the pay for {5}, load it with -OnlyUnits {1} -UseFilePeriod." -f `
+                        $fileName, $s.Unit, $s.PayPeriodEnd.ToString("yyyy-MM-dd"), (Format-Money $np), (Format-Money $s.NetPay), $fileDate.ToString("yyyy-MM-dd"))
+                }
+            }
+            catch { Write-Warning ("{0} [{1}] -- could not compare the sheet with the loaded pay: {2}" -f $fileName, $s.Unit, $_.Exception.Message) }
         }
 
         if ($AddMissingOnly -and $toLoad.Count -gt 0) {

@@ -157,3 +157,8 @@ at least half of the sheets give that date and most of the sheet's loads fall in
 The re-run of the 18 older workbooks (above) was done 2026-12-25: 831 (August 30, 2025) got 12 lines and 835 (April 11, 2026) 11.
 1. SYSTEMS-PC: back up `C:\PS1\Import-BrokerPay.ps1` as `Import-BrokerPay_20261225d.bak`, copy in the new one and `Redo-BrokerPay875_20261225.ps1`, Unblock-File both.
 2. Run `Redo-BrokerPay875_20261225.ps1` once. The log should show 4 files loaded, 1 unit each.
+Done 2026-12-25: October 10, October 24 and November 7 loaded. September 26 has no loads (in-cab training, $1,250.00, net $1,117.00), so its date could not be worked out:
+
+3. SYSTEMS-PC: back up `C:\PS1\Import-BrokerPay.ps1` as `Import-BrokerPay_20261225e.bak`, copy in the new one (it has `-UseFilePeriod`) and `Redo-BrokerPay875Sept26_20261225.ps1`, Unblock-File both, run the Redo script once: 1 loaded, net pay 1,117.00.
+
+The import also warns "NOT LOADED" when a sheet dated differently from its workbook is skipped as already loaded but has other amounts than that pay.
