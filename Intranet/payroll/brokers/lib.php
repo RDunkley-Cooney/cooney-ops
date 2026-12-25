@@ -1136,12 +1136,13 @@ const BP_WORKBOOK_DIR = '\\\\systems-pc\\c$\\Imports\\BrokerPay\\Processed';
  * The workbook a pay sheet came from, as HTML: its name, which opens the copy the import stored (dbo.BrokerPayFile, workbook.php), as on Driver Pay.
  * A workbook with no stored copy still shows the link to the network share with a Copy path button.
  */
-function bp_workbook_html($file): string {
+function bp_workbook_html($file, bool $short = false): string {   // $short: the name without the import's date and time in front (the full name is in the tooltip)
     $f = trim((string)$file);
     if ($f === '') return '<span class="dim">-</span>';
+    $show = $short ? preg_replace('/^\d{8}_\d{6}_/', '', $f) : $f;
     static $has = [];
     if (!isset($has[$f])) { $has[$f] = false; try { $st = get_pdo()->prepare("SELECT COUNT(*) FROM dbo.BrokerPayFile WHERE FileName = :f"); $st->execute([':f' => $f]); $has[$f] = (int)$st->fetchColumn() > 0; } catch (Throwable $e) {} }   // the table exists only after imports/broker-pay/05
-    if ($has[$f]) return '<a href="' . h(BASE_URL . '/payroll/brokers/workbook.php?f=' . rawurlencode($f)) . '" download title="Open this workbook in Excel">' . h($f) . '</a>';
+    if ($has[$f]) return '<a href="' . h(BASE_URL . '/payroll/brokers/workbook.php?f=' . rawurlencode($f)) . '" download title="' . h('Open this workbook in Excel: ' . $f) . '">' . h($show) . '</a>';
     $unc = BP_WORKBOOK_DIR . '\\' . $f;
     $url = 'file://' . str_replace('\\', '/', ltrim(BP_WORKBOOK_DIR, '\\')) . '/' . rawurlencode($f);
     static $js = false; $out = '';
@@ -1151,7 +1152,7 @@ function bp_workbook_html($file): string {
               . 'if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done,function(){bpCopyFallback(t,done);});}else{bpCopyFallback(t,done);}}'
               . 'function bpCopyFallback(t,done){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");done();}catch(e){window.prompt("Copy this path:",t);}a.remove();}</script>';
     }
-    return $out . '<a href="' . htmlspecialchars($url, ENT_QUOTES) . '" title="' . htmlspecialchars($unc, ENT_QUOTES) . '" target="_blank" rel="noopener">' . htmlspecialchars($f, ENT_QUOTES) . '</a> '
+    return $out . '<a href="' . htmlspecialchars($url, ENT_QUOTES) . '" title="' . htmlspecialchars($unc, ENT_QUOTES) . '" target="_blank" rel="noopener">' . htmlspecialchars($show, ENT_QUOTES) . '</a> '
          . '<button type="button" class="bp-copy" data-path="' . htmlspecialchars($unc, ENT_QUOTES) . '" onclick="bpCopyPath(this)" title="Copy the file\'s network path to paste into Windows Explorer" '
          . 'style="font-size:11px;padding:1px 8px;margin-left:4px;border:1px solid #c5ccd6;background:#fff;border-radius:5px;cursor:pointer">Copy path</button>';
 }

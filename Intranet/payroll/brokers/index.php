@@ -193,6 +193,40 @@ if (!$set && $tab !== 'deleted') { ob_start(); if ($tab === 'period') {   // the
 <input type="text" id="fQ" class="text-input" style="width:140px" title="Search" placeholder="unit, driver, order"><noscript><button type="submit">Show</button></noscript>
 </form>
 <?php } $ctl = ob_get_clean(); }
+if ($set) { ob_start(); ?>
+<div class="bp-top"><!-- the arrows and Mark correct use the empty side of the page header -->
+    <div class="bp-nav" aria-label="Same unit, other pay period"><small title="Same unit, previous / next pay period">Period</small><?php foreach (['prev' => ['&lsaquo;', 'Previous pay period'], 'next' => ['&rsaquo;', 'Next pay period']] as $k => $lbl): $t = $nav[$k]; ?>
+        <?php if ($t): ?><a href="<?= h($self) ?>?id=<?= (int)$t['SettlementID'] ?>" id="bpNav<?= $k ?>" title="<?= h($lbl[1]) ?>: <?= h(date('M j, Y', strtotime($t['PE']))) ?>"><?= $lbl[0] ?></a><?php else: ?><span title="<?= h($lbl[1]) ?>: none" aria-disabled="true"><?= $lbl[0] ?></span><?php endif; ?>
+    <?php endforeach; ?></div>
+    <?php if ($dnav['n'] > 1): ?><div class="bp-nav" aria-label="Other drivers, same pay period"><small title="Other drivers paid in this pay period"><?= (int)$dnav['pos'] ?> of <?= (int)$dnav['n'] ?> drivers</small><?php foreach (['prev' => ['&lsaquo;', 'Previous driver'], 'next' => ['&rsaquo;', 'Next driver']] as $k => $lbl): $t = $dnav[$k]; ?>
+        <?php if ($t): ?><a href="<?= h($self) ?>?id=<?= (int)$t['SettlementID'] ?>" id="bpDrv<?= $k ?>" title="<?= h($lbl[1]) ?>: Unit <?= h(trim((string)$t['Unit'])) ?>, <?= h($t['DriverName']) ?>"><?= $lbl[0] ?></a><?php else: ?><span title="<?= h($lbl[1]) ?>: none" aria-disabled="true"><?= $lbl[0] ?></span><?php endif; ?>
+    <?php endforeach; ?></div><?php endif; ?>
+<?php if ($canCmp): $okCf = null; $okReady = false;   // mark this pay sheet correct (the same mark as on Compare Pay Sheets; it also confirms the sheet's duplicate order lines)
+    try { $st = $pdo->prepare("SELECT Note, ConfirmedBy, CONVERT(varchar(16), ConfirmedAt, 120) AS At FROM dbo.BrokerPayRepeatConfirm WHERE PayPeriodEnd = CAST(:p AS date) AND LTRIM(RTRIM(Unit)) = :u"); $st->execute([':p' => $set['PayPeriodEnd'], ':u' => trim((string)$set['Unit'])]); $okCf = $st->fetch() ?: null; $okReady = true; } catch (Throwable $eOk) {} ?>
+<div class="bp-ok" id="bpOk">
+<?php if ($okCf): ?><span class="pill pill-success" title="<?= h(($okCf['Note'] ?? '') . ' - ' . $okCf['ConfirmedBy'] . ', ' . $okCf['At']) ?>"><span class="pill-dot" aria-hidden="true"></span>Correct</span><button type="button" id="bpOkUndo" title="Put this pay sheet back on the list to review">Undo</button>
+<?php elseif ($okReady): ?><button type="button" id="bpOkOpen" title="Mark this pay sheet, and its duplicate order lines, as correct">Mark correct</button><span id="bpOkForm" hidden><input type="text" id="bpOkNote" maxlength="200" placeholder="Why it is correct"><button type="button" id="bpOkMark" disabled>Save</button><button type="button" id="bpOkCancel">Cancel</button></span>
+<?php else: ?><span class="dim" title="Marking a pay sheet correct needs sql/105">Correct: needs sql/105</span><?php endif; ?>
+<a class="bp-link" href="<?= h($self) ?>compare.php?ids=<?= (int)$set['SettlementID'] ?>" title="Compare this pay sheet with others, mark correct or delete">Compare &rsaquo;</a><span class="dim" id="bpOkMsg"></span></div>
+<script>
+(function () {
+  var id = <?= (int)$set['SettlementID'] ?>, note = document.getElementById("bpOkNote"), mark = document.getElementById("bpOkMark"), undo = document.getElementById("bpOkUndo"), msg = document.getElementById("bpOkMsg");
+  function post(body) {
+    msg.textContent = "Saving\u2026";
+    fetch("repeat-confirm.php", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j.success) location.reload(); else msg.textContent = j.error || "Not saved"; }).catch(function () { msg.textContent = "Could not reach the server"; });
+  }
+  var open = document.getElementById("bpOkOpen"), form = document.getElementById("bpOkForm"), cancel = document.getElementById("bpOkCancel");
+  if (open) open.addEventListener("click", function () { open.hidden = true; form.hidden = false; note.focus(); });
+  if (cancel) cancel.addEventListener("click", function () { form.hidden = true; open.hidden = false; note.value = ""; mark.disabled = true; });
+  if (note) { note.addEventListener("input", function () { mark.disabled = note.value.trim() === ""; }); note.addEventListener("keydown", function (e) { if (e.key === "Enter" && !mark.disabled) mark.click(); }); }
+  if (mark) mark.addEventListener("click", function () { post("action=confirm&id=" + id + "&note=" + encodeURIComponent(note.value.trim())); });
+  if (undo) undo.addEventListener("click", function () { if (window.confirm("Put this pay sheet back on the list to review? Lines confirmed with it are taken back too.")) post("action=undo&id=" + id); });
+})();
+</script>
+<?php endif; ?>
+</div>
+<?php $ctl = ob_get_clean(); }
 payroll_shell_head('Broker Pay', $ctl);
 if ($set) echo '<div class="fx-card">';
 ?>
@@ -234,14 +268,13 @@ if ($set) echo '<div class="fx-card">';
 .bp-link { color: var(--accent); font-weight: 600; text-decoration: none; }
 .bp-strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 11px; background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; margin: 0 0 8px; position: sticky; top: 44px; z-index: 20; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
 .fx-fit .bp-strip { top: 0 !important; }   /* the card scrolls, not the page: 44px left a gap and covered the headings below */
-@media (max-width: 1700px) { .bp-strip { gap: 4px 9px; padding: 6px 8px; } .bp-strip .bp-sep { padding-left: 9px; } .bp-strip .bp-who, .bp-strip .bp-nav { padding-right: 10px; } }
+@media (max-width: 1700px) { .bp-strip { gap: 4px 9px; padding: 6px 8px; } .bp-strip .bp-sep { padding-left: 9px; } .bp-strip .bp-who { padding-right: 10px; } }
 body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top: 0; z-index: 30; }
 .bp-strip > div { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-width: 0; padding: 0; }
 .bp-strip b { display: block; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); white-space: nowrap; line-height: 1.2; }
 .bp-strip span { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.3; }
 .bp-strip .bp-who { flex-direction: row; align-items: center; gap: 8px; padding-right: 16px; border-right: 1px solid var(--line); }
 .bp-strip .bp-who span { font-size: 18px; font-weight: 700; } .bp-strip .bp-who em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
-.bp-strip .bp-nav { flex-direction: row; gap: 4px; align-items: center; justify-content: flex-start; padding-right: 16px; border-right: 1px solid var(--line); }
 .bp-nav a, .bp-nav span { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 30px; font-size: 22px; line-height: 1; border: 1px solid var(--line); background: var(--paper); color: var(--ink); text-decoration: none; }
 .bp-step { display: flex; gap: 4px; align-self: flex-end; }
 .bp-nav small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); margin-right: 4px; white-space: nowrap; }
@@ -252,11 +285,11 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
 .bp-strip .bp-net span { font-weight: 800; } .bp-strip .bp-net.neg span { color: var(--fail); }
 #bpFuel { width: auto; min-width: 760px; }
 .bp-two.bp-fuel2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.bp-two.bp-top3 { grid-template-columns: minmax(0, 1.05fr) minmax(0, .5fr) minmax(0, 1.6fr); gap: 4px 22px; }   /* deductions, earnings and the contract check share one row */
+.bp-two.bp-top3 { grid-template-columns: minmax(0, 1fr) minmax(0, .5fr) minmax(0, 1.65fr); gap: 4px 22px; }   /* deductions, earnings and the contract check share one row */
 .bp-top3 .bp-table th, .bp-top3 .bp-table td { padding-left: 6px; padding-right: 6px; }
 @media (max-width: 1100px) { .bp-two.bp-top3 { grid-template-columns: minmax(0, 1fr); } }
 .bp-h label { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 14px; cursor: pointer; } .bp-h label input { margin: 0 4px 0 0; vertical-align: -1px; }
-#bpLines th, #bpLines td { padding-left: 5px; padding-right: 5px; } #bpLines td.bp-cut { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+#bpLines th, #bpLines td { padding-left: 4px; padding-right: 4px; } #bpLines td.bp-cut { max-width: 125px; overflow: hidden; text-overflow: ellipsis; } #bpLines td.bp-cut.bp-nt { max-width: 165px; }
 .bp-table.bp-only tbody tr:not(.bp-look) { display: none; }
 .bp-fuel2 > div { overflow-x: auto; }
 .bp-fuel2 #bpFuel { width: 100%; min-width: 0; }
@@ -272,7 +305,9 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
 .bp-h:hover { color: var(--ink); }
 .bp-table td.bp-red { background: #f5b8b2; color: #7a0f08; font-weight: 700; }
 .bp-hide { display: none !important; }
-.bp-strip > .bp-ok { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; font-size: 12px; }
+.bp-top { display: flex; align-items: center; gap: 14px; flex: 1000 1 auto; min-width: 0; margin-left: 2px; } .bp-top .bp-ok { display: flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; font-size: 12px; }
+.bp-top .bp-nav { display: flex; gap: 4px; align-items: center; padding-left: 14px; border-left: 1px solid var(--line); }
+.bp-table th.bp-cfc, .bp-table td.bp-cfc { padding-left: 2px; padding-right: 2px; text-align: center; width: 44px; }
 .bp-ok button, .bp-ok input { font: inherit; font-size: 12px; height: 26px; box-sizing: border-box; padding: 0 10px; }
 .bp-ok input { width: 200px; padding: 0 8px; } .bp-ok [hidden] { display: none !important; } .bp-ok #bpOkForm { display: inline-flex; gap: 6px; align-items: center; }
 .bp-ok .pill { font-size: 11px; }
@@ -309,15 +344,9 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
 
 <?php if ($set): $net = (float)$set['NetPay']; ?>
 <div class="bp-strip" id="bpStrip">
-    <div class="bp-nav" aria-label="Same unit, other pay period"><small title="Same unit, previous / next pay period">Period</small><?php foreach (['prev' => ['&lsaquo;', 'Previous pay period'], 'next' => ['&rsaquo;', 'Next pay period']] as $k => $lbl): $t = $nav[$k]; ?>
-        <?php if ($t): ?><a href="<?= h($self) ?>?id=<?= (int)$t['SettlementID'] ?>" id="bpNav<?= $k ?>" title="<?= h($lbl[1]) ?>: <?= h(date('M j, Y', strtotime($t['PE']))) ?>"><?= $lbl[0] ?></a><?php else: ?><span title="<?= h($lbl[1]) ?>: none" aria-disabled="true"><?= $lbl[0] ?></span><?php endif; ?>
-    <?php endforeach; ?></div>
-    <?php if ($dnav['n'] > 1): ?><div class="bp-nav" aria-label="Other drivers, same pay period"><small title="Other drivers paid in this pay period"><?= (int)$dnav['pos'] ?> of <?= (int)$dnav['n'] ?> drivers</small><?php foreach (['prev' => ['&lsaquo;', 'Previous driver'], 'next' => ['&rsaquo;', 'Next driver']] as $k => $lbl): $t = $dnav[$k]; ?>
-        <?php if ($t): ?><a href="<?= h($self) ?>?id=<?= (int)$t['SettlementID'] ?>" id="bpDrv<?= $k ?>" title="<?= h($lbl[1]) ?>: Unit <?= h(trim((string)$t['Unit'])) ?>, <?= h($t['DriverName']) ?>"><?= $lbl[0] ?></a><?php else: ?><span title="<?= h($lbl[1]) ?>: none" aria-disabled="true"><?= $lbl[0] ?></span><?php endif; ?>
-    <?php endforeach; ?></div><?php endif; ?>
     <div class="bp-who"><span>Unit <?= h($set['Unit']) ?></span><em><?= h($set['CompanyName']) ?></em></div>
     <div><b>Driver</b><span><?= h($set['DriverName']) ?></span></div>
-    <div><b>Workbook</b><span style="font-weight:400"><?= bp_workbook_html($set['SourceFile'] ?? '') ?></span></div>
+    <div><b>Workbook</b><span style="font-weight:400"><?= bp_workbook_html($set['SourceFile'] ?? '', true) ?></span></div>
     <div><b>Pay period / paid</b><span><?= h(date('M j', strtotime(!empty($fchk['start']) ? $fchk['start'] : $set['PayPeriodEnd'] . ' -14 days'))) ?> - <?= h(date('M j, Y', strtotime($set['PayPeriodEnd']))) ?> <span style="font-weight:400;color:var(--ink-soft)">/ <?= h(date('M j', strtotime($set['PayDate']))) ?></span></span></div>
     <div class="bp-sep"><b>Earnings</b><span><?= h(bp_money($set['TotalEarnings'])) ?></span></div>
     <div><b>Deductions</b><span<?= $carriedTot != 0.0 ? ' title="' . h('Without ' . bp_money($carriedTot) . ' carried forward to the next pay') . '"' : '' ?>><?= h(bp_money($set['Deductions'])) ?></span></div>
@@ -325,30 +354,6 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
     <div><b>Holdback</b><span><?= h(bp_money($set['HoldbackBalance'])) ?></span></div>
     <div><b>Loads</b><span><?= (int)$set['PaymentLines'] ?></span></div>
 <?php $defAmt = 0.0; foreach ($items as $it) if ($it['ItemType'] === 'Deduction' && $it['Category'] === 'DEF' && empty($it['Carried'])) $defAmt += (float)$it['Amount']; ?>
-<?php if ($canCmp): $okCf = null; $okReady = false;   // mark this pay sheet correct (the same mark as on Compare Pay Sheets; it also confirms the sheet's duplicate order lines)
-    try { $st = $pdo->prepare("SELECT Note, ConfirmedBy, CONVERT(varchar(16), ConfirmedAt, 120) AS At FROM dbo.BrokerPayRepeatConfirm WHERE PayPeriodEnd = CAST(:p AS date) AND LTRIM(RTRIM(Unit)) = :u"); $st->execute([':p' => $set['PayPeriodEnd'], ':u' => trim((string)$set['Unit'])]); $okCf = $st->fetch() ?: null; $okReady = true; } catch (Throwable $eOk) {} ?>
-<div class="bp-ok" id="bpOk">
-<?php if ($okCf): ?><span class="pill pill-success" title="<?= h(($okCf['Note'] ?? '') . ' - ' . $okCf['ConfirmedBy'] . ', ' . $okCf['At']) ?>"><span class="pill-dot" aria-hidden="true"></span>Correct</span><button type="button" id="bpOkUndo" title="Put this pay sheet back on the list to review">Undo</button>
-<?php elseif ($okReady): ?><button type="button" id="bpOkOpen" title="Mark this pay sheet, and its duplicate order lines, as correct">Mark correct</button><span id="bpOkForm" hidden><input type="text" id="bpOkNote" maxlength="200" placeholder="Why it is correct"><button type="button" id="bpOkMark" disabled>Save</button><button type="button" id="bpOkCancel">Cancel</button></span>
-<?php else: ?><span class="dim" title="Marking a pay sheet correct needs sql/105">Correct: needs sql/105</span><?php endif; ?>
-<a class="bp-link" href="<?= h($self) ?>compare.php?ids=<?= (int)$set['SettlementID'] ?>" title="Compare this pay sheet with others, mark correct or delete">Compare &rsaquo;</a><span class="dim" id="bpOkMsg"></span></div>
-<script>
-(function () {
-  var id = <?= (int)$set['SettlementID'] ?>, note = document.getElementById("bpOkNote"), mark = document.getElementById("bpOkMark"), undo = document.getElementById("bpOkUndo"), msg = document.getElementById("bpOkMsg");
-  function post(body) {
-    msg.textContent = "Saving\u2026";
-    fetch("repeat-confirm.php", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body })
-      .then(function (r) { return r.json(); }).then(function (j) { if (j.success) location.reload(); else msg.textContent = j.error || "Not saved"; }).catch(function () { msg.textContent = "Could not reach the server"; });
-  }
-  var open = document.getElementById("bpOkOpen"), form = document.getElementById("bpOkForm"), cancel = document.getElementById("bpOkCancel");
-  if (open) open.addEventListener("click", function () { open.hidden = true; form.hidden = false; note.focus(); });
-  if (cancel) cancel.addEventListener("click", function () { form.hidden = true; open.hidden = false; note.value = ""; mark.disabled = true; });
-  if (note) { note.addEventListener("input", function () { mark.disabled = note.value.trim() === ""; }); note.addEventListener("keydown", function (e) { if (e.key === "Enter" && !mark.disabled) mark.click(); }); }
-  if (mark) mark.addEventListener("click", function () { post("action=confirm&id=" + id + "&note=" + encodeURIComponent(note.value.trim())); });
-  if (undo) undo.addEventListener("click", function () { if (window.confirm("Put this pay sheet back on the list to review? Lines confirmed with it are taken back too.")) post("action=undo&id=" + id); });
-})();
-</script>
-<?php endif; ?>
 </div>
 <script>
 (function () { var t = document.querySelector(".topbar"), s = document.getElementById("bpStrip"); if (t && s) { var f = function () { s.style.top = t.offsetHeight + "px"; }; f(); window.addEventListener("resize", f); } })();
@@ -359,20 +364,20 @@ if ($fchk && empty($fchk['error'])) { ob_start(); bp_fuel_aligned($fuel, $fchk['
 $vd = bp_fuel_verdict();
 $fuelRates = []; foreach (['yard' => $set['FuelYardPrice'], 'road' => $set['FuelRoadPrice'] ?? $set['FuelPricePerLitre'], 'DEF' => ((float)$set['DEFLitres'] > 0 && $defAmt > 0) ? $defAmt / (float)$set['DEFLitres'] : null] as $k => $v) if ($v !== null) $fuelRates[] = $k . ' $' . number_format((float)$v, 4);
 $fuelRates = $fuelRates ? ' <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400" title="Prices per litre on the pay sheet. DEF is the DEF deducted (before HST) divided by the DEF litres">(pay sheet, per litre: ' . h(implode(', ', $fuelRates)) . ')</span>' : ''; ?>
-<?php $bpItems = function (string $ty, string $label) use ($items, $vd, $canCmp, $carryReady) { $sub = array_values(array_filter($items, fn($r) => $r['ItemType'] === $ty && (abs((float)$r['Amount']) >= 0.005 || abs((float)$r['HST']) >= 0.005 || abs((float)$r['Total']) >= 0.005))); ?>
+<?php $bpItems = function (string $ty, string $label) use ($items, $vd, $canCmp, $carryReady) { $cf = $ty === 'Deduction' && $canCmp && $carryReady; $sub = array_values(array_filter($items, fn($r) => $r['ItemType'] === $ty && (abs((float)$r['Amount']) >= 0.005 || abs((float)$r['HST']) >= 0.005 || abs((float)$r['Total']) >= 0.005))); ?>
 <div class="bp-h" data-grp="ed"><?= h($label) ?></div>
 <?php if (!$sub): ?><p class="dim" style="margin:2px 0">None.</p><?php else: $ta = $th = $tt = 0.0; ?>
-<table class="report-table bp-table"><thead><tr><th data-nosort>Item</th><th data-nosort>Category</th><th class="num" data-nosort>Amount</th><th class="num" data-nosort>HST</th><th class="num" data-nosort>Total</th></tr></thead><tbody>
+<table class="report-table bp-table"><thead><tr><th data-nosort>Item</th><?php if ($cf): ?><th class="bp-cfc" data-nosort title="Carried forward: the deduction was only a note to take it on the next pay">CF</th><?php endif; ?><th data-nosort>Category</th><th class="num" data-nosort>Amount</th><th class="num" data-nosort>HST</th><th class="num" data-nosort>Total</th></tr></thead><tbody>
 <?php $cfA = $cfT = 0.0; foreach ($sub as $r): $isC = !empty($r['Carried']); if ($isC) { $cfA += (float)$r['Amount']; $cfT += (float)$r['Total']; } else { $ta += (float)$r['Amount']; $th += (float)$r['HST']; $tt += (float)$r['Total']; }
     $rd = ($ty === 'Deduction' && !$isC && (($r['Category'] === 'Fuel' && $vd['fuelBad']) || ($r['Category'] === 'DEF' && $vd['defBad']))) ? ' bp-red' : ''; ?>
-    <tr<?= $isC ? ' class="bp-carried"' : '' ?>><td><?= h($r['Item']) ?><?php if ($isC): ?> <span class="pill pill-nodata" title="<?= h(trim((string)($r['Carried']['Note'] ?? '') . ' - ' . $r['Carried']['CreatedBy'] . ', ' . $r['Carried']['At'], ' -')) ?>"><span class="pill-dot" aria-hidden="true"></span>Carried forward</span><?php if ($canCmp): ?> <button type="button" class="bp-cf-undo" data-item="<?= (int)$r['ItemID'] ?>">Undo</button><?php endif; ?><?php elseif ($ty === 'Deduction' && $canCmp && $carryReady && !empty($r['ItemID'])): ?> <button type="button" class="bp-cf" data-item="<?= (int)$r['ItemID'] ?>" title="This deduction was only a note to take it on the next pay (nothing was deducted on this one)">Carried forward</button><?php endif; ?></td><td class="dim"><?= h($r['Category']) ?></td><td class="num<?= $rd ?>"><?= h(bp_money($r['Amount'])) ?></td><td class="num"><?= h(bp_money($r['HST'], true)) ?></td><td class="num<?= $rd ?>"><?= h(bp_money($r['Total'])) ?></td></tr>
+    <tr<?= $isC ? ' class="bp-carried"' : '' ?>><td><?= h($r['Item']) ?><?php if ($isC): ?> <span class="pill pill-nodata" title="<?= h(trim((string)($r['Carried']['Note'] ?? '') . ' - ' . $r['Carried']['CreatedBy'] . ', ' . $r['Carried']['At'], ' -')) ?>"><span class="pill-dot" aria-hidden="true"></span>Carried forward</span><?php endif; ?></td><?php if ($cf): ?><td class="bp-cfc"><?php if ($isC): ?><button type="button" class="bp-cf-undo" data-item="<?= (int)$r['ItemID'] ?>">Undo</button><?php elseif (!empty($r['ItemID'])): ?><button type="button" class="bp-cf" data-item="<?= (int)$r['ItemID'] ?>" title="Carried forward: this deduction was only a note to take it on the next pay (nothing was deducted on this one)">CF</button><?php endif; ?></td><?php endif; ?><td class="dim"><?= h($r['Category']) ?></td><td class="num<?= $rd ?>"><?= h(bp_money($r['Amount'])) ?></td><td class="num"><?= h(bp_money($r['HST'], true)) ?></td><td class="num<?= $rd ?>"><?= h(bp_money($r['Total'])) ?></td></tr>
 <?php endforeach; ?>
-    <tr class="bp-total"><td>Total</td><td></td><td class="num"><?= h(bp_money($ta)) ?></td><td class="num"><?= h(bp_money($th, true)) ?></td><td class="num"><?= h(bp_money($tt)) ?></td></tr>
-<?php if ($cfT != 0.0): ?>    <tr class="bp-carried"><td colspan="4" style="text-decoration:none">Carried forward to the next pay (not counted above)</td><td class="num" style="text-decoration:none"><?= h(bp_money($cfT)) ?></td></tr><?php endif; ?>
+    <tr class="bp-total"><td>Total</td><?php if ($cf): ?><td></td><?php endif; ?><td></td><td class="num"><?= h(bp_money($ta)) ?></td><td class="num"><?= h(bp_money($th, true)) ?></td><td class="num"><?= h(bp_money($tt)) ?></td></tr>
+<?php if ($cfT != 0.0): ?>    <tr class="bp-carried"><td colspan="<?= $cf ? 5 : 4 ?>" style="text-decoration:none">Carried forward to the next pay (not counted above)</td><td class="num" style="text-decoration:none"><?= h(bp_money($cfT)) ?></td></tr><?php endif; ?>
 </tbody></table>
 <?php endif; ?>
 <?php }; ?>
-<style>.bp-carried td { color: var(--ink-soft); text-decoration: line-through; } .bp-carried .pill, .bp-carried button { text-decoration: none; } .bp-cf, .bp-cf-undo { font-size: 10px; padding: 0 5px; cursor: pointer; margin-left: 4px; }</style>
+<style>.bp-carried td { color: var(--ink-soft); text-decoration: line-through; } .bp-carried .pill, .bp-carried button { text-decoration: none; } .bp-cf, .bp-cf-undo { font-size: 10px; padding: 0 5px; cursor: pointer; margin: 0; }</style>
 <?php $conU = $con[$id] ?? null; echo bc_css(); ?>
 <div class="bp-two bp-fuel2<?= $conU ? ' bp-top3' : '' ?>">
 <div>
@@ -485,7 +490,7 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
         <td class="num" data-v="<?= $tr !== null ? round($tr, 2) : '' ?>"<?= $tr !== null ? ' title="' . h('Line haul ' . bp_money($r['TmwLH']) . ' + fuel surcharge ' . bp_money($r['TmwFsc']) . ' + accessorials ' . bp_money($acc)) . '"' : '' ?>><?= $tr !== null ? h(bp_money($tr)) : '' ?></td>
         <td class="num" data-v="<?= $rev ? round((float)$r['Gross'] / $rev * 100, 2) : '' ?>"><?= $rev ? h(number_format((float)$r['Gross'] / $rev * 100, 1)) . '%' : '' ?></td>
         <?php if ($sTt): ?><td class="<?= $r['InTmw'] && !(int)$r['TractorMatch'] ? 'bad' : '' ?>"><?= h($r['TmwTractor']) ?></td><?php endif; ?>
-        <td><?= bp_check_cell($r, $hasConf) ?></td><?php if ($sAl): ?><td style="white-space:nowrap"><?= ((int)$r['TimesPaid'] > 1 && bp_real_order($r['OrderNumber'])) ? bp_paid_elsewhere_html($dupAt[trim((string)$r['OrderNumber'])] ?? [], $self, $r['LineID']) : '' ?></td><?php endif; ?><?php if ($sNo || $tDiff != 0.0): ?><td class="dim" style="white-space:normal;min-width:160px"><?= h($r['Note']) ?><?= bp_confirm_note($r) ?></td><?php endif; ?></tr>
+        <td><?= bp_check_cell($r, $hasConf) ?></td><?php if ($sAl): ?><td style="white-space:nowrap"><?= ((int)$r['TimesPaid'] > 1 && bp_real_order($r['OrderNumber'])) ? bp_paid_elsewhere_html($dupAt[trim((string)$r['OrderNumber'])] ?? [], $self, $r['LineID']) : '' ?></td><?php endif; ?><?php if ($sNo || $tDiff != 0.0): ?><td class="dim<?= empty($r['ConfirmID']) ? ' bp-cut bp-nt" title="' . h($r['Note']) . '"' : '" style="white-space:normal;min-width:160px"' ?>><?= h($r['Note']) ?><?= bp_confirm_note($r) ?></td><?php endif; ?></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
