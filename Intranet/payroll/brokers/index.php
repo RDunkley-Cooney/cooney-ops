@@ -15,13 +15,13 @@ $id = (int)($_GET['id'] ?? 0);
 $tab = in_array($_GET['tab'] ?? '', ['review', 'deleted'], true) ? $_GET['tab'] : 'period';
 $periods = []; $period = ''; $rows = []; $set = null; $items = []; $carryReady = false; $carriedTot = 0.0; $fuel = []; $lines = []; $accOf = []; $review = []; $flag = []; $dupAt = [];
 $statusF = trim((string)($_GET['status'] ?? ''));
-$stF = in_array($_GET['st'] ?? '', ['review', 'ok', 'correct'], true) ? $_GET['st'] : '';   // Pay period tab Status filter: needs review / no issues / marked correct
+$stF = trim((string)($_GET['st'] ?? ''));   // Pay period tab Status filter: review, correct, contract or one status
 $qF = trim((string)($_GET['q'] ?? ''));   // Pay period tab search: unit, company, driver
 $opt = ['u' => [], 'c' => [], 'd' => []]; $fchk = null; $nav = ['prev' => null, 'next' => null]; $dnav = ['prev' => null, 'next' => null, 'pos' => 0, 'n' => 0]; $fuelFlag = []; $periodsIn = $periods; $fy = $fm = 0; $ft = $fu = $fc = $fd = '';
 $revPeriod = trim((string)($_GET['rp'] ?? ''));
 $canCmp = user_can_access_page('payroll-broker-repeats');   // tick pay sheets and compare them (compare.php): mark correct, delete, restore
 $showDel = !empty($_GET['sd']); $repConf = []; $nDelRows = 0;   // Show deleted: sheets removed from this list are added back as grey rows (from the Task 23 log)
-$revTerm = trim((string)($_GET['tm'] ?? '')); $terms = [];
+$revTerm = trim((string)($_GET['tm'] ?? '')); $terms = []; $termOf = []; $pick = ['tm' => '', 'co' => '', 'q' => ''];
 $hasConf = false;   // dbo.BrokerPayLineConfirm (sql/98): lines a person confirmed as correctly paid more than once; without it the page behaves as before
 try { $hasConf = (bool)$pdo->query("SELECT OBJECT_ID('dbo.BrokerPayLineConfirm', 'U')")->fetchColumn(); } catch (Throwable $eC) {}
 $CF_COLS = $hasConf ? ", cf.ConfirmID, cf.ConfirmedBy, CONVERT(varchar(16), cf.ConfirmedAt, 120) AS ConfirmedAt, cf.Note AS ConfirmNote, v.[Check Status] AS RawStatus" : ", NULL AS ConfirmID, NULL AS ConfirmedBy, NULL AS ConfirmedAt, NULL AS ConfirmNote, v.[Check Status] AS RawStatus";
@@ -96,24 +96,14 @@ try {
         $period = $validDate((string)($_GET['period'] ?? ''));
         // no filter chosen at all: the latest pay period; a blank pay period with other filters means every period they match
         if (!isset($_GET['period']) && !$fy && !$fm && $fu === '' && $fc === '' && $fd === '' && $ft === '' && $periods) $period = $periods[0]['P'];
-        // the choices in the lists: only what exists in the chosen year / month
+        $pick = ['tm' => $ft, 'co' => $fc, 'q' => $qF !== '' ? $qF : ($fu !== '' ? $fu : $fd)]; $ft = $fu = $fc = $fd = '';   // Terminal, Company, Status and Search narrow the list on the page itself (as on Driver Pay); old links with unit= or dr= fill the search box
         $sc = ''; $sp = [];
         if ($fy) { $sc .= " AND YEAR(PayPeriodEnd) = :y"; $sp[':y'] = $fy; }
         if ($fm) { $sc .= " AND MONTH(PayPeriodEnd) = :m"; $sp[':m'] = $fm; }
         $periodsIn = array_values(array_filter($periods, function ($x) use ($fy, $fm) { return (!$fy || (int)substr($x['P'], 0, 4) === $fy) && (!$fm || (int)substr($x['P'], 5, 2) === $fm); }));
-        foreach (['Unit' => 'u', 'CompanyName' => 'c', 'DriverName' => 'd'] as $col => $k) {
-            $st = $pdo->prepare("SELECT DISTINCT LTRIM(RTRIM($col)) AS V FROM dbo.BrokerPaySettlement WHERE $col IS NOT NULL AND LTRIM(RTRIM($col)) <> ''$sc");
-            $st->execute($sp); $vals = array_map(fn($r) => (string)$r['V'], $st->fetchAll());
-            natcasesort($vals); $opt[$k] = array_values($vals);
-        }
-        try { $st = $pdo->prepare("SELECT DISTINCT " . sprintf($DOM, 's.Unit') . " AS V FROM dbo.BrokerPaySettlement s WHERE " . sprintf($DOM, 's.Unit') . " IS NOT NULL" . str_replace(['PayPeriodEnd'], ['s.PayPeriodEnd'], $sc)); $st->execute($sp);
-              $vals = array_map(fn($r) => (string)$r['V'], $st->fetchAll()); natcasesort($vals); $terms = array_values($vals); } catch (Throwable $e4) {}
+        try { foreach ($pdo->query("SELECT LTRIM(RTRIM(Number)) AS N, LTRIM(RTRIM(Domicile)) AS D FROM dbo.VehicleAssetInfo WHERE Domicile IS NOT NULL")->fetchAll() as $r) $termOf[(string)$r['N']] = (string)$r['D']; } catch (Throwable $e4) {}
         $w = ''; $par = [];
         if ($period !== '') { $w .= " AND PayPeriodEnd = :p"; $par[':p'] = $period; } else { $w = $sc; $par = $sp; }
-        if ($ft !== '') { $w .= " AND " . sprintf($DOM, 's.Unit') . " = :t"; $par[':t'] = $ft; }
-        if ($fu !== '') { $w .= " AND LTRIM(RTRIM(Unit)) = :u"; $par[':u'] = $fu; }
-        if ($fc !== '') { $w .= " AND LTRIM(RTRIM(CompanyName)) = :c"; $par[':c'] = $fc; }
-        if ($fd !== '') { $w .= " AND LTRIM(RTRIM(DriverName)) = :d"; $par[':d'] = $fd; }
         $st = $pdo->prepare("SELECT SettlementID, CONVERT(varchar(10), PayPeriodEnd, 23) AS PayPeriodEnd, Unit, CompanyName, DriverName, PaymentLines, MilesLoadedPay, MilesEmptyPay, CementGross, HourlyPay, BonusPay, WeekendPay, OtherEarnings, TotalEarnings,
                                     Deductions, NetPay, HoldbackBalance
                              FROM dbo.BrokerPaySettlement s WHERE 1 = 1$w ORDER BY PayPeriodEnd DESC, CASE WHEN ISNUMERIC(Unit) = 1 THEN CAST(Unit AS int) ELSE 99999 END, Unit");
@@ -182,9 +172,28 @@ $breadcrumb = '<a href="' . BASE_URL . '/payroll/">Payroll</a> / ' . ($set ? '<a
 require __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/payroll-shell.php';
 payroll_shell_start('payroll-brokers');
-payroll_shell_head('Broker Pay');
-echo '<div class="fx-card">';
-$self = BASE_URL . '/payroll/brokers/';
+$self = BASE_URL . '/payroll/brokers/'; $ctl = '';
+if (!$set && $tab !== 'deleted') { ob_start(); if ($tab === 'period') {   // the filters sit in the page header, as on Driver Pay
+    $yrs = array_values(array_unique(array_map(fn($x) => (int)substr($x['P'], 0, 4), $periods))); $mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    $keys = array_values(array_column($periods, 'P')); $pi = array_search($period, $keys, true); ?>
+<div class="dbx-ctl dp-ctl" id="bpCtl">
+<select id="fY" class="month-select" title="Year"><option value="">All years</option><?php foreach ($yrs as $y): ?><option value="<?= $y ?>"<?= $y === $fy ? ' selected' : '' ?>><?= $y ?></option><?php endforeach; ?></select>
+<select id="fM" class="month-select" title="Month"><option value="">All months</option><?php foreach ($mn as $i => $n): ?><option value="<?= $i + 1 ?>"<?= $i + 1 === $fm ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select>
+<select id="fP" class="month-select" title="Pay period"><option value="">All periods<?= ($fy || $fm) ? ' in range' : '' ?></option><?php foreach ($periodsIn as $p): ?><option value="<?= h($p['P']) ?>"<?= $p['P'] === $period ? ' selected' : '' ?>><?= h($p['P']) ?> (paid <?= h($p['PayDate']) ?>)</option><?php endforeach; ?></select>
+<?php foreach ([['&lsaquo;', 'Previous pay period', $pi !== false ? ($keys[$pi + 1] ?? '') : ''], ['&rsaquo;', 'Next pay period', $pi ? $keys[$pi - 1] : '']] as [$sym, $ttl, $to]): ?><button type="button" class="bp-pp" data-p="<?= h($to) ?>"<?= $to === '' ? ' disabled' : '' ?> title="<?= h($to !== '' ? $ttl . ': ' . bp_date($to) : ($pi === false ? 'Choose a pay period first' : 'No ' . strtolower($ttl))) ?>" aria-label="<?= h($ttl) ?>"><?= $sym ?></button><?php endforeach; ?>
+<span hidden><select id="fTm"><option value="">All</option></select><select id="fCo"><option value="">All</option></select><select id="fSt"><option value="">All</option></select></span>   <?php /* chosen in the summary tiles */ ?>
+<input type="text" id="fQ" class="text-input" style="width:140px" title="Search" placeholder="unit, company, driver" value="<?= h($pick['q']) ?>">
+</div>
+<?php } else { ?>
+<form method="get" id="bpForm" class="dbx-ctl dp-ctl"><input type="hidden" name="tab" value="review">
+<select class="month-select" name="rp" title="Pay period"><option value="">All periods</option><?php foreach ($periods as $p): ?><option value="<?= h($p['P']) ?>"<?= $p['P'] === $revPeriod ? ' selected' : '' ?>><?= h($p['P']) ?></option><?php endforeach; ?></select>
+<?php if ($terms): ?><select class="month-select" name="tm" title="Terminal"><option value="">All terminals</option><?php foreach ($terms as $v): ?><option value="<?= h($v) ?>"<?= $v === $revTerm ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select><?php endif; ?>
+<select class="month-select" name="status" title="Status"><option value="">All to review</option><?php foreach (array_merge(['Not in TMW', 'Paid more than once', 'Different tractor', 'No order'], $hasConf ? ['Confirmed OK'] : []) as $v): ?><option value="<?= h($v) ?>"<?= $v === $statusF ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select>
+<input type="text" id="fQ" class="text-input" style="width:140px" title="Search" placeholder="unit, driver, order"><noscript><button type="submit">Show</button></noscript>
+</form>
+<?php } $ctl = ob_get_clean(); }
+payroll_shell_head('Broker Pay', $ctl);
+if ($set) echo '<div class="fx-card">';
 ?>
 <style>
 .page { max-width: none; }
@@ -195,23 +204,7 @@ $self = BASE_URL . '/payroll/brokers/';
 .sd-bar label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--ink-soft); }
 .sd-bar select, .sd-bar input { font: inherit; font-size: 13px; padding: 4px 8px; height: 30px; box-sizing: border-box; color: var(--ink); }
 /* Filter band and counts bar: the shared report look (navy header band, labelled control groups, stat bar), so the colour themes (includes/theme.php) restyle them like Driver Pay Check */
-#reportHeader { position: relative; box-sizing: border-box; padding: 12px 20px; background: #12233d; color: #f2ede1; border-bottom: 3px solid #e8964a; font-family: 'Helvetica Neue', Arial, sans-serif; }
-#reportHeader .controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
-#reportHeader .control-group { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid #33507a; border-radius: 8px; background: rgba(28,52,87,.35); }
-#reportHeader .control-group-label { font-size: 9px; text-transform: uppercase; letter-spacing: .07em; color: #9aa5bb; white-space: nowrap; text-align: center; }
-#reportHeader .control-group-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
-#reportHeader .unit-select { background: #1c3457; color: #d8dee8; border: 1px solid #33507a; border-radius: 6px; padding: 6px 10px; height: auto; font: 11.5px 'Helvetica Neue', Arial, sans-serif; cursor: pointer; max-width: 200px; }
-#reportHeader .text-input { background: #0e1a2e; color: #f2ede1; border: 1px solid #33507a; border-radius: 5px; padding: 5px 8px; height: auto; font: 11.5px 'Helvetica Neue', Arial, sans-serif; min-width: 150px; }
-#reportHeader a, #reportHeader .dim { color: inherit; align-self: center; font-size: 12px; }
-#reportHeader .bp-nav a, #reportHeader .bp-nav span { color: inherit; }
-#reportHeader label.bp-chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; }
-#reportHeader button { font: 11.5px 'Helvetica Neue', Arial, sans-serif; padding: 5px 12px; cursor: pointer; }
-#reportHeader .btn-sm { font: 11.5px 'Helvetica Neue', Arial, sans-serif; padding: 6px 10px; cursor: pointer; }
 /* one-row controls in the filter boxes are 24px high, so a box is 49, 76 or 103px (UI standard) */
-#reportHeader .bp-first { height: 24px; align-self: center; font-size: 12px; padding: 0 10px; box-sizing: border-box; }
-#reportHeader .bp-nav a, #reportHeader .bp-nav span { height: 24px; width: 24px; font-size: 18px; box-sizing: border-box; }
-#reportHeader .bp-step { align-self: center; }
-#reportHeader label.bp-chk { height: 24px; box-sizing: border-box; }
 .stat-bar { display: flex; flex-wrap: wrap; background: #efece2; border-bottom: 1px solid #dfe4ec; margin: 0 0 10px; font-family: 'Helvetica Neue', Arial, sans-serif; }
 .stat-bar .stat { padding: 6px 16px; border-right: 1px solid #dfe4ec; min-width: 96px; }
 .stat-bar .k { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: #6b7686; white-space: nowrap; }
@@ -239,6 +232,7 @@ $self = BASE_URL . '/payroll/brokers/';
 .bp-table .pill { padding: 1px 8px 1px 6px; font-size: 12px; }
 .bp-link { color: var(--accent); font-weight: 600; text-decoration: none; }
 .bp-strip { display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 20px; background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; margin: 0 0 8px; position: sticky; top: 44px; z-index: 20; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
+.fx-fit .bp-strip { top: 0 !important; }   /* the card scrolls, not the page: 44px left a gap and covered the headings below */
 @media (max-width: 1700px) { .bp-strip { gap: 4px 9px; padding: 6px 8px; } .bp-strip .bp-sep { padding-left: 9px; } .bp-strip .bp-who, .bp-strip .bp-nav { padding-right: 10px; } }
 body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top: 0; z-index: 30; }
 .bp-strip > div { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-width: 0; padding: 0; }
@@ -276,10 +270,35 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
 .bp-ok input { width: 200px; padding: 0 8px; } .bp-ok [hidden] { display: none !important; } .bp-ok #bpOkForm { display: inline-flex; gap: 6px; align-items: center; }
 .bp-ok .pill { font-size: 11px; }
 .bp-note { font-size: 12px; color: var(--ink-soft); margin: 6px 0 0; max-width: 900px; }
+/* the pills look as on Driver Pay: soft colour, no dot */
+.dc-main .pill { display: inline-block; font-size: 11px; font-weight: 600; line-height: 1.25; padding: 1px 10px; border-radius: 10px; border: 0; white-space: nowrap; background: #e6e8ec; color: #5b6472; } .dc-main .pill .pill-dot { display: none; }
+.dc-main .pill-success { background: #dcefe3; color: #1f6b3a; } .dc-main .pill-failed { background: #fbe3e1; color: #a3231d; } .dc-main .pill-nodata { background: #fdf0d5; color: #8a5a00; }
 </style>
-<div class="pp-full"></div>
+<?php if (!$set): ?>
+<style>
+  /* the Driver Pay layout (payroll/driver-pay/index.php): filters in the page header, cards, three summary tiles, then the list */
+  .dbx-head .dbx-ctl{flex-wrap:nowrap; gap:5px; min-width:0; align-items:center; margin:0;} .dbx-head .dbx-ctl > *{min-width:0; flex:0 1 auto; max-width:128px; font-size:12px !important;} .dbx-head .dbx-ctl select, .dbx-head .dbx-ctl input{height:26px !important; box-sizing:border-box !important; padding:2px 4px !important;}
+  .dbx-head .dbx-ctl input#fQ{background:#fff !important; color:var(--ink,#1b2430) !important; border:1px solid #c9d1de !important; border-radius:6px !important; font:inherit; font-size:12px !important; padding:2px 8px !important; width:140px;} .dbx-head .dbx-ctl input#fQ::placeholder{color:#8a93a3;}
+  .bp-pp{flex:none !important; width:26px; height:26px; padding:0; border:1px solid #c9d1de; border-radius:6px; background:#fff; color:var(--accent,#2b5d8a); font-size:17px !important; line-height:1; cursor:pointer;} .bp-pp:hover:not(:disabled){background:#eef4fc;} .bp-pp:disabled{opacity:.4; cursor:default;}
+  #stats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:6px !important; background:none !important; border:0 !important; margin:0 !important; padding:0 !important; height:auto !important; min-height:0 !important;}
+  #stats .stat{display:block !important; box-sizing:border-box !important; background:#fff !important; border:1px solid var(--line,#e1e6ef) !important; border-top:3px solid #cfd7e4 !important; border-radius:8px !important; box-shadow:0 1px 3px rgba(20,40,70,.08) !important; padding:3px 8px 4px !important; min-width:0 !important; height:auto !important; min-height:0 !important; flex:none !important;}
+  #stats .stat .k{white-space:nowrap !important; font-size:9.5px !important; letter-spacing:.03em !important; overflow:hidden; text-overflow:ellipsis;} #stats .stat .v{font-size:16px !important; font-family:inherit !important;} #stats .stat .v.flag{color:#b23a2e;}
+  .dp-tiles{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; flex:none;} .dp-tiles > .fx-card{flex:none !important;} .dp-sumcard{padding:2px 12px 8px !important; height:210px; overflow:auto !important; min-height:0;} .dp-sumcard thead th{position:sticky; top:0; z-index:2;}
+  .dp-sh{height:20px; line-height:20px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); margin:6px 0 2px;} .dp-sum{width:100%;} .dp-sum td:first-child{max-width:150px; overflow:hidden; text-overflow:ellipsis;} .dp-sum tr.dp-all td{border-bottom:1px solid var(--line,#e1e6ef); font-weight:700;}
+  .dp-sum th,.dp-sum td{padding:2px 8px; font-size:12.5px; white-space:nowrap; text-align:left;} .dp-sum th{cursor:pointer; user-select:none;} .dp-sum td.n,.dp-sum th.n{text-align:right; font-variant-numeric:tabular-nums;} .dp-sum td.bad{color:#b3261e; font-weight:700;} .dp-sum tbody tr{cursor:pointer;} .dp-sum tbody tr:hover td{background:#f1f5fb;} .dp-sum tbody tr.on td{background:#e4eefb; font-weight:700;}
+  .dp-sum th.sorted::after{content:' \25B2'; font-size:9px;} .dp-sum th.sorted.desc::after{content:' \25BC';}
+  .dp-main{padding:0 !important; overflow:auto !important; min-height:0;} .dp-main .table-wrap{padding:0 12px 12px;} .dp-main thead th{position:sticky; top:0; z-index:2;} .dp-main .bp-note{padding:0 12px 10px; margin:0;}
+  .dp-bar{display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; font-size:13px; line-height:20px; color:var(--navy,#0e1a2e); min-height:26px; padding:6px 12px 0; margin:0 0 4px;} .dp-bar .dim{font-size:12px; color:var(--ink-soft);} .dp-bar .sd-tabs{margin:0; border:0; gap:2px;} .dp-bar .sd-tabs a{font-size:13px; padding:2px 10px; border:0; border-radius:6px; margin:0;} .dp-bar .sd-tabs a.on{background:#e4eefb; color:var(--navy,#0e1a2e);}
+  .dp-bar .sp1{flex:1;} .dp-bar label{display:flex; align-items:center; gap:4px; font-size:12px;} .dp-bar label input{margin:0;}
+  .fs-xb{font:inherit; font-size:11px; font-weight:600; padding:1px 8px; border:1px solid var(--line,#e1e6ef); border-radius:6px; background:var(--panel,#fff); color:var(--accent,#2b5d8a); cursor:pointer; text-decoration:none;} .fs-xb:hover:not(:disabled){background:#eef4fc;} .fs-xb:disabled{opacity:.5; cursor:default;}
+  .dp-main table{width:100%;} .dp-main th, .dp-main td{padding:3px 7px !important; line-height:1.25; vertical-align:middle;} .dp-main th{padding:5px 7px !important; text-align:left;} .dp-main th.num, .dp-main td.num{font-family:inherit !important; font-size:inherit; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;} .dp-main input.cpPick{margin:0; vertical-align:middle;}
+  #bpPeriodTable td{white-space:nowrap;} #bpPeriodTable .pc-p{font-size:11px; line-height:1.25; padding:1px 10px;} #bpPeriodTable td.tr{max-width:165px; overflow:hidden; text-overflow:ellipsis;} #bpPeriodTable .muted{color:#7a8594; font-size:12px;} #bpPeriodTable td a.st{text-decoration:none;}
+  @media (max-width: 1100px) { .dp-tiles{grid-template-columns:minmax(0,1fr);} .dbx-head .dbx-ctl{flex-wrap:wrap;} }
+</style>
+<?php endif; ?>
+<?php if ($set): ?><div class="pp-full"></div><?php endif; ?>
 
-<?php if ($err !== ''): ?><p class="empty"><?= h($err) ?></p><?php endif; ?>
+<?php if ($err !== ''): ?><?= $set ? '<p class="empty">' . h($err) . '</p>' : '<div class="load-error" style="flex:none">' . h($err) . '</div>' ?><?php endif; ?>
 
 <?php if ($set): $net = (float)$set['NetPay']; ?>
 <div class="bp-strip" id="bpStrip">
@@ -478,121 +497,127 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
 
 <?php else: /* ---- list views ---- */ ?>
 <?php ob_start(); ?>
-<div class="sd-tabs"><a href="<?= h($self) ?>?tab=period"<?= $tab === 'period' ? ' class="on"' : '' ?>>Pay period</a><a href="<?= h($self) ?>?tab=review"<?= $tab === 'review' ? ' class="on"' : '' ?>>Lines to review</a><a href="<?= h($self) ?>?tab=deleted"<?= $tab === 'deleted' ? ' class="on"' : '' ?>>Deleted</a><?php if (user_can_access_page('payroll-broker-repeats')): ?><a href="<?= h($self) ?>repeats.php" style="margin-left:auto">Pay repeats &rsaquo;</a><?php endif; ?><?php if (user_can_access_page('payroll-broker-analysis')): ?><a href="<?= h($self) ?>analysis.php"<?= user_can_access_page('payroll-broker-repeats') ? '' : ' style="margin-left:auto"' ?>>Analysis &rsaquo;</a><?php endif; ?></div>
-<?php $bpTabs = ob_get_clean(); if ($tab === 'deleted') echo $bpTabs; ?>
+<div class="sd-tabs"><a href="<?= h($self) ?>?tab=period"<?= $tab === 'period' ? ' class="on"' : '' ?>>Pay period</a><a href="<?= h($self) ?>?tab=review"<?= $tab === 'review' ? ' class="on"' : '' ?>>Lines to review</a><a href="<?= h($self) ?>?tab=deleted"<?= $tab === 'deleted' ? ' class="on"' : '' ?>>Deleted</a></div>
+<?php $bpTabs = ob_get_clean(); ?>
 
 <?php if ($tab === 'deleted'): ?>
-<p class="dim" style="margin:0 0 8px">Pay sheets that were deleted. They are out of the pay period list, Lines to review, the fuel check and every total. Click View / restore to see one or put it back. Sheets deleted before restore was possible show only what the Task 23 log kept and cannot be restored here; re-import their workbook instead.</p>
+<div class="fx-card dp-main"><div class="dp-bar"><?= $bpTabs ?><span class="dim"><?= count($deleted) ?> shown</span></div>
+<p class="dim" style="margin:0 0 8px;padding:0 12px">Pay sheets that were deleted. They are out of the pay period list, Lines to review, the fuel check and every total. Click View / restore to see one or put it back. Sheets deleted before restore was possible show only what the Task 23 log kept and cannot be restored here; re-import their workbook instead.</p>
 <?php if (!$deleted && $err === ''): ?><p class="empty">No pay sheets have been deleted.</p><?php else: ?>
-<div class="table-wrap"><table class="data" id="bpDeleted"><thead><tr><th>Deleted</th><th>Unit</th><th>Pay period end</th><th>Driver</th><th class="num">Net pay</th><th class="num">Lines</th><th>By</th><th>Reason</th><th>File</th><th></th></tr></thead><tbody>
+<div class="table-wrap"><table class="report-table bp-table" id="bpDeleted"><thead><tr><th>Deleted</th><th>Unit</th><th>Pay period end</th><th>Driver</th><th class="num">Net pay</th><th class="num">Lines</th><th>By</th><th>Reason</th><th>File</th><th></th></tr></thead><tbody>
 <?php foreach ($deleted as $d): if (isset($d['Raw'])): ?><tr><td><?= h($d['At']) ?></td><td colspan="9"><?= h($d['Raw']) ?></td></tr><?php else: ?>
 <tr><td><?= h($d['At']) ?></td><td><?= h($d['Unit']) ?></td><td data-v="<?= h($d['PP']) ?>"><?= h(date('M j, Y', strtotime($d['PP']))) ?></td><td><?= h($d['Driver']) ?></td><td class="num" data-v="<?= h($d['Net']) ?>"><?= h(bp_money($d['Net'])) ?></td><td class="num"><?= h($d['Lines']) ?></td><td><?= h($d['By']) ?></td><td><?= h($d['Reason']) ?></td><td class="dim"><?= h($d['File']) ?></td><td><?php if (!empty($d['Restorable'])): ?><a class="bp-link" href="<?= h($self) ?>compare.php?ids=<?= (int)$d['ID'] ?>">View / restore &rsaquo;</a><?php endif; ?></td></tr>
 <?php endif; endforeach; ?></tbody></table></div>
 <?php bp_sort_js(['bpDeleted']); endif; ?>
-<?php elseif ($tab === 'period'): ?>
-<form method="get" id="bpForm">
-<header id="reportHeader"><div class="controls">
-    <input type="hidden" name="tab" value="period">
-    <?php $yrs = array_values(array_unique(array_map(fn($x) => (int)substr($x['P'], 0, 4), $periods))); $mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']; ?>
-    <?php $stepKeys = array_values(array_column($periods, 'P')); $pi = array_search($period, $stepKeys, true);
-    $stepUrl = function (?string $to) use ($self, $fy, $fm, $ft, $fu, $fc, $fd) { if ($to === null) return null;
-        $q = ['tab' => 'period', 'period' => $to]; if ($fy && (int)substr($to, 0, 4) === $fy) $q['y'] = $fy; if ($fm && (int)substr($to, 5, 2) === $fm) $q['m'] = $fm;   // a year or month filter only carries over while the new period is still inside it
-        foreach (['tm' => $ft, 'unit' => $fu, 'co' => $fc, 'dr' => $fd] as $k => $v) if ($v !== '') $q[$k] = $v; return $self . '?' . http_build_query($q); }; ?>
-    <div class="control-group"><span class="control-group-label">Pay period</span>
-        <div class="control-group-row"><select class="unit-select" name="y" data-reset="period"><option value="">All years</option><?php foreach ($yrs as $y): ?><option value="<?= $y ?>"<?= $y === $fy ? ' selected' : '' ?>><?= $y ?></option><?php endforeach; ?></select><select class="unit-select" name="m" data-reset="period"><option value="">All months</option><?php foreach ($mn as $i => $n): ?><option value="<?= $i + 1 ?>"<?= $i + 1 === $fm ? ' selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select></div>
-        <div class="control-group-row"><select class="unit-select" name="period" id="bpPeriod"><option value="">All periods<?= ($fy || $fm) ? ' in range' : '' ?></option><?php foreach ($periodsIn as $p): ?><option value="<?= h($p['P']) ?>"<?= $p['P'] === $period ? ' selected' : '' ?>><?= h(bp_date($p['P'])) ?> (paid <?= h(bp_date($p['PayDate'], false)) ?>, <?= (int)$p['Units'] ?> units)</option><?php endforeach; ?></select>
-        <div class="bp-nav bp-step" aria-label="Pay period"><?php foreach ([['&lsaquo;', 'Previous pay period', $pi !== false ? ($stepKeys[$pi + 1] ?? null) : null], ['&rsaquo;', 'Next pay period', $pi !== false && $pi > 0 ? $stepKeys[$pi - 1] : null]] as [$sym, $ttl, $to]): $u = $stepUrl($to); ?>
-        <?php if ($u): ?><a href="<?= h($u) ?>" title="<?= h($ttl . ': ' . bp_date($to)) ?>" aria-label="<?= h($ttl) ?>"><?= $sym ?></a><?php else: ?><span title="<?= h($pi === false ? 'Choose a pay period first' : 'No ' . strtolower($ttl)) ?>"><?= $sym ?></span><?php endif; ?>
-    <?php endforeach; ?></div></div></div>
-    <div class="control-group"><span class="control-group-label">Who</span>
-        <div class="control-group-row"><?php if ($terms): ?><select class="unit-select" name="tm"><option value="">All terminals</option><?php foreach ($terms as $v): ?><option value="<?= h($v) ?>"<?= $v === $ft ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select><?php endif; ?><select class="unit-select" name="unit"><option value="">All units</option><?php foreach ($opt['u'] as $v): ?><option value="<?= h($v) ?>"<?= $v === $fu ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select></div>
-        <div class="control-group-row"><select class="unit-select" name="co"><option value="">All companies</option><?php foreach ($opt['c'] as $v): ?><option value="<?= h($v) ?>"<?= $v === $fc ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select><select class="unit-select" name="dr"><option value="">All drivers</option><?php foreach ($opt['d'] as $v): ?><option value="<?= h($v) ?>"<?= $v === $fd ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select></div>
-        <div class="control-group-row"><input type="search" class="text-input" name="q" value="<?= h($qF) ?>" placeholder="unit, company, driver"></div></div>
-    <div class="control-group"><span class="control-group-label">Show</span>
-        <div class="control-group-row"><select class="unit-select" name="st"><option value="">All</option><option value="review"<?= $stF === 'review' ? ' selected' : '' ?>>To review</option><option value="ok"<?= $stF === 'ok' ? ' selected' : '' ?>>No issues</option><option value="correct"<?= $stF === 'correct' ? ' selected' : '' ?>>Marked correct</option></select></div>
-        <div class="control-group-row"><label class="bp-chk"><input type="checkbox" name="sd" value="1"<?= $showDel ? ' checked' : '' ?>> Show deleted</label></div></div>
-    <?php if ($rows || $canCmp || $period === '' || $fy || $fm || $fu !== '' || $fc !== '' || $fd !== '' || $ft !== '' || $showDel || $stF !== '' || $qF !== ''): ?><div class="control-group"><span class="control-group-label">Actions</span>
-        <?php if ($rows): ?><div class="control-group-row"><a class="bp-first" href="<?= h($self) ?>?id=<?= (int)$rows[0]['SettlementID'] ?>" title="Open the first driver in this list, then step through the drivers with the arrows">Open first driver &rsaquo;</a></div><?php endif; ?>
-        <?php if ($canCmp): ?><div class="control-group-row"><button type="button" id="cpGo" disabled title="Tick up to four pay sheets in the list, then compare them side by side to mark them correct or delete them">Compare selected</button></div><?php endif; ?>
-        <?php if ($period === '' || $fy || $fm || $fu !== '' || $fc !== '' || $fd !== '' || $ft !== '' || $showDel || $stF !== '' || $qF !== ''): ?><div class="control-group-row"><button type="button" class="small-btn" onclick="location.href='<?= h($self) ?>?tab=period'">Clear filters</button></div><?php endif; ?></div><?php endif; ?>
-    <noscript><button type="submit">Show</button></noscript>
-</div></header>
-</form>
-<?= $bpTabs ?>
-<?php if ($stF !== '' || $qF !== '') {   // Status and Search narrow the rows (and so the counts and totals below)
-    $rows = array_values(array_filter($rows, function ($r) use ($stF, $qF, $flag, $fuelFlag, $repConf) {
-        $dl = $r['Deleted'] ?? null; $sid = (int)$r['SettlementID'];
-        $rc = $dl ? null : ($repConf[$r['PayPeriodEnd'] . '|' . trim((string)$r['Unit'])] ?? null);
-        $rev = !$dl && (($flag[$sid] ?? 0) || ($fuelFlag[$sid] ?? null));
-        if ($stF === 'review' && !$rev) return false;
-        if ($stF === 'correct' && !$rc) return false;
-        if ($stF === 'ok' && ($dl || $rev || $rc)) return false;
-        return $qF === '' || stripos(trim((string)$r['Unit']) . ' ' . ($r['Company'] ?? '') . ' ' . ($r['CompanyName'] ?? '') . ' ' . ($r['Driver'] ?? '') . ' ' . ($r['DriverName'] ?? ''), $qF) !== false;
-    }));
-} ?>
-<?php if (!$rows && $err === ''): ?><p class="empty"><?= $periods ? 'No broker pay matches those filters.' : 'No broker pay has been imported yet.' ?></p><?php else:
-    $T = ['PaymentLines' => 0, 'MilesLoadedPay' => 0, 'MilesEmptyPay' => 0, 'CementGross' => 0, 'HourlyPay' => 0, 'BonusPay' => 0, 'WeekendPay' => 0, 'OtherEarnings' => 0, 'TotalEarnings' => 0, 'Deductions' => 0, 'NetPay' => 0, 'HoldbackBalance' => 0];
-    $live = array_values(array_filter($rows, fn($r) => empty($r['Deleted'])));   // deleted sheets are listed for reference only; they are not in the cards or totals
-    foreach ($live as $r) foreach ($T as $k => $_) $T[$k] += (float)$r[$k];
-    $negN = count(array_filter($live, fn($r) => (float)$r['NetPay'] < 0));
-    $multi = count(array_unique(array_column($rows, 'PayPeriodEnd'))) > 1; ?>
-<div class="stat-bar">
-    <div class="stat"><span class="k">Units</span><span class="v"><?= count($live) ?></span></div><div class="stat"><span class="k">Loads</span><span class="v"><?= (int)$T['PaymentLines'] ?></span></div>
-    <div class="stat"><span class="k">Total earnings</span><span class="v"><?= h(bp_money($T['TotalEarnings'])) ?></span></div><div class="stat"><span class="k">Deductions</span><span class="v"><?= h(bp_money($T['Deductions'])) ?></span></div>
-    <div class="stat"><span class="k">Net pay</span><span class="v"><?= h(bp_money($T['NetPay'])) ?></span></div>
-    <div class="stat"><span class="k">Negative net pay</span><span class="v<?= $negN ? ' flag' : '' ?>"><?= $negN ?> units</span></div>
 </div>
-<div class="table-scroll table-fill" data-fit-below>
-<table class="report-table bp-table" id="bpPeriodTable"><thead><tr>
-    <?php if ($canCmp): ?><th data-nosort title="Tick up to four pay sheets, then click Compare selected"></th><?php endif; ?><?php if ($multi): ?><th>Pay period</th><?php endif; ?><th>Unit</th><th>Company</th><th>Driver</th><th class="num">Loads</th><th class="num" title="Revenue share on the loads">Cement</th><th class="num">Hourly</th><th class="num">Bonus</th><th class="num">Weekend</th><th class="num">Other</th>
-    <th class="num">Total Earnings</th><th class="num">Deductions</th><th class="num">Net Pay</th><th class="num">Holdback</th><th title="Payment lines that are not in TMW, paid twice or on a different tractor, and fuel bought but not on the pay sheet">To review</th><?php if ($con): ?><th title="Pay against the union contract, for the locals we hold one for. Open the unit to see each rule">Contract</th><?php endif; ?><th title="Correct: marked correct on Pay Repeats to Review. Deleted: removed from the pay data (Show deleted)">Status</th></tr></thead><tbody>
-<?php foreach ($rows as $r): $n = (float)$r['NetPay']; $fl = $flag[(int)$r['SettlementID']] ?? 0; $dl = $r['Deleted'] ?? null; $rc = $dl ? null : ($repConf[$r['PayPeriodEnd'] . '|' . trim((string)$r['Unit'])] ?? null); ?>
-    <tr<?= $dl ? ' class="bp-del" title="Deleted ' . h($dl['At']) . ' by ' . h($dl['By']) . ': ' . h($dl['Reason']) . '"' : '' ?>><?php if ($canCmp): ?><td><?php if ((int)$r['SettlementID'] > 0): ?><input type="checkbox" class="cpPick" value="<?= (int)$r['SettlementID'] ?>" aria-label="Compare unit <?= h($r['Unit']) ?>, <?= h(bp_date($r['PayPeriodEnd'])) ?>"><?php endif; ?></td><?php endif; ?><?php if ($multi): ?><td data-v="<?= h($r['PayPeriodEnd']) ?>"><?= h(bp_date($r['PayPeriodEnd'])) ?></td><?php endif; ?><td><?php if ($dl && (int)$r['SettlementID'] > 0): ?><a class="bp-link" href="<?= h($self) ?>compare.php?ids=<?= (int)$r['SettlementID'] ?>" title="View or restore this deleted pay sheet"><?= h($r['Unit']) ?></a><?php elseif ($dl): ?><?= h($r['Unit']) ?><?php else: ?><a class="bp-link" href="<?= h($self) ?>?id=<?= (int)$r['SettlementID'] ?>"><?= h($r['Unit']) ?></a><?php endif; ?></td><td><?= h($r['CompanyName']) ?></td><td><?= h($r['DriverName']) ?></td>
-        <td class="num"><?= (int)$r['PaymentLines'] ?></td>
+<?php elseif ($tab === 'period'): ?>
+<?php
+    foreach ($rows as &$r) {   // one status each: what on the sheet needs a look
+        $sid = (int)$r['SettlementID']; $dl = $r['Deleted'] ?? null; $fl = $flag[$sid] ?? 0; $ff = $fuelFlag[$sid] ?? null; $fk = $ff ? ($ff['kind'] === 'missing' ? 'Fuel missing' : 'Fuel not in records') : '';
+        $r['St'] = $dl ? 'Deleted' : ($fl && $ff ? 'Lines and fuel' : ($fl ? 'Lines to review' : ($fk ?: 'OK'))); $r['StMore'] = $dl ? '' : trim(($fl ? $fl . ' line' . ($fl === 1 ? '' : 's') : '') . ($fl && $ff ? ', ' . strtolower($fk) : ''));
+        $r['Term'] = $termOf[trim((string)$r['Unit'])] ?? '';
+    } unset($r);
+    $multi = count(array_unique(array_column($rows, 'PayPeriodEnd'))) > 1;
+    $js = array_map(function ($r) use ($con, $repConf) { $sid = (int)$r['SettlementID']; $n = $con[$sid]['n'] ?? []; $dl = !empty($r['Deleted']);
+        return ['term' => $r['Term'], 'co' => trim((string)$r['CompanyName']), 'st' => $r['St'], 'ok' => !$dl && isset($repConf[$r['PayPeriodEnd'] . '|' . trim((string)$r['Unit'])]) ? 1 : 0, 'con' => $dl ? 0 : ($n['below'] ?? 0) + ($n['check'] ?? 0) + ($n['above'] ?? 0), 'del' => $dl ? 1 : 0, 'id' => $sid,
+            'q' => strtolower(trim((string)$r['Unit']) . ' ' . $r['CompanyName'] . ' ' . $r['DriverName']),
+            'a' => array_map('floatval', [$r['PaymentLines'], $r['CementGross'], $r['HourlyPay'], $r['BonusPay'], $r['WeekendPay'], $r['OtherEarnings'], $r['TotalEarnings'], $r['Deductions'], $r['NetPay'], $r['HoldbackBalance']])]; }, $rows); ?>
+<div class="stat-bar" id="stats"></div>
+<div class="dp-tiles">
+<?php foreach (['Tm' => ['By terminal', 'Terminal'], 'Co' => ['By company', 'Company'], 'St' => ['By status', 'Status']] as $tk => [$tl, $th]): ?><div class="fx-card dp-sumcard"><div class="dp-sh"><?= h($tl) ?></div><table class="report-table dp-sum" id="dps<?= $tk ?>"><thead><tr><th><?= h($th) ?></th><th class="n">Units</th><th class="n" title="Total earnings">Earnings</th><th class="n">Deductions</th><th class="n">Net pay</th><th class="n" title="Pay sheets to look at: payment lines or fuel that do not check">Look</th></tr></thead><tbody></tbody></table></div><?php endforeach; ?>
+</div>
+<div class="fx-card dp-main"><div class="dp-bar"><?= $bpTabs ?><span class="dim" id="dpCount"></span><span class="sp1"></span>
+    <label title="Also list the pay sheets that were deleted, in grey"><input type="checkbox" id="fSd"<?= $showDel ? ' checked' : '' ?>> Show deleted</label>
+    <?php if ($canCmp): ?><button type="button" class="fs-xb" id="cpGo" disabled title="Tick up to four pay sheets in the list, then compare them side by side to mark them correct or delete them">Compare selected</button><?php endif; ?>
+    <a class="fs-xb" id="bpFirst" href="#" title="Open the first driver in this list, then step through the drivers with the arrows">Open first driver</a><button type="button" class="fs-xb" id="bpClear" hidden>Clear filters</button></div>
+<div class="table-wrap">
+<?php if (!$rows): ?><div class="empty-state"><?= $periods ? 'No broker pay matches those filters.' : 'No broker pay has been imported yet.' ?></div><?php endif; ?>
+<table class="report-table bp-table" id="bpPeriodTable"<?= $rows ? '' : ' hidden' ?>><thead><tr>
+    <?php if ($canCmp): ?><th data-nosort title="Tick up to four pay sheets, then click Compare selected"></th><?php endif; ?><?php if ($multi): ?><th>Pay period</th><?php endif; ?><th>Unit</th><th>Company</th><th>Driver</th><th>Terminal</th><th class="num">Loads</th><th class="num" title="Revenue share on the loads">Cement</th><th class="num">Hourly</th><th class="num">Bonus</th><th class="num">Weekend</th><th class="num">Other</th>
+    <th class="num">Total Earnings</th><th class="num">Deductions</th><th class="num">Net Pay</th><th class="num">Holdback</th><th title="What needs a look: payment lines that are not in TMW, paid twice or on a different tractor, and fuel bought but not on the pay sheet">Status</th><?php if ($con): ?><th title="Pay against the union contract, for the locals we hold one for. Open the unit to see each rule">Contract</th><?php endif; ?></tr></thead><tbody>
+<?php foreach ($rows as $ix => $r): $n = (float)$r['NetPay']; $dl = $r['Deleted'] ?? null; $rc = $dl ? null : ($repConf[$r['PayPeriodEnd'] . '|' . trim((string)$r['Unit'])] ?? null); ?>
+    <tr data-i="<?= $ix ?>"<?= $dl ? ' class="bp-del" title="Deleted ' . h($dl['At']) . ' by ' . h($dl['By']) . ': ' . h($dl['Reason']) . '"' : '' ?>><?php if ($canCmp): ?><td><?php if ((int)$r['SettlementID'] > 0): ?><input type="checkbox" class="cpPick" value="<?= (int)$r['SettlementID'] ?>" aria-label="Compare unit <?= h($r['Unit']) ?>, <?= h(bp_date($r['PayPeriodEnd'])) ?>"><?php endif; ?></td><?php endif; ?><?php if ($multi): ?><td data-v="<?= h($r['PayPeriodEnd']) ?>"><?= h(bp_date($r['PayPeriodEnd'])) ?></td><?php endif; ?><td><?php if ($dl && (int)$r['SettlementID'] > 0): ?><a class="bp-link" href="<?= h($self) ?>compare.php?ids=<?= (int)$r['SettlementID'] ?>" title="View or restore this deleted pay sheet"><?= h($r['Unit']) ?></a><?php elseif ($dl): ?><?= h($r['Unit']) ?><?php else: ?><a class="bp-link" href="<?= h($self) ?>?id=<?= (int)$r['SettlementID'] ?>"><?= h($r['Unit']) ?></a><?php endif; ?></td><td class="tr" title="<?= h($r['CompanyName']) ?>"><?= h($r['CompanyName']) ?></td><td class="tr" title="<?= h($r['DriverName']) ?>"><?= h($r['DriverName']) ?></td>
+        <td><?= h($r['Term']) ?></td><td class="num"><?= (int)$r['PaymentLines'] ?></td>
         <td class="num"><?= h(bp_money($r['CementGross'], true)) ?></td>
         <td class="num"><?= h(bp_money($r['HourlyPay'], true)) ?></td><td class="num"><?= h(bp_money($r['BonusPay'], true)) ?></td><td class="num"><?= h(bp_money($r['WeekendPay'], true)) ?></td><td class="num"><?= h(bp_money($r['OtherEarnings'], true)) ?></td>
         <td class="num"><?= ($dl && !empty($dl['Legacy'])) ? '' : h(bp_money($r['TotalEarnings'])) ?></td><td class="num"<?= !empty($r['CarriedFwd']) ? ' title="' . h('Without ' . bp_money($r['CarriedFwd']) . ' carried forward to the next pay') . '"' : '' ?>><?= ($dl && !empty($dl['Legacy'])) ? '' : h(bp_money($r['Deductions'])) ?></td>
         <td class="num <?= $n < 0 ? 'bad' : '' ?>" title="<?= $n < 0 ? 'Negative: deductions with no loads to cover them' : '' ?>"><?= h(bp_money($n)) ?></td><td class="num"><?= h(bp_money($r['HoldbackBalance'], true)) ?></td>
-        <?php $ff = $fuelFlag[(int)$r['SettlementID']] ?? null; ?>
-        <td class="<?= ($fl || $ff) ? 'warn' : 'dim' ?>" data-v="<?= $fl + ($ff ? 0.5 : 0) ?>"><?= $fl ? '<a class="bp-link" href="' . h($self) . '?id=' . (int)$r['SettlementID'] . '" style="color:inherit">' . $fl . ' line' . ($fl === 1 ? '' : 's') . '</a>' : '' ?><?php if ($ff): ?><?= $fl ? ' &middot; ' : '' ?><a class="bp-link" style="color:inherit" href="<?= h($self) ?>?id=<?= (int)$r['SettlementID'] ?>" title="Pay sheet diesel <?= h(number_format($ff['sheet'], 1)) ?> L, fuel records <?= h(number_format($ff['rec'], 1)) ?> L"><?= $ff['kind'] === 'missing' ? 'Fuel missing' : 'Fuel not in records' ?></a><?php endif; ?></td>
-        <?php if ($con): [$cp, $cv] = bc_pill($dl ? null : ($con[(int)$r['SettlementID']] ?? null), $self . '?id=' . (int)$r['SettlementID'] . '#contract'); ?><td data-v="<?= $cv ?>"><?= $cp ?></td><?php endif; ?>
-        <td data-v="<?= $dl ? 'Deleted' : ($rc ? 'Correct' : '') ?>"><?php if ($dl): ?><span class="pill pill-failed" title="Deleted <?= h($dl['At']) ?> by <?= h($dl['By']) ?>: <?= h($dl['Reason']) ?>"><span class="pill-dot" aria-hidden="true"></span>Deleted</span><?php elseif ($rc): ?><span class="pill pill-success" title="<?= h(($rc['Note'] ?? '') . ' - ' . $rc['ConfirmedBy'] . ', ' . $rc['At']) ?>"><span class="pill-dot" aria-hidden="true"></span>Correct</span><?php endif; ?></td></tr>
+        <?php $ff = $fuelFlag[(int)$r['SettlementID']] ?? null; $sc = $r['St'] === 'OK' ? 'success' : ($r['St'] === 'Deleted' ? 'unknown' : 'failed'); $sp = '<span class="pill pill-' . $sc . '">' . h($r['St']) . '</span>'; ?>
+        <td data-v="<?= h($r['St']) ?>"<?= $dl ? ' title="' . h('Deleted ' . $dl['At'] . ' by ' . $dl['By'] . ': ' . $dl['Reason']) . '"' : ($ff ? ' title="' . h('Pay sheet diesel ' . number_format($ff['sheet'], 1) . ' L, fuel records ' . number_format($ff['rec'], 1) . ' L') . '"' : '') ?>><?= $dl || $r['St'] === 'OK' ? $sp : '<a class="st" href="' . h($self) . '?id=' . (int)$r['SettlementID'] . '">' . $sp . '</a>' ?><?= $r['StMore'] !== '' ? ' <span class="muted">(' . h($r['StMore']) . ')</span>' : '' ?><?php if ($rc): ?> <span class="pill pill-success" title="<?= h(($rc['Note'] ?? '') . ' - ' . $rc['ConfirmedBy'] . ', ' . $rc['At']) ?>">Marked correct</span><?php endif; ?></td>
+        <?php if ($con): [$cp, $cv] = bc_pill($dl ? null : ($con[(int)$r['SettlementID']] ?? null), $self . '?id=' . (int)$r['SettlementID'] . '#contract'); ?><td data-v="<?= $cv ?>"><?= $cp ?></td><?php endif; ?></tr>
 <?php endforeach; ?>
-    <tr class="bp-total"><?php if ($canCmp): ?><td></td><?php endif; ?><td>Total</td><?php if ($multi): ?><td></td><?php endif; ?><td></td><td></td><td class="num"><?= (int)$T['PaymentLines'] ?></td>
-        <?php foreach (['CementGross', 'HourlyPay', 'BonusPay', 'WeekendPay', 'OtherEarnings', 'TotalEarnings', 'Deductions', 'NetPay', 'HoldbackBalance'] as $k): ?><td class="num"><?= h(bp_money($T[$k], true)) ?></td><?php endforeach; ?><td></td><?php if ($con): ?><td></td><?php endif; ?><td></td></tr>
-</tbody></table></div>
-<?php if ($con) echo bc_css(); bp_sort_js(['bpPeriodTable']); endif; ?>
+    <tr class="bp-total" id="bpTot"><?php if ($canCmp): ?><td></td><?php endif; ?><td>Total</td><?php if ($multi): ?><td></td><?php endif; ?><td></td><td></td><td></td><?php for ($k = 0; $k < 10; $k++): ?><td class="num"></td><?php endfor; ?><td></td><?php if ($con): ?><td></td><?php endif; ?></tr>
+</tbody></table>
+<div class="empty-state" id="empty" hidden>No pay sheets match.</div>
+</div></div>
+<?php if ($con) echo bc_css(); bp_sort_js(['bpPeriodTable']); ?>
 <script>
-(function () {
-  var f = document.getElementById("bpForm"); if (!f) return;
-  Array.prototype.forEach.call(f.querySelectorAll("select"), function (s) { s.addEventListener("change", function () {
-    if (s.getAttribute("data-reset")) { var p = f.elements["period"]; if (p) p.value = ""; }   // a new year or month starts again from every period in it
-    f.submit(); }); });
-  var go = document.getElementById("cpGo"), picks = Array.prototype.slice.call(document.querySelectorAll("input.cpPick"));
-  if (go) { var sync = function () { var on = picks.filter(function (c) { return c.checked; }); go.disabled = !on.length; go.textContent = on.length ? "Compare selected (" + on.length + ")" : "Compare selected";
+(function () {   // Terminal, Company, Status and Search narrow the list on the page; the tiles, cards and totals follow (as on Driver Pay)
+  "use strict";
+  var ALL = <?= json_encode($js, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, INIT = <?= json_encode(['Tm' => $pick['tm'], 'Co' => $pick['co'], 'St' => $stF], JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG) ?>, CON = <?= $con ? 'true' : 'false' ?>, SELF = <?= json_encode($self) ?>;
+  var $ = function (id) { return document.getElementById(id); }, F = { Tm: 'term', Co: 'co', St: 'st' }, cur = {}, sumSort = {}, tb = $('bpPeriodTable').tBodies[0], rows = [].slice.call(tb.querySelectorAll('tr[data-i]'));
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function money(v) { return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-CA', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function dol(v) { return (Math.round(v) < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-CA'); }   // whole dollars: the tiles are narrow
+  function rev(r) { return !r.del && r.st !== 'OK'; }
+  var SPEC = { review: rev, correct: function (r) { return !!r.ok; }, contract: function (r) { return r.con > 0; } }, NONE = '(none)';
+  function val(r, k) { return r[F[k]] || NONE; }
+  Object.keys(F).forEach(function (k) { var v = INIT[k]; cur[k] = v && ((k === 'St' && SPEC[v]) || ALL.some(function (r) { return val(r, k) === v; })) ? v : ''; });
+  if (INIT.St === 'ok') cur.St = 'OK';
+  function passes(r, skip) {
+    var q = $('fQ').value.trim().toLowerCase();
+    for (var k in F) if (k !== skip && cur[k] && !(k === 'St' && SPEC[cur[k]] ? SPEC[cur[k]](r) : val(r, k) === cur[k])) return false;
+    return !q || r.q.indexOf(q) >= 0;
+  }
+  function link(p) { var q = ['tab=period']; if ($('fY').value) q.push('y=' + $('fY').value); if ($('fM').value) q.push('m=' + $('fM').value); if (p !== null) q.push('period=' + p); if ($('fSd').checked) q.push('sd=1');
+    [['tm', cur.Tm], ['co', cur.Co], ['st', cur.St], ['q', $('fQ').value.trim()]].forEach(function (x) { if (x[1]) q.push(x[0] + '=' + encodeURIComponent(x[1])); }); return SELF + '?' + q.join('&'); }
+  function sum(o, r) { if (r.del) return; o.n++; o.e += r.a[6]; o.d += r.a[7]; o.p += r.a[8]; if (rev(r)) o.look++; }
+  function zero() { return { n: 0, e: 0, d: 0, p: 0, look: 0 }; }
+  var SK = ['', 'n', 'e', 'd', 'p', 'look'];
+  function tiles() {   // each tile counts what passes every filter except its own; click a row to filter by it, again (or All) to clear
+    Object.keys(F).forEach(function (k) {
+      var g = {}, tot = zero(), ss = sumSort[k], tab = $('dps' + k);
+      ALL.forEach(function (r) { if (!passes(r, k)) return; var v = val(r, k); sum(g[v] || (g[v] = zero()), r); sum(tot, r); if (r.del) g[v].del = (g[v].del || 0) + 1; });
+      var keys = Object.keys(g).sort(function (a, b) { return ss ? (ss[0] ? g[a][SK[ss[0]]] - g[b][SK[ss[0]]] : a.localeCompare(b)) * ss[1] || a.localeCompare(b) : g[b].n - g[a].n || a.localeCompare(b, undefined, { numeric: true }); });
+      [].forEach.call(tab.tHead.rows[0].cells, function (th, i) { th.classList.toggle('sorted', !!ss && ss[0] === i); th.classList.toggle('desc', !!ss && ss[0] === i && ss[1] < 0); });
+      function line(t, o, v, cls) { return '<tr data-v="' + esc(v) + '" class="' + (cur[k] === v ? 'on ' : '') + (cls || '') + '"><td title="' + esc(t) + '">' + esc(t) + '</td><td class="n">' + (o.n || o.del || 0) + '</td><td class="n">' + dol(o.e) + '</td><td class="n">' + dol(o.d) + '</td><td class="n' + (o.p < 0 ? ' bad' : '') + '">' + dol(o.p) + '</td><td class="n' + (o.look ? ' bad' : '') + '">' + (o.look || '') + '</td></tr>'; }
+      var h = line({ Tm: 'All terminals', Co: 'All companies', St: 'All statuses' }[k], tot, '', 'dp-all');
+      if (k === 'St') [['Needs review', 'review'], ['Marked correct', 'correct']].concat(CON ? [['Contract check', 'contract']] : []).forEach(function (x) { var o = zero(); ALL.forEach(function (r) { if (passes(r, k) && SPEC[x[1]](r)) sum(o, r); }); h += line(x[0], o, x[1], 'dp-all'); });
+      keys.forEach(function (v) { h += line(v, g[v], v); }); tab.tBodies[0].innerHTML = h;
+    });
+  }
+  function render() {
+    var T = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], n = 0, ok = 0, rv = 0, mc = 0, neg = 0, shown = 0, first = 0;
+    [].forEach.call(tb.querySelectorAll('tr[data-i]'), function (tr) { var r = ALL[+tr.getAttribute('data-i')], on = passes(r); tr.hidden = !on; if (!on) return; shown++; if (r.del) return; if (!first) first = r.id;
+      n++; if (rev(r)) rv++; else ok++; if (r.ok) mc++; if (r.a[8] < 0) neg++; r.a.forEach(function (v, i) { T[i] += v; }); });
+    var tot = $('bpTot'), c = tot.querySelectorAll('td.num'); T.forEach(function (v, i) { c[i].textContent = i ? (Math.abs(v) < 0.005 ? '' : money(v)) : v; }); tot.hidden = !shown;
+    function st(k, v, f) { return '<div class="stat"><span class="k">' + k + '</span><span class="v' + (f ? ' flag' : '') + '">' + v + '</span></div>'; }
+    $('stats').innerHTML = st(<?= json_encode($multi ? 'Pay sheets' : 'Units') ?>, n) + st('OK', ok) + st('Marked correct', mc) + st('To review', rv, rv) + st('Loads', T[0]) + st('Total earnings', money(T[6])) + st('Deductions', money(T[7])) + st('Net pay', money(T[8])) + st('Negative net pay', neg, neg);
+    $('dpCount').textContent = shown + ' shown'; $('empty').hidden = !!shown || !ALL.length; $('bpFirst').hidden = !first; $('bpFirst').href = SELF + '?id=' + first;
+    $('bpClear').hidden = !(cur.Tm || cur.Co || cur.St || $('fQ').value); tiles();
+    try { history.replaceState(null, '', link($('fP').value)); } catch (x) {}   // so Back from a unit's page comes back to the same list
+  }
+  Object.keys(F).forEach(function (k) {
+    $('dps' + k).tBodies[0].addEventListener('click', function (e) { var tr = e.target.closest('tr[data-v]'); if (!tr) return; var v = tr.getAttribute('data-v'); if (v === '') cur = { Tm: '', Co: '', St: '' }; else cur[k] = cur[k] === v ? '' : v; render(); });   // an All row lists everything again
+    [].forEach.call($('dps' + k).tHead.rows[0].cells, function (th, i) { th.addEventListener('click', function () { var s = sumSort[k]; sumSort[k] = s && s[0] === i ? [i, -s[1]] : [i, i ? -1 : 1]; tiles(); }); });
+  });
+  $('fQ').addEventListener('input', render); $('fY').addEventListener('change', function () { location.href = link($('fY').value || $('fM').value ? '' : null); }); $('fM').addEventListener('change', function () { location.href = link($('fY').value || $('fM').value ? '' : null); });
+  $('fP').addEventListener('change', function () { location.href = link(this.value); }); $('fSd').addEventListener('change', function () { location.href = link($('fP').value); });
+  [].forEach.call(document.querySelectorAll('.bp-pp'), function (b) { b.addEventListener('click', function () { var p = b.getAttribute('data-p'); if ($('fY').value && p.slice(0, 4) !== $('fY').value) $('fY').value = ''; if ($('fM').value && +p.slice(5, 7) !== +$('fM').value) $('fM').value = ''; location.href = link(p); }); });   // a year or month only carries over while the new period is inside it
+  $('bpClear').addEventListener('click', function () { cur = { Tm: '', Co: '', St: '' }; $('fQ').value = ''; render(); });
+  var go = $('cpGo'), picks = [].slice.call(document.querySelectorAll('input.cpPick'));
+  if (go) { var sync = function () { var on = picks.filter(function (c) { return c.checked; }); go.disabled = !on.length; go.textContent = on.length ? 'Compare selected (' + on.length + ')' : 'Compare selected';
       picks.forEach(function (c) { c.disabled = !c.checked && on.length >= 4; }); };   // four at most: the page shows them side by side
-    picks.forEach(function (c) { c.addEventListener("change", sync); });
-    go.addEventListener("click", function () { var ids = picks.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); if (ids.length) location.href = "compare.php?ids=" + ids.join(","); }); sync(); }
-  var qs = f.querySelector("input[name=q]"); if (qs) qs.addEventListener("change", function () { f.submit(); });
-  var sd = f.querySelector("input[name=sd]"); if (sd) sd.addEventListener("change", function () { f.submit(); });
+    picks.forEach(function (c) { c.addEventListener('change', sync); });
+    go.addEventListener('click', function () { var ids = picks.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); if (ids.length) location.href = 'compare.php?ids=' + ids.join(','); }); sync(); }
+  render();
 })();
 </script>
 
 <?php else: /* review tab */ ?>
-<form method="get" id="bpForm">
-<header id="reportHeader"><div class="controls">
-    <input type="hidden" name="tab" value="review">
-    <div class="control-group"><span class="control-group-label">Pay period</span><div class="control-group-row"><select class="unit-select" name="rp"><option value="">All periods</option><?php foreach ($periods as $p): ?><option value="<?= h($p['P']) ?>"<?= $p['P'] === $revPeriod ? ' selected' : '' ?>><?= h(bp_date($p['P'])) ?></option><?php endforeach; ?></select></div></div>
-    <?php if ($terms): ?><div class="control-group"><span class="control-group-label">Terminal</span><div class="control-group-row"><select class="unit-select" name="tm"><option value="">All terminals</option><?php foreach ($terms as $v): ?><option value="<?= h($v) ?>"<?= $v === $revTerm ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select></div></div><?php endif; ?>
-    <div class="control-group"><span class="control-group-label">Status</span><div class="control-group-row"><select class="unit-select" name="status"><option value="">All to review</option><?php foreach (array_merge(['Not in TMW', 'Paid more than once', 'Different tractor', 'No order'], $hasConf ? ['Confirmed OK'] : []) as $s): ?><option value="<?= h($s) ?>"<?= $s === $statusF ? ' selected' : '' ?>><?= h($s) ?></option><?php endforeach; ?></select></div></div>
-    <div class="control-group"><span class="control-group-label">Find</span><div class="control-group-row"><input type="search" class="text-input" id="bpFind" placeholder="Unit, driver, order..."></div></div>
-    <span class="dim" id="bpCount" style="align-self:center"></span>
-    <noscript><button type="submit">Show</button></noscript>
-</div></header>
-</form>
-<?= $bpTabs ?>
+<div class="fx-card dp-main"><div class="dp-bar"><?= $bpTabs ?><span class="dim" id="bpCount"></span></div>
 <?php if (!$review && $err === ''): ?><p class="empty">Nothing to review: every payment line checks against TMW.</p><?php else: ?>
-<div class="table-scroll table-fill" data-fit-below>
+<div class="table-wrap">
 <table class="report-table bp-table" id="bpReview"><thead><tr>
     <th>Pay period</th><th>Unit</th><th>Company</th><th>Driver</th><th>Order</th><th>Date</th><th>Time</th><th>Tractor</th><th>TMW Tractor</th><th class="num">Gross</th><th class="num">Total</th><th class="num" title="Times this order is paid across all pay periods">Times paid</th><th>Check</th><th title="Where else this order was paid">Also paid on</th><th>Note</th></tr></thead><tbody>
 <?php foreach ($review as $r): ?>
@@ -611,12 +636,13 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
 (function () {
   var f = document.getElementById("bpForm"); if (!f) return;
   Array.prototype.forEach.call(f.querySelectorAll("select"), function (s) { s.addEventListener("change", function () { f.submit(); }); });
-  var q = document.getElementById("bpFind"), cnt = document.getElementById("bpCount"), tb = document.querySelector("#bpReview tbody");
+  var q = document.getElementById("fQ"), cnt = document.getElementById("bpCount"), tb = document.querySelector("#bpReview tbody");
   if (q && tb) { var rs = Array.prototype.slice.call(tb.children);
     function go() { var v = q.value.trim().toLowerCase(), n = 0; rs.forEach(function (r) { var h = v && r.getAttribute("data-q").indexOf(v) < 0; r.hidden = h; if (!h) n++; }); cnt.textContent = n + " of " + rs.length + " lines"; }
     q.addEventListener("input", go); go(); }
 })();
 </script>
+</div>
 <?php endif; endif; ?>
-<?php echo '</div>'; payroll_shell_end(); ?>
+<?php if ($set) echo '</div>'; payroll_shell_end(); ?>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
