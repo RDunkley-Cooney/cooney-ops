@@ -148,6 +148,11 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
         $add('Holiday pay', $cl('STAT_HOURS'), $hol ? pc_q($due) . ' hours' : 'None', pc_q($sq) . ' hours', $res, $note);
         if ($sq > 0) { $sr = $sa / $sq; if (abs($sr - $hr) > 0.006) $add('Holiday pay rate', $cl('STAT_HOURS'), pc_r($hr) . ' an hour', pc_r($sr), $sr < $hr ? 'below' : 'above', "The driver's hourly rate this period"); }
     }
+    // More than 24 hours on one day: several days entered as one (catch-up pay for another period), or a mistake. Shown to be looked at, and left out of the week's overtime.
+    foreach ($days as $d => $x) if ($x[0] > 24.001) {
+        $add('Hours on one day', $cl('OT_AFTER'), 'Up to 24 hours', pc_q($x[0]) . ' hours', 'check', pc_d($d) . ': several days entered as one, or a mistake. Open the workbook to see. Not counted in the overtime below');
+        $days[$d][0] = 0.0;
+    }
     // 3. Overtime: hours worked over 60 in a week (Sunday to Saturday). Paymate pays the hours at the regular rate and adds the half here. 50 miles count as an hour, as on the workbook.
     $cap = (float)$amt('OT_AFTER'); $half = (float)$amt('OT_FACTOR') - 1; [$oq, $oa] = $sum('Overtime'); $extra = 0.0; $mid = date('Y-m-d', strtotime("$ps +6 days"));
     $wh = [0.0, 0.0]; $ml = [0.0, 0.0]; foreach ($days as $d => $x) { $i = $d <= $mid ? 0 : 1; $wh[$i] += $x[0] + $x[1] / 50; $ml[$i] += $x[1]; }
