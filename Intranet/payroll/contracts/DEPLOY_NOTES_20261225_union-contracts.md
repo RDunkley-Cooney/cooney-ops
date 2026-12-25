@@ -9,7 +9,7 @@ New page: a local's contract by clause, its company driver and broker rates, and
 5. Open Payroll > Union Contracts > Documents and add the PDF.
 
 ## Still to confirm
-- The contract says "Nov., 2026" for the driver rate and "Year 1 / 2 / 3" for the brokers. The script assumes November 8, 2026 for both and leaves Years 2 and 3 without a date. To change them: edit the dates at the top of 286, set `@StartsConfirmed = 1`, run it again.
+- The contract says only "Nov., 2026" for the driver rate; the script assumes November 8, 2026. The brokers' Years 1, 2 and 3 start on the same days as the company driver increases (Rob, 2026-12-25): November 8, 2026, June 1, 2027 and June 1, 2028. To change the November day: edit it at the top of 286 (both dates), set `@StartsConfirmed = 1`, run it again.
 - The text is from the unsigned scan. When the signed copy arrives: compare it, correct 286 if anything changed, set the contract's Status to Signed, and add the PDF under Documents (Replaces: the old one).
 
 ## Next

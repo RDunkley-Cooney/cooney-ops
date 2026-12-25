@@ -2,16 +2,16 @@
 -- Needs sql/285. Safe to run again: this contract's clauses and rates are replaced by the ones below (uploaded documents are kept).
 -- Source: the unsigned agreement (36 page scan, November 18, 2026), the broker offer in Word, and the broker rate sheet of November 4, 2026. Voted in November 8, 2026 (Rob, 2026-12-25); signed copy to come.
 -- The wording is the contract's own; scanning errors were corrected against the page images. Article 28.1 is split in three (rates, probationary, signing bonus).
--- CHECK THE DATES just below: the contract says only "Nov., 2026" for the drivers and "Year 1 / 2 / 3" for the brokers. NULL = date not known yet. Change them and run the script again.
+-- CHECK THE DATES just below: the contract says only "Nov., 2026" for the drivers, so the day is assumed. The brokers' "Year 1 / 2 / 3" start with the company driver increases (Rob, 2026-12-25). Change them and run the script again.
 USE [DBA];
 GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 DECLARE @DriverStart date, @BrokerYear1 date, @BrokerYear2 date, @BrokerYear3 date, @StartsConfirmed bit;
 SET @DriverStart = '2026-11-08';      -- assumed: the vote date, which is also the first day of a pay period
-SET @BrokerYear1 = '2026-11-08';      -- assumed: the same
-SET @BrokerYear2 = NULL;
-SET @BrokerYear3 = NULL;
+SET @BrokerYear1 = '2026-11-08';      -- the same as the company drivers (Rob, 2026-12-25)
+SET @BrokerYear2 = '2027-06-01';      -- same as the company drivers' increases (Rob, 2026-12-25)
+SET @BrokerYear3 = '2028-06-01';      -- same
 SET @StartsConfirmed = 0;             -- 1 once payroll has confirmed the dates (the page then stops saying they are assumed)
 DECLARE @c int, @n nchar(1);
 SET @n = NCHAR(10);
