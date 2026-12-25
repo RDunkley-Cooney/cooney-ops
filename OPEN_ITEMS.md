@@ -6,6 +6,9 @@ Update this file when something is finished or started. Newest first within each
 - **SYSTEMS-PC: done.** All scripts in `C:\PS1` and `C:\Imports\Lib` were compared; 8 imports and the shared module were older in the repo
   and now hold the live versions (snapshot 2026-12-23).
 - **Esso invoice import:** rebuilt and in `C:\PS1` since 2026-12-23; first real file expected 2026-12-24.
+- **lamp, whole Intranet compared again 2026-12-25** (Rob's full copy, no config): 365 files, all the same as the repo except
+  `lists/driver-assets/index.php` and `save.php`, which only lack the undeployed lead hand change (sql/287). No need to ask Rob for
+  single files before the next Intranet deploy unless someone edits on lamp directly.
 - **lamp: done.** 334 Intranet files identical; the only differences were our own undeployed changes. The Python loaders in
   `/opt` were newer than `imports/<feed>/`, which now hold the live versions (`debian/` already matched lamp: keep the two the same).
   `/opt/ps-consumer/ps_peek.py` and `/usr/local/sbin/intranet-health.php` were missing and are added.
