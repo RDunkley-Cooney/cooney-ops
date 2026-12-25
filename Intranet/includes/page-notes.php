@@ -1092,6 +1092,14 @@ SafeAllow :: The yearly safety allowance. No receipt is being paid back.
 CASHRECAN :: Receipts paid back, such as taxis, grease and scale tickets.
 Medical, TravAllow :: Medicals and travel paid back.
 Check (in red) :: No Paymate line matches the amount for that period, or only part of it was paid. Hover it, or open the driver, to see what was found, including a match in the next period.
+## Contract check
+Drivers whose local has a contract on Payroll > Union Contracts are checked against it, from the day its rates start (Local 879: November 22, 2026). The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
+Below contract :: Paid less than the contract. The note gives the amount short.
+Above contract :: Paid more than the contract, for example a personal rate, or holiday hours counted toward the 60 hours for overtime. Not a mistake by itself.
+Look at :: The pay data cannot settle it, so a person has to: a day under six hours, hours worked on a holiday, or a weekend holiday kept on another day.
+Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
+Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
+> Not checked: layovers, meals, drops and hooks, inspections, bereavement and safety shoes. The pay data does not show them.
 ## Good to know
 Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
 

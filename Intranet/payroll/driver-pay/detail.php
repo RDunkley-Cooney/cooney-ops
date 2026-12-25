@@ -60,6 +60,10 @@ $topNote = !$reimb || ($reimb['ok'] === true && $reimb['codes'] !== 'Payroll Ad'
     ? m($chk['PettyCash']) . ' is in the workbook\'s Petty Cash column; Paymate paid it as earnings (Payroll Ad).'
     : dp_reimb_label($reimb['codes']) . ' of ' . m($chk['PettyCash']) . ' on the workbook: ' . $reimb['text']);
 $wbNote = $chk ? dp_note_extra(trim((string)$chk['AdditionsNote']), array_column($items, 'PayCode')) : '';
+// This driver's pay against their union contract (null = contract tables not there; no entry = no contract held for their local)
+require_once __DIR__ . '/../../includes/pay-contract.php';
+$pc = null; $pcErr = '';
+if ($chk && $sid) { try { $pcAll = pay_contract_checks($pdo, d10($chk['PayPeriodEnd']), d10($chk['PayPeriodEnd']), $sid); $pc = $pcAll[$sid] ?? null; } catch (Throwable $ep) { $pcErr = safe_err($ep); } }
 // Sign-off (dbo.DriverPayReview, sql/227): counts only while both totals are what they were when it was ticked.
 $rvKey = $chk ? ($sid ? 's' . $sid : 'j' . $jid) : ''; $rv = null; $rvOk = false; $rvErr = false;
 if ($chk) { try { $st = $pdo->prepare("SELECT WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview WHERE ReviewKey = :k"); $st->execute([':k' => $rvKey]); $rv = $st->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -123,6 +127,8 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 .dt-info span { font-size: 13px; font-weight: 600; white-space: nowrap; line-height: 1.4; }
 .dt-info .dt-who span { font-size: 17px; font-weight: 700; } .dt-info em { font-style: normal; font-size: 12px; font-weight: 600; color: #5b6b7f; }
 .dt-note { font-size: 12px; color: #5b6b7f; margin: 6px 0 0; } .dt-info .dt-note b { font-size: 12px; font-weight: 700; text-transform: none; letter-spacing: 0; color: #1f2937; }
+.fx-stack > .fx-card.dt-con { flex: none !important; min-width: 0; padding: 8px 12px; box-sizing: border-box; } .dt-con td.wrap { white-space: normal; min-width: 160px; }
+.pc-p { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 10px; border-radius: 10px; background: #e6e8ec; color: #5b6472; } .pc-ok { background: #dcefe3; color: #1f6b3a; } .pc-below { background: #fbe3e1; color: #a3231d; } .pc-above, .pc-check { background: #fdf0d5; color: #8a5a00; }
 .dt-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; align-items: stretch; }
 .dt-one { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .dt-two { grid-template-columns: minmax(0, 1fr); } }
@@ -179,6 +185,18 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <?php endif; ?>
 </div>
 
+<?php if ($pcErr !== ''): ?><div class="fx-card dt-con"><div class="dt-h"><span>Contract check</span></div><p class="dt-note">Couldn't check this pay against the contract. <?= h($pcErr) ?></p></div>
+<?php elseif ($pc): $cu = BASE_URL . '/payroll/contracts/?c=' . $pc['cid']; ?>
+<div class="fx-card dt-con"><div class="dt-h"><span>Contract check: Local <?= h($pc['local']) ?> <small><?= $pc['assumed'] ? 'no local on the workbook, checked as a West driver &middot; ' : '' ?><?= $pc['journal'] ? '' : 'not in Paymate yet, so the workbook is checked &middot; ' ?><a href="<?= h($cu) ?>">Open the contract</a></small></span><?php if ($pc['lines']): ?><button type="button" class="fs-xb dt-xb">Expand</button><?php endif; ?></div>
+<?php if ($pc['early']): ?><p class="dt-note"><?= $pc['from'] !== '' ? 'The contract\'s rates start ' . h(date('D, M j, Y', strtotime($pc['from']))) . ', after this pay period, so it is not checked.' : 'The contract has no driver rates yet.' ?></p>
+<?php else: ?><div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Rule</th><th>Clause</th><th>Contract</th><th>Paid</th><th>Result</th><th>Note</th></tr></thead><tbody>
+<?php foreach ($pc['lines'] as $l): ?>
+    <tr><td><?= h($l[0]) ?></td><td><a href="<?= h($cu . '&q=' . urlencode(preg_replace('/[^0-9.].*$/', '', $l[1]))) ?>"><?= h(preg_replace('/^([0-9.]+) [A-Z].*$/', '$1', $l[1])) ?></a></td><td><?= h($l[2]) ?></td><td class="wrap"><?= h($l[3]) ?></td><td><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="wrap"><?= h($l[5]) ?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div>
+<p class="dt-note">Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections, bereavement and safety shoes.</p><?php endif; ?>
+</div>
+<?php endif; ?>
 <?php if ($days): ?>
 <div class="fx-card dt-days"><div class="dt-h"><span>Daily rows from the workbook <small><?= count($days) ?> days</small></span><button type="button" class="fs-xb dt-xb">Expand</button></div>
 <div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Date</th><th class="num">Hours</th><th class="num">Training</th><th class="num">Stat</th><th class="num">CDN mi</th><th class="num">CDN loaded</th><th class="num">CDN empty</th><th class="num">US mi</th><th class="num">US loaded</th><th class="num">US empty</th><th class="num">B-train mi</th><th class="num">Unloads</th><th class="num">Border</th><th class="num">Wash</th><th class="num">Wkend &lt;6</th><th class="num">Wkend &gt;6</th><th>Note</th></tr></thead><tbody>

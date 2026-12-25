@@ -1,0 +1,176 @@
+<?php
+/**
+ * Company driver pay against the union contract (Payroll > Union Contracts: dbo.UnionContract, UnionContractRate, sql/285-286).
+ * Used by the Driver Pay list and detail pages. Read only. pay_contract_checks() returns one result per workbook driver covered by a contract we hold.
+ * What was paid is Paymate's lines (the workbook's when Paymate has none yet); hours by week come from the workbook's daily rows.
+ * Results: ok | below (paid less than the contract) | above (paid more: allowed, but worth knowing) | check (a person has to look) | info.
+ */
+const PC_LABEL = ['ok' => 'OK', 'below' => 'Below contract', 'above' => 'Above contract', 'check' => 'Look at', 'info' => 'Info'];
+// Employee numbers that signed in at the Local 879 ratification vote on November 8, 2026: each is owed the $500 signing bonus once (28.1).
+const PC_VOTED = ['879' => ['1401', '1531', 'GOW001', '1446', '1514', '1363', '1544']];
+
+function pc_m(float $v): string { return ($v < 0 ? '-$' : '$') . number_format(abs($v), 2); }
+function pc_r(float $v): string { $s = number_format($v, 4); while (substr($s, -1) === '0' && strlen($s) - strpos($s, '.') > 3) $s = substr($s, 0, -1); return '$' . $s; }
+function pc_q(float $v): string { return rtrim(rtrim(number_format($v, 2), '0'), '.'); }
+function pc_d(string $d): string { return date('D, M j', strtotime($d)); }
+
+/** The contract's general holidays (35.1) in a date range: [yyyy-mm-dd => [name, days]]. Two are half days. */
+function pc_holidays(string $from, string $to): array {
+    $out = [];
+    for ($y = (int)substr($from, 0, 4); $y <= (int)substr($to, 0, 4); $y++) {
+        $a = $y % 19; $b = intdiv($y, 100); $c = $y % 100; $h = (19 * $a + $b - intdiv($b, 4) - intdiv($b - intdiv($b + 8, 25) + 1, 3) + 15) % 30;   // Easter Sunday
+        $l = (32 + 2 * ($b % 4) + 2 * intdiv($c, 4) - $h - $c % 4) % 7; $k = intdiv($a + 11 * $h + 22 * $l, 451); $n = $h + $l - 7 * $k + 114;
+        $easter = sprintf('%04d-%02d-%02d', $y, intdiv($n, 31), $n % 31 + 1);
+        $all = ["$y-01-01" => ["New Year's Day", 1], date('Y-m-d', strtotime("$easter -2 days")) => ['Good Friday', 1], date('Y-m-d', strtotime('last monday', strtotime("$y-05-25"))) => ['Victoria Day', 1],
+            "$y-07-01" => ['Canada Day', 1], date('Y-m-d', strtotime("first monday of august $y")) => ['Civic Holiday', 1], date('Y-m-d', strtotime("first monday of september $y")) => ['Labour Day', 1],
+            date('Y-m-d', strtotime("second monday of october $y")) => ['Thanksgiving', 1], "$y-12-24" => ['half day before Christmas', 0.5], "$y-12-25" => ['Christmas Day', 1], "$y-12-26" => ['Boxing Day', 1],
+            "$y-12-27" => ['Truth and Reconciliation Day (kept on December 27)', 1], "$y-12-31" => ["half day New Year's Eve", 0.5]];
+        foreach ($all as $d => $x) if ($d >= $from && $d <= $to) $out[$d] = $x;
+    }
+    ksort($out); return $out;
+}
+
+/** The contract's amount for a code on a day: the newest rate that has started. Null when none has. */
+function pc_rate(array $rates, string $code, string $day): ?array {
+    $hit = null; foreach ($rates[$code] ?? [] as $r) if ($r['eff'] === '' || $r['eff'] <= $day) if ($hit === null || $r['eff'] >= $hit['eff']) $hit = $r;
+    return $hit;
+}
+
+/**
+ * [SettlementID => ['local', 'cid', 'assumed' => bool, 'from' => first day the rates apply, 'early' => bool, 'lines' => [[rule, clause, contract, paid, result, note], ...], 'n' => [result => count]]]
+ * for the pay periods that end in $from..$to (or one settlement). Null when the contract tables are not there yet.
+ */
+function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = null): ?array {
+    try { $cons = $pdo->query("SELECT ContractID, LTRIM(RTRIM(LocalNo)) AS L, CONVERT(varchar(10), EffectiveDate, 23) AS F, CONVERT(varchar(10), ExpiryDate, 23) AS X FROM dbo.UnionContract")->fetchAll(PDO::FETCH_ASSOC); }
+    catch (Throwable $e) { return null; }
+    $rates = [];
+    foreach ($pdo->query("SELECT ContractID, RateCode, CONVERT(varchar(10), EffectiveDate, 23) AS E, Amount, ClauseNo FROM dbo.UnionContractRate WHERE Part = 'Driver'")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        $rates[(int)$r['ContractID']][trim($r['RateCode'])][] = ['eff' => (string)$r['E'], 'amt' => (float)$r['Amount'], 'cl' => trim((string)$r['ClauseNo'])];
+    // West workbook drivers with no local typed beside their name are Local 879 (every West driver is)
+    $w = $sid ? "S.SettlementID = CAST(:s AS int)" : "S.PayPeriodEnd BETWEEN CAST(:f AS date) AND CAST(:t AS date)"; $b = $sid ? [':s' => $sid] : [':f' => $from, ':t' => $to];
+    $st = $pdo->prepare("SELECT S.SettlementID, LTRIM(RTRIM(S.UnionLocal)) AS L, S.Workbook, CONVERT(varchar(10), S.PayPeriodEnd, 23) AS PE, S.StatHours, C.JournalID, LTRIM(RTRIM(C.EmpCode)) AS Emp, LTRIM(RTRIM(C.TMWDriverID)) AS Tmw
+        FROM dbo.DriverPaySettlement S JOIN dbo.vDriverPayCheck C ON C.SettlementID = S.SettlementID WHERE $w"); $st->execute($b);
+    $sets = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $s) {
+        $loc = trim((string)$s['L']); $s['assumed'] = $loc === '' && trim((string)$s['Workbook']) === 'WEST'; if ($s['assumed']) $loc = '879';
+        foreach ($cons as $c) if ($loc !== '' && $c['L'] === $loc && $s['PE'] >= $c['F'] && (!$c['X'] || $s['PE'] <= $c['X'])) { $s['local'] = $loc; $s['cid'] = (int)$c['ContractID']; $sets[(int)$s['SettlementID']] = $s; }
+    }
+    if (!$sets) return [];
+    $ids = implode(',', array_keys($sets)); $jids = array_filter(array_map(function ($s) { return (int)$s['JournalID']; }, $sets));
+    $days = []; foreach ($pdo->query("SELECT SettlementID, CONVERT(varchar(10), WorkDate, 23) AS D, Hours, TrainingHours, CdnMiles, UsMiles, BTrainMiles FROM dbo.DriverPayDay WHERE SettlementID IN ($ids) ORDER BY WorkDate")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        $days[(int)$r['SettlementID']][$r['D']] = [(float)$r['Hours'] + (float)$r['TrainingHours'], (float)$r['CdnMiles'] + (float)$r['UsMiles'] + (float)$r['BTrainMiles']];
+    $pay = []; $co = []; $jr = [];   // earnings lines, the company's pension line and the journal's totals, by JournalID; workbook lines by 's' . SettlementID
+    if ($jids) {
+        $in = implode(',', $jids);
+        foreach ($pdo->query("SELECT JournalID, Side, LTRIM(RTRIM(Code)) AS C, Quantity, Rate, Amount FROM dbo.PayrollJournalLine WHERE JournalID IN ($in) AND (Side = 'Earning' OR LTRIM(RTRIM(Code)) = 'Pension-CO') ORDER BY LineID")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($r['C'] === 'Pension-CO') $co[(int)$r['JournalID']] = ($co[(int)$r['JournalID']] ?? 0) + (float)$r['Amount'];
+            elseif ($r['Side'] === 'Earning') $pay[(int)$r['JournalID']][strtoupper($r['C'])][] = [(float)$r['Quantity'], (float)$r['Rate'], (float)$r['Amount']];
+        }
+        foreach ($pdo->query("SELECT JournalID, TotalPayments, VacAccrued, VacPaid FROM dbo.PayrollJournal WHERE JournalID IN ($in)")->fetchAll(PDO::FETCH_ASSOC) as $r) $jr[(int)$r['JournalID']] = $r;
+    }
+    if (count($jids) < count($sets)) foreach ($pdo->query("SELECT SettlementID, LTRIM(RTRIM(PayCode)) AS C, Quantity, Rate, Amount FROM dbo.DriverPayItem WHERE SettlementID IN ($ids)")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        $pay['s' . (int)$r['SettlementID']][strtoupper($r['C'])][] = [(float)$r['Quantity'], (float)$r['Rate'], (float)$r['Amount']];
+    $hire = []; $hireErr = false;   // Lists > Drivers: hire date (or seniority), for the vacation %, probation and holiday pay
+    try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), ISNULL([Hire Date], Seniority), 23) AS H, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.vDriverAssetInfo")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $e = strtoupper((string)$r['E']); if ($e !== '' && $r['H'] && (!isset($hire[$e]) || !$r['L'])) $hire[$e] = (string)$r['H']; } } catch (Throwable $e) { $hireErr = true; }
+    $bon = null;   // $500 earnings lines since the vote, for the signing bonus
+    try { $bon = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE FROM dbo.PayrollJournalLine WHERE Side = 'Earning' AND Amount = 500 AND PeriodEnd >= CAST('2026-11-08' AS date) ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) $bon[strtoupper($r['E'])][] = $r['PE']; }
+    catch (Throwable $e) { $bon = null; }
+    $out = [];
+    foreach ($sets as $id => $s) {
+        $R = $rates[$s['cid']] ?? []; $emp = strtoupper((string)$s['Emp']); $jid = (int)$s['JournalID'];
+        $first = array_column($R['HOUR'] ?? [], 'eff'); $first = $first ? min($first) : '';
+        $res = ['local' => $s['local'], 'cid' => $s['cid'], 'assumed' => $s['assumed'], 'from' => $first, 'early' => false, 'journal' => $jid > 0, 'lines' => []];
+        $ps = date('Y-m-d', strtotime($s['PE'] . ' -13 days'));
+        if ($first === '' || $s['PE'] < $first) $res['early'] = true;
+        else $res['lines'] = pc_lines($R, $s, $ps, $days[$id] ?? [], $pay[$jid ?: 's' . $id] ?? [], $jr[$jid] ?? null, $co[$jid] ?? null, $hire[$emp] ?? $hire[strtoupper((string)$s['Tmw'])] ?? '', $hireErr, $bon);
+        $res['n'] = array_count_values(array_column($res['lines'], 4));
+        $out[$id] = $res;
+    }
+    return $out;
+}
+
+/** The rules for one driver and pay period. */
+function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?array $jr, ?float $pen, string $hire, bool $hireErr, ?array $bon): array {
+    $pe = $s['PE']; $L = []; $emp = strtoupper((string)$s['Emp']);
+    $amt = function (string $c) use ($R, $pe) { $r = pc_rate($R, $c, $pe); return $r ? $r['amt'] : null; }; $cl = function (string $c) use ($R, $pe) { $r = pc_rate($R, $c, $pe); return $r ? $r['cl'] : ''; };
+    $add = function (string $rule, string $clause, string $con, string $paid, string $res, string $note = '') use (&$L) { $L[] = [$rule, $clause, $con, $paid, $res, $note]; };
+    $sum = function (string $code) use ($pay) { $q = $a = 0.0; foreach ($pay[strtoupper($code)] ?? [] as $x) { $q += $x[0]; $a += $x[2]; } return [$q, $a]; };
+    $new = $hire !== '' && strtotime($pe) - strtotime($hire) < 280 * 86400;   // 180 working days is about nine months
+    // 1. Hourly and mileage rates. A rate that starts inside the period: the old rate is right for part of it.
+    $rate = function (string $rule, string $code, array $payCodes, array $also, string $unit, array $prob) use ($R, $amt, $cl, $pay, $pe, $ps, $new, $add) {
+        $want = $amt($code); if ($want === null) return; $old = pc_rate($R, $code, $ps);
+        foreach ($payCodes as $pc) foreach ($pay[strtoupper($pc)] ?? [] as $x) {
+            if ($x[0] == 0.0) continue; $got = $x[1] != 0.0 ? $x[1] : $x[2] / $x[0]; $eq = function (?float $v) use ($got) { return $v !== null && abs($v - $got) < 0.0006; };
+            $con = pc_r($want) . ' ' . $unit; $paid = pc_r($got) . ' x ' . pc_q($x[0]) . (count($payCodes) > 1 ? ' (' . $pc . ')' : ''); $off = round(($got - $want) * $x[0], 2); $res = 'ok'; $note = '';
+            if (!$eq($want)) {
+                $res = $got < $want ? 'below' : 'above'; $note = pc_m(abs($off)) . ($off < 0 ? ' short this period' : ' more this period');
+                foreach ($also as $c => $why) if ($eq($amt($c))) { $res = 'ok'; $note = $why; }
+                foreach ($prob as $c => $why) if ($amt($c) !== null && $eq($want - $amt($c))) { $res = $new ? 'ok' : 'check'; $note = 'The rate for ' . $why . ($new ? '' : '. No recent hire date on Lists > Drivers to confirm it'); }
+                if (($old === null || abs($old['amt'] - $want) > 0.00001)) { $st = pc_rate($R, $code, $pe)['eff']; if ($old === null || $eq($old['amt'])) { $res = 'check'; $note = 'The rate changed on ' . pc_d($st) . ', part way through this period'; } }
+            }
+            $add($rule, $cl($code), $con, $paid, $res, $note);
+        }
+    };
+    $rate('Hourly rate', 'HOUR', ['Hours'], ['HOUR_TRAIN' => 'The train rate (27.1)'], 'an hour', ['PROB90_HOUR' => 'the first 90 working days', 'PROB180_HOUR' => '90 to 180 working days']);
+    $rate('Mileage, Canada', 'MILE', ['TK Ld Mls', 'TK MT Mls'], ['MILE_TRAIN' => 'The train rate (27.1)', 'MILE_US' => 'The U.S. rate'], 'a mile', ['PROB90_MILE' => 'the first 90 working days', 'PROB180_MILE' => '90 to 180 working days']);
+    $rate('Mileage, U.S.', 'MILE_US', ['TK LD US', 'TK MT US'], [], 'a mile', []);
+    $rate('Mileage, train', 'MILE_TRAIN', ['TK BT Mls'], [], 'a mile', []);
+    [$hq, $ha] = $sum('Hours'); $hr = $hq > 0 ? $ha / $hq : (float)$amt('HOUR');   // the driver's own hourly rate this period
+    // 2. General holidays: 11 hours for each one in the period. A holiday on a weekend can be moved to another day, so the period it is paid in can differ.
+    $hol = pc_holidays($ps, $pe); $per = (float)$amt('STAT_HOURS'); $hd = 0.0; $wk = false; $nm = [];
+    foreach ($hol as $d => $x) { $hd += $x[1]; if (date('N', strtotime($d)) >= 6) $wk = true; $nm[] = $x[0] . ' (' . pc_d($d) . ')'; }
+    // a holiday just outside the period, on a weekend, could have been moved into it
+    foreach (pc_holidays(date('Y-m-d', strtotime("$ps -3 days")), date('Y-m-d', strtotime("$pe +3 days"))) as $d => $x) if (!isset($hol[$d]) && date('N', strtotime($d)) >= 6) $wk = true;
+    [$sq, $sa] = $sum('Stat'); $due = $hd * $per; $fresh = $hire !== '' && $hol && strtotime(array_keys($hol)[0]) - strtotime($hire) < 90 * 86400;
+    if ($per > 0 && ($due > 0 || $sq > 0)) {
+        $res = 'ok'; $note = $nm ? implode(', ', $nm) : '';
+        if ($fresh) { $res = $sq > 0 ? 'above' : 'ok'; $note = 'Hired ' . pc_d($hire) . ': holiday pay starts after 90 calendar days'; }
+        elseif (abs($sq - $due) > 0.01) { $res = $wk || !$hol ? 'check' : ($sq < $due ? 'below' : 'above'); $note = ($hol ? $note : 'No contract holiday falls in this period') . ($wk ? '. A weekend holiday can be kept on another day' : ''); }
+        $add('Holiday pay', $cl('STAT_HOURS'), $hol ? pc_q($due) . ' hours' : 'None', pc_q($sq) . ' hours', $res, $note);
+        if ($sq > 0) { $sr = $sa / $sq; if (abs($sr - $hr) > 0.006) $add('Holiday pay rate', $cl('STAT_HOURS'), pc_r($hr) . ' an hour', pc_r($sr), $sr < $hr ? 'below' : 'above', "The driver's hourly rate this period"); }
+    }
+    // 3. Overtime: hours worked over 60 in a week (Sunday to Saturday). Paymate pays the hours at the regular rate and adds the half here. 50 miles count as an hour, as on the workbook.
+    $cap = (float)$amt('OT_AFTER'); $half = (float)$amt('OT_FACTOR') - 1; [$oq, $oa] = $sum('Overtime'); $extra = 0.0; $mid = date('Y-m-d', strtotime("$ps +6 days"));
+    $wh = [0.0, 0.0]; $ml = [0.0, 0.0]; foreach ($days as $d => $x) { $i = $d <= $mid ? 0 : 1; $wh[$i] += $x[0] + $x[1] / 50; $ml[$i] += $x[1]; }
+    if ($cap > 0 && $half > 0) {
+        if (!$days) { if ($hq > 0) $add('Overtime', $cl('OT_AFTER'), 'After ' . pc_q($cap) . ' hours a week', pc_q($oq) . ' hours', 'check', 'No daily hours on the workbook to check it'); }
+        else {
+            $ot = max(0, $wh[0] - $cap) + max(0, $wh[1] - $cap); $extra = $oq - $ot;
+            $note = 'Worked ' . pc_q($wh[0]) . ' and ' . pc_q($wh[1]) . ' hours' . ($ml[0] + $ml[1] > 0 ? ' (50 miles = 1 hour)' : '');
+            $hw = 0.0; foreach ($hol as $d => $x) $hw += $days[$d][0] ?? 0;
+            $res = $extra < -0.01 ? 'below' : ($extra > 0.01 && $extra > $hw + 0.01 ? 'above' : 'ok');
+            if ($res === 'below') $note .= '. ' . pc_m(-$extra * $hr * $half) . ' short';
+            if ($res === 'above') $note .= '. ' . pc_q($extra) . ' more hours (' . pc_m($extra * $hr * $half) . ')' . ($sq > 0 ? ': holiday hours look to be counted toward the ' . pc_q($cap) : '');
+            $add('Overtime', $cl('OT_AFTER'), pc_q($ot) . ' hours', pc_q($oq) . ' hours', $res, $note);
+        }
+        if ($oq > 0 && abs($oa / $oq - $hr * $half) > 0.006) { $or = $oa / $oq; $add('Overtime rate', $cl('OT_AFTER'), pc_r($hr * $half) . ' on top of the hourly rate', pc_r($or), $or < $hr * $half ? 'below' : 'above'); }
+    }
+    // 4. Hours worked on a holiday: half the hourly rate on top. Paymate has no code of its own for it, so only half-rate hours beyond the overtime can show it.
+    if (($sw = $amt('STAT_WORK')) !== null) foreach ($hol as $d => $x) if (($days[$d][0] ?? 0) > 0) {
+        $h = $days[$d][0]; $in = $extra >= $h - 0.01; if ($in) $extra -= $h;
+        $add('Worked a holiday', $cl('STAT_WORK'), pc_m($h * $hr * $sw) . ' extra', $in ? pc_m($h * $hr * $sw) . ' in overtime' : 'Not seen', $in ? 'ok' : 'check', pc_q($h) . ' hours on ' . pc_d($d) . ($x[1] < 1 ? ' (a half day holiday: only the hours in that half count)' : '') . ($in ? '' : '. Half the hourly rate is due on top; no pay line shows it'));
+    }
+    // 5. Call-in: six hours for a day the driver reported, unless they chose to go home
+    $min = (float)$amt('CALLIN'); $sh = []; foreach ($days as $d => $x) if ($min > 0 && $x[0] > 0 && $x[0] < $min - 0.001 && $x[1] == 0.0) $sh[] = pc_q($x[0]) . ' h on ' . pc_d($d);
+    if ($sh) $add('Call-in minimum', $cl('CALLIN'), pc_q($min) . ' hours a day', implode(', ', $sh), 'check', 'Fine if the driver chose to go home, or was finishing a shift from the day before');
+    // 6. Vacation % by years of service
+    if ($jr && ($base = (float)$jr['TotalPayments'] - (float)$jr['VacPaid']) > 0 && $amt('VAC_0') !== null) {
+        $p = (float)$jr['VacAccrued'] / $base * 100; $paid = number_format($p, 1) . '%';
+        if ($hire === '') { $near = false; foreach (['VAC_0', 'VAC_5', 'VAC_8', 'VAC_15'] as $c) if (abs($p - (float)$amt($c)) < 0.15) $near = true;
+            $add('Vacation pay', '34.3 to 34.6', '4, 6, 8 or 9%', $paid, $near ? 'info' : 'check', $hireErr ? 'The hire dates could not be read' : 'Add a hire date on Lists > Drivers to check it'); }
+        else {
+            $yr = (new DateTime($hire))->diff(new DateTime($pe))->y; $c = $yr >= 15 ? 'VAC_15' : ($yr >= 8 ? 'VAC_8' : ($yr >= 5 ? 'VAC_5' : 'VAC_0')); $w = (float)$amt($c); $dif = $p - $w;
+            $yrs = (new DateTime($hire))->diff(new DateTime($ps))->y !== $yr && in_array($yr, [5, 8, 15], true);
+            $add('Vacation pay', $cl($c), pc_q($w) . '%', $paid, abs($dif) < 0.15 ? 'ok' : ($yrs ? 'check' : ($dif < 0 ? 'below' : 'above')), $yr . ($yr === 1 ? ' year' : ' years') . ' of service (hired ' . date('M j, Y', strtotime($hire)) . ')' . ($yrs ? ', reached in this period' : '') . (abs($dif) < 0.15 || $yrs ? '' : '. ' . pc_m(abs($dif) / 100 * $base) . ($dif < 0 ? ' short' : ' more')));
+        }
+    }
+    // 7. Company pension: up to 3% of gross
+    if ($pen && $jr && (float)$jr['TotalPayments'] > 0 && ($w = $amt('PENSION')) !== null) { $p = $pen / (float)$jr['TotalPayments'] * 100; $add('Company pension', $cl('PENSION'), 'Up to ' . pc_q($w) . '%', number_format($p, 1) . '%', $p > $w + 0.1 ? 'above' : 'ok'); }
+    // 8. Signing bonus, once
+    if ($bon !== null && in_array($emp, PC_VOTED[$s['local']] ?? [], true) && ($w = $amt('SIGNING')) !== null) {
+        $g = $bon[$emp] ?? []; $on = implode(' and ', array_map(function ($d) { return date('M j, Y', strtotime($d)); }, $g));
+        $add('Signing bonus', $cl('SIGNING'), pc_m($w) . ' once', $g ? pc_m($w * count($g)) : 'Not seen', !$g ? 'check' : (count($g) > 1 ? 'check' : 'ok'), $g ? (count($g) > 1 ? 'More than one $500 payment: periods ending ' : 'Paid in the period ending ') . $on : 'Signed in at the vote. No $500 line in Paymate since. The contract gives no pay date');
+    }
+    return $L;
+}

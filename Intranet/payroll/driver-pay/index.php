@@ -60,6 +60,11 @@ require_once __DIR__ . '/../../includes/pay-reimburse.php'; $rbL = array_filter(
 foreach ($rows as &$rw) if ($rw['petty'] > 0) $rw['rb'] = dp_reimb_check($rw['petty'], $rw['emp'], $rw['pe'], $rw['jid'] !== null, $rbL);
 foreach ($rows as &$rw) if (isset($rw['rb'])) $rw['rb']['label'] = strtolower(dp_reimb_label($rw['rb']['codes']));
 unset($rw);
+// Pay against the union contract, for the locals we hold one for: con = [local, below, look at or above, checked]
+require_once __DIR__ . '/../../includes/pay-contract.php'; $conAny = false;
+if ($rows) { try { $pes = array_column($rows, 'pe'); $pc = pay_contract_checks($pdo, min($pes), max($pes)) ?? [];
+    foreach ($rows as &$rw) if ($rw['sid'] !== null && isset($pc[$rw['sid']])) { $x = $pc[$rw['sid']]; if ($x['early']) continue; $conAny = true; $rw['con'] = [$x['local'], $x['n']['below'] ?? 0, ($x['n']['check'] ?? 0) + ($x['n']['above'] ?? 0)]; }
+    unset($rw); } catch (Throwable $ep) { error_log('driver-pay contract check: ' . $ep->getMessage()); } }
 // Sign-offs (dbo.DriverPayReview, sql/227): a tick counts only while both totals are what they were when it was made.
 $revOf = []; $revErr = '';
 try { foreach ($pdo->query("SELECT ReviewKey, WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview")->fetchAll(PDO::FETCH_ASSOC) as $rv) $revOf[$rv['ReviewKey']] = $rv; } catch (Throwable $er) { $revErr = 'sql/227 has not been run, so Reviewed ticks cannot be saved yet.'; }
@@ -87,7 +92,7 @@ ob_start(); ?>
 <select id="fP" class="month-select" title="Pay period"><option value="all"<?= $period === 'all' ? ' selected' : '' ?>>All periods<?= ($fy || $fm) ? ' in range' : '' ?></option><?php foreach ($periods as $p): ?><option value="<?= h($p['P']) ?>"<?= $p['P'] === $period ? ' selected' : '' ?>><?= h($p['P']) ?> (paid <?= h($p['PD']) ?>)</option><?php endforeach; ?></select>
 <span hidden><select id="fTm"><option value="">All</option></select><select id="fDiv"><option value="">All</option></select></span>   <?php /* Terminal and Division are chosen in the summary tile (the selects stay, hidden, for its clicks) */ ?>
 <span hidden><select id="fWb" ><option value="">All</option></select></span>
-<span hidden><select id="fSt" ><option value="">All</option><option value="review">Needs review</option><option value="__rev">Reviewed</option><?php foreach ($statuses as $s): ?><option><?= h($s) ?></option><?php endforeach; ?></select></span>
+<span hidden><select id="fSt" ><option value="">All</option><option value="review">Needs review</option><option value="__rev">Reviewed</option><option value="__con">Contract: below or to look at</option><?php foreach ($statuses as $s): ?><option><?= h($s) ?></option><?php endforeach; ?></select></span>
 <input type="text" id="fQ" class="text-input" style="width:140px" title="Search" placeholder="driver, employee #">
 </div>
 <?php $ctl = ob_get_clean();
@@ -113,7 +118,7 @@ payroll_shell_head('Driver Pay', $ctl);
   th[data-k]{cursor:pointer; user-select:none;} th.sorted::after{content:' \25B2'; font-size:9px;} th.sorted.desc::after{content:' \25BC';}
   .btn{padding:5px 12px; border:1px solid #c5ccd6; background:#fff; border-radius:6px; font-size:12px; cursor:pointer;}
   .sp{display:inline-block; font-size:11px; font-weight:600; padding:1px 10px; border-radius:10px; background:#e6e8ec; color:#5b6472; white-space:nowrap;}
-  .sp.ok{background:#dcefe3; color:#1f6b3a;} .sp.bad{background:#fbe3e1; color:#a3231d;} .sp.warn{background:#fdf0d5; color:#8a5a00;} .sp.mute{background:#eceff3; color:#7a8594;}
+  .sp.ok{background:#dcefe3; color:#1f6b3a;} .sp.bad{background:#fbe3e1; color:#a3231d;} .sp.warn{margin:0; background:#fdf0d5; color:#8a5a00;} .sp.mute{background:#eceff3; color:#7a8594;}
   td.diff.bad{color:#b3261e; font-weight:700;} tr.drv{cursor:pointer;} tr.drv:hover td{background:#f1f5fb;} tr.sub td{background:#f6f8fc; padding:6px 16px 12px 40px;}
   table.items{border-collapse:collapse; font-size:12px;} table.items th,table.items td{padding:3px 12px 3px 0; border:0; background:none;} table.items tr.bad td{color:#b3261e; font-weight:600;}
   a.dl{color:var(--accent,#2b5d8a); font-weight:600; text-decoration:none;} a.dl:hover{text-decoration:underline;} .muted{color:#7a8594;} .rbx{color:#b3261e; font-weight:700;} .tw{font-size:12px; color:var(--muted); margin-top:4px;}
@@ -131,7 +136,7 @@ payroll_shell_head('Driver Pay', $ctl);
     <table id="tbl" class="report-table"><thead><tr>
       <th data-k="pe" id="thPe">Pay period</th><th data-k="name">Driver</th><th data-k="term">Terminal</th><th data-k="wb">Workbook</th><th data-k="div">Division</th><th data-k="emp">Employee #</th>
       <th data-k="wt" class="n">Workbook total</th><th data-k="jt" class="n">Paymate total</th><th data-k="diff" class="n">Difference</th>
-      <th data-k="ded" class="n">Deductions</th><th data-k="net" class="n">Net pay</th><th data-k="status">Status</th><th data-k="revOk" title="Tick when you have checked this driver's pay">Reviewed</th><th data-k="note">Additions</th></tr></thead><tbody></tbody></table>
+      <th data-k="ded" class="n">Deductions</th><th data-k="net" class="n">Net pay</th><th data-k="status">Status</th><?php if ($conAny): ?><th title="Pay against the union contract. Open the driver to see each rule">Contract</th><?php endif; ?><th data-k="revOk" title="Tick when you have checked this driver's pay">Reviewed</th><th data-k="note">Additions</th></tr></thead><tbody></tbody></table>
     <div class="empty-state" id="empty" style="display:none">No drivers match.</div>
   <?php endif; ?>
   </div></div>
@@ -159,9 +164,12 @@ payroll_shell_head('Driver Pay', $ctl);
   function cls(s) { return isOk(s) ? 'ok' : (s === 'Nothing to pay' ? 'mute' : (s === 'Total OK, lines differ' || s === 'No employee match' ? 'warn' : 'bad')); }
   function icls(s) { return s === 'OK' ? '' : 'bad'; }
   function href(r) { return 'detail.php?' + (r.sid ? 's=' + r.sid : 'j=' + r.jid); }
+  var CON = <?= $conAny ? 'true' : 'false' ?>;
+  function conBad(r) { return !!r.con && (r.con[1] + r.con[2]) > 0; }
+  function conPill(r) { if (!r.con) return ''; var b = r.con[1], c = r.con[2]; return '<a class="dl" style="text-decoration:none" href="' + href(r) + '" title="Local ' + esc(r.con[0]) + ' contract"><span class="sp ' + (b ? 'bad' : c ? 'warn' : 'ok') + '">' + (b ? b + ' below' + (c ? ', ' + c + ' to look at' : '') : c ? c + ' to look at' : 'OK') + '</span></a>'; }
   function passes(r, skip) {
     var st = $('fSt').value, tm = $('fTm').value, dv = $('fDiv').value, wb = $('fWb').value, q = $('fQ').value.trim().toLowerCase();
-    if (skip !== 'St' && (st === 'review' ? (isOk(r.status) || r.status === 'Nothing to pay' || r.revOk) : (st === '__rev' ? !r.revOk : (st && r.status !== st)))) return false;
+    if (skip !== 'St' && (st === 'review' ? (isOk(r.status) || r.status === 'Nothing to pay' || r.revOk) : (st === '__rev' ? !r.revOk : st === '__con' ? !conBad(r) : (st && r.status !== st)))) return false;
     if (skip !== 'Tm' && tm && r.term !== tm) return false; if (skip !== 'Dv' && dv && r.div !== dv) return false; if (wb && r.wb !== wb) return false;
     return !q || (r.name + ' ' + r.emp + ' ' + r.tmw).toLowerCase().indexOf(q) >= 0;
   }
@@ -178,7 +186,8 @@ payroll_shell_head('Driver Pay', $ctl);
       var h = line(k === 'Tm' ? 'All terminals' : k === 'Dv' ? 'All divisions' : 'All statuses', tot, '', cur === '', 'dp-all');
       if (k === 'St') { var nr = { n: 0, wt: 0, jt: 0, look: 0 }, rv = { n: 0, wt: 0, jt: 0, look: 0 };
         ALL.forEach(function (r) { if (!passes(r, k)) return; if (!(isOk(r.status) || r.status === 'Nothing to pay' || r.revOk)) add(nr, r); if (r.revOk) add(rv, r); });
-        h += line('Needs review', nr, 'review', cur === 'review', 'dp-all') + line('Reviewed', rv, '__rev', cur === '__rev', 'dp-all'); }
+        h += line('Needs review', nr, 'review', cur === 'review', 'dp-all') + line('Reviewed', rv, '__rev', cur === '__rev', 'dp-all');
+        if (CON) { var cn = { n: 0, wt: 0, jt: 0, look: 0 }; ALL.forEach(function (r) { if (passes(r, k) && conBad(r)) add(cn, r); }); h += line('Contract check', cn, '__con', cur === '__con', 'dp-all'); } }
       keys.forEach(function (v) { h += line(v, g[v], v === '(none)' ? '' : v, cur !== '' && cur === v); });
       $('dps' + k).tBodies[0].innerHTML = h; $('dpn' + k).textContent = '';
     });
@@ -194,7 +203,7 @@ payroll_shell_head('Driver Pay', $ctl);
   function render() {
     var st = $('fSt').value, tm = $('fTm').value, dv = $('fDiv').value, wb = $('fWb').value, q = $('fQ').value.trim().toLowerCase();
     view = ALL.filter(function (r) {
-      if (st === 'review' ? (isOk(r.status) || r.status === 'Nothing to pay' || r.revOk) : (st === '__rev' ? !r.revOk : (st && r.status !== st))) return false;
+      if (st === 'review' ? (isOk(r.status) || r.status === 'Nothing to pay' || r.revOk) : (st === '__rev' ? !r.revOk : st === '__con' ? !conBad(r) : (st && r.status !== st))) return false;
       if (tm && r.term !== tm) return false; if (dv && r.div !== dv) return false; if (wb && r.wb !== wb) return false;
       return !q || (r.name + ' ' + r.emp + ' ' + r.tmw).toLowerCase().indexOf(q) >= 0;
     });
@@ -209,10 +218,10 @@ payroll_shell_head('Driver Pay', $ctl);
     var h = '';
     view.forEach(function (r, i) {
       h += '<tr class="drv" data-i="' + i + '"><td class="nw">' + esc(r.pe) + '</td><td><a class="dl" href="' + href(r) + '">' + esc(r.name) + '</a></td><td>' + esc(r.term) + '</td><td>' + esc(r.wb) + '</td><td>' + esc(r.div) + '</td><td>' + esc(r.emp) + '</td><td class="n">' + money(r.wt) + '</td><td class="n">' + money(r.jt) + '</td>' +
-        '<td class="n diff' + (r.diff != null && Math.abs(r.diff) >= 0.02 ? ' bad' : '') + '">' + money(r.diff) + '</td><td class="n">' + money(r.ded) + '</td><td class="n">' + money(r.net) + '</td><td><span class="sp ' + cls(r.status) + '">' + esc(r.status) + '</span>' + (r.ld ? ' <span class="muted">(' + r.ld + ' line' + (r.ld > 1 ? 's' : '') + ')</span>' : '') + '</td><td class="rv">' + (r.status === 'Nothing to pay' ? '' : '<label title="' + esc(r.revOk ? 'Reviewed by ' + r.rev : (r.rev ? 'Changed since ' + r.rev + ': check it again' : 'Tick when you have checked this pay')) + '"><input type="checkbox" class="rvb" data-k="' + esc(r.k) + '"' + (r.revOk ? ' checked' : '') + '>' + (r.rev && !r.revOk ? ' <span class="sp warn">changed</span>' : '') + '</label>') + '</td><td>' + esc(r.note) + (r.rb ? ' <span class="' + (r.rb.ok === false ? 'rbx' : 'muted') + '" title="' + esc(r.rb.text) + '">' + esc(r.rb.label) + ' ' + money(r.petty) + (r.rb.ok === false ? ': check' : (r.rb.codes ? ' (' + esc(r.rb.codes) + ')' : '')) + '</span>' : '') + '</td></tr>';
+        '<td class="n diff' + (r.diff != null && Math.abs(r.diff) >= 0.02 ? ' bad' : '') + '">' + money(r.diff) + '</td><td class="n">' + money(r.ded) + '</td><td class="n">' + money(r.net) + '</td><td><span class="sp ' + cls(r.status) + '">' + esc(r.status) + '</span>' + (r.ld ? ' <span class="muted">(' + r.ld + ' line' + (r.ld > 1 ? 's' : '') + ')</span>' : '') + '</td>' + (CON ? '<td>' + conPill(r) + '</td>' : '') + '<td class="rv">' + (r.status === 'Nothing to pay' ? '' : '<label title="' + esc(r.revOk ? 'Reviewed by ' + r.rev : (r.rev ? 'Changed since ' + r.rev + ': check it again' : 'Tick when you have checked this pay')) + '"><input type="checkbox" class="rvb" data-k="' + esc(r.k) + '"' + (r.revOk ? ' checked' : '') + '>' + (r.rev && !r.revOk ? ' <span class="sp warn">changed</span>' : '') + '</label>') + '</td><td>' + esc(r.note) + (r.rb ? ' <span class="' + (r.rb.ok === false ? 'rbx' : 'muted') + '" title="' + esc(r.rb.text) + '">' + esc(r.rb.label) + ' ' + money(r.petty) + (r.rb.ok === false ? ': check' : (r.rb.codes ? ' (' + esc(r.rb.codes) + ')' : '')) + '</span>' : '') + '</td></tr>';
       if (open[r.k]) {
         var it = ITEMS[r.k] || [];
-        h += '<tr class="sub"><td colspan="14">' + (it.length ? '<table class="items"><thead><tr><th>Pay code</th><th class="n">Workbook qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Paymate qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Diff</th><th>Status</th></tr></thead><tbody>' +
+        h += '<tr class="sub"><td colspan="' + (CON ? 15 : 14) + '">' + (it.length ? '<table class="items"><thead><tr><th>Pay code</th><th class="n">Workbook qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Paymate qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Diff</th><th>Status</th></tr></thead><tbody>' +
           it.map(function (x) { return '<tr class="' + icls(x[8]) + '"><td>' + esc(x[0]) + '</td><td class="n">' + qty(x[1]) + '</td><td class="n">' + money(x[2]) + '</td><td class="n">' + money(x[3]) + '</td><td class="n">' + qty(x[4]) + '</td><td class="n">' + money(x[5]) + '</td><td class="n">' + money(x[6]) + '</td><td class="n">' + money(x[7]) + '</td><td>' + esc(x[8]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<span class="muted">No pay lines.</span>') + '</td></tr>';
       }
     });

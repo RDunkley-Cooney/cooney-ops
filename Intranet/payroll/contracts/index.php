@@ -145,7 +145,8 @@ $periodTable = function (array $list, string $first) use ($start) {
     E.style.display = n ? 'none' : ''; if (q) T.scrollTop = 0; spy();
   }
   function spy() { var top = T.getBoundingClientRect().top + 60, on = null; arts.forEach(function (s) { if (s.style.display !== 'none' && (!on || s.getBoundingClientRect().top <= top)) on = s; }); for (var k in links) links[k].className = on && on.getAttribute('data-a') === k ? 'on' : ''; }
-  Q.oninput = run; P.onchange = run; T.onscroll = spy; spy();
+  Q.oninput = run; P.onchange = run; T.onscroll = spy;
+  var q0 = new URLSearchParams(location.search).get('q'); if (q0) { Q.value = q0; run(); } else spy();   // ?q=24.1 opens on that clause (links from the pay pages)
 })();
 </script>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
