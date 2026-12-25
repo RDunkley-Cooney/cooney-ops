@@ -14,6 +14,7 @@ Company driver pay against the union contract (dbo.UnionContractRate, sql/285-28
 ## Good to know
 - Periods that end before the contract's first rate (November 22, 2026) are not checked.
 - The $500 signing bonus is looked for once, on an earnings line of exactly $500 since November 8, for the employee numbers in `PC_VOTED` (the vote's sign-in sheet).
+- The lead hand is paid $1.00 an hour over the contract rate (Rob, 2026-12-25; not in the contract). `PC_LEAD` holds the employee number: 1401, Randy Allgood, taken from the October rate ($31.15 against $30.15). Confirm with Rob.
 - Overtime counts hours worked only (24.1). In October payroll also counted holiday hours toward the 60, which pays more. Before changing that, check the federal Motor Vehicle Operators Hours of Work Regulations: they may lower the 60 hours in a week with a general holiday. Not confirmed.
 - Half day holidays (December 24 and 31) are taken as 5.5 hours. Truth and Reconciliation Day is kept on December 27 (35.1).
 - Tested on the October 24, 2026 West workbook and journal moved to later dates, on SQLite, not SQL Server.

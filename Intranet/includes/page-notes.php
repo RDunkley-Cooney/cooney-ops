@@ -1097,6 +1097,7 @@ Drivers whose local has a contract on Payroll > Union Contracts are checked agai
 Below contract :: Paid less than the contract. The note gives the amount short.
 Above contract :: Paid more than the contract, for example a personal rate, or holiday hours counted toward the 60 hours for overtime. Not a mistake by itself.
 Look at :: The pay data cannot settle it, so a person has to: a day under six hours, hours worked on a holiday, or a weekend holiday kept on another day.
+Lead hand :: Checked against $1.00 an hour more than the contract's hourly rate.
 Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
 > Not checked: layovers, meals, drops and hooks, inspections, bereavement and safety shoes. The pay data does not show them.

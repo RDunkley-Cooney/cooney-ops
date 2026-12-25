@@ -8,6 +8,8 @@
 const PC_LABEL = ['ok' => 'OK', 'below' => 'Below contract', 'above' => 'Above contract', 'check' => 'Look at', 'info' => 'Info'];
 // Employee numbers that signed in at the Local 879 ratification vote on November 8, 2026: each is owed the $500 signing bonus once (28.1).
 const PC_VOTED = ['879' => ['1401', '1531', 'GOW001', '1446', '1514', '1363', '1544']];
+// Lead hands: employee number => dollars an hour over the contract rate. Rob, 2026-12-25 (the contract itself does not mention it). 1401 = Randy Allgood.
+const PC_LEAD = ['879' => ['1401' => 1.00]];
 
 function pc_m(float $v): string { return ($v < 0 ? '-$' : '$') . number_format(abs($v), 2); }
 function pc_r(float $v): string { $s = number_format($v, 4); while (substr($s, -1) === '0' && strlen($s) - strpos($s, '.') > 3) $s = substr($s, 0, -1); return '$' . $s; }
@@ -93,12 +95,14 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
 /** The rules for one driver and pay period. */
 function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?array $jr, ?float $pen, string $hire, bool $hireErr, ?array $bon): array {
     $pe = $s['PE']; $L = []; $emp = strtoupper((string)$s['Emp']);
+    $lead = PC_LEAD[$s['local']][$emp] ?? 0; $leadN = $lead ? 'Lead hand: ' . pc_m($lead) . ' over the contract rate' : '';
+    if ($lead) foreach (['HOUR', 'HOUR_TRAIN'] as $c) foreach ($R[$c] ?? [] as $i => $r) $R[$c][$i]['amt'] += $lead;   // $R is this driver's own copy
     $amt = function (string $c) use ($R, $pe) { $r = pc_rate($R, $c, $pe); return $r ? $r['amt'] : null; }; $cl = function (string $c) use ($R, $pe) { $r = pc_rate($R, $c, $pe); return $r ? $r['cl'] : ''; };
     $add = function (string $rule, string $clause, string $con, string $paid, string $res, string $note = '') use (&$L) { $L[] = [$rule, $clause, $con, $paid, $res, $note]; };
     $sum = function (string $code) use ($pay) { $q = $a = 0.0; foreach ($pay[strtoupper($code)] ?? [] as $x) { $q += $x[0]; $a += $x[2]; } return [$q, $a]; };
     $new = $hire !== '' && strtotime($pe) - strtotime($hire) < 280 * 86400;   // 180 working days is about nine months
     // 1. Hourly and mileage rates. A rate that starts inside the period: the old rate is right for part of it.
-    $rate = function (string $rule, string $code, array $payCodes, array $also, string $unit, array $prob) use ($R, $amt, $cl, $pay, $pe, $ps, $new, $add) {
+    $rate = function (string $rule, string $code, array $payCodes, array $also, string $unit, array $prob) use ($R, $amt, $cl, $pay, $pe, $ps, $new, $add, $leadN) {
         $want = $amt($code); if ($want === null) return; $old = pc_rate($R, $code, $ps);
         foreach ($payCodes as $pc) foreach ($pay[strtoupper($pc)] ?? [] as $x) {
             if ($x[0] == 0.0) continue; $got = $x[1] != 0.0 ? $x[1] : $x[2] / $x[0]; $eq = function (?float $v) use ($got) { return $v !== null && abs($v - $got) < 0.0006; };
@@ -109,6 +113,7 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
                 foreach ($prob as $c => $why) if ($amt($c) !== null && $eq($want - $amt($c))) { $res = $new ? 'ok' : 'check'; $note = 'The rate for ' . $why . ($new ? '' : '. No recent hire date on Lists > Drivers to confirm it'); }
                 if (($old === null || abs($old['amt'] - $want) > 0.00001)) { $st = pc_rate($R, $code, $pe)['eff']; if ($old === null || $eq($old['amt'])) { $res = 'check'; $note = 'The rate changed on ' . pc_d($st) . ', part way through this period'; } }
             }
+            if ($code === 'HOUR' && $leadN !== '') $note = $leadN . ($note !== '' ? '. ' . $note : '');
             $add($rule, $cl($code), $con, $paid, $res, $note);
         }
     };
