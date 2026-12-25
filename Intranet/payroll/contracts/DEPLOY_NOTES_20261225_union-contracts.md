@@ -17,5 +17,10 @@ The contract says only "Nov., 2026" for the drivers and does not date the broker
 ## Next
 Pay checks against `dbo.UnionContractRate` on Driver Pay (UnionLocal 879) and Broker Pay. The broker's local is on the pay sheet, but Import-BrokerPay.ps1 does not store it yet.
 
+Signing bonus ($500, clauses 28.1 and B-7, to every member that voted). The union's sign-in sheet for the November 8, 2026 vote has 10 names, matched by name to the pay samples:
+- Company drivers (7): Randy Allgood, Devon Francis, Mark Gowdey, Jeffery Klimchuk, Harbhajan Lail, John Lorentz, Jashandeep Singh.
+- Brokers (3): Karamjit Deol (865), Bhupinder Singh (868), Gurchetan Singh (871). Not on the sheet: the other 879 units in the January 2026 pay sheets (817, 841, 862).
+- The pay checks should look for one $500 payment each. The contract gives no pay date.
+
 ## Check query
 `SELECT Part, RateCode, Title, Period, EffectiveDate, Amount, Unit FROM dbo.UnionContractRate WHERE RateCode IN ('HOUR','MILE') ORDER BY SortOrder;`
