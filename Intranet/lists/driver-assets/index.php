@@ -65,6 +65,8 @@ $tmwAll = tmw_last_moves($pdo); $tmwMove = $tmwAll['driver']; $tmwErr = $tmwAll[
 $LEAVE = ['Terminated', 'Resigned', 'Retired', 'Other'];   // why a driver left (sql/181 adds dbo.DriverAssetInfo.LeaveReason); keep in step with save.php
 $leaveOf = [];
 try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, LeaveReason AS R FROM dbo.DriverAssetInfo WHERE LeaveReason IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC) as $lv) $leaveOf[(string)$lv['E']] = (string)$lv['R']; } catch (Throwable $el) { /* sql/181 not run yet */ }
+$leadOf = []; $leadOk = true;   // lead hands (sql/287), used by the contract check on Payroll > Driver Pay
+try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E FROM dbo.DriverAssetInfo WHERE LeadHand = 1")->fetchAll(PDO::FETCH_ASSOC) as $lv) $leadOf[(string)$lv['E']] = 1; } catch (Throwable $el) { $leadOk = false; }
 $terminated = 0;
 foreach ($rows as $r) { if ($r['Emp_Status'] !== 'Active') $terminated++; }
 
@@ -85,9 +87,9 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
 #drTable { table-layout: fixed; width: 100%; min-width: 0; }
 #drTable th, #drTable td { padding: 3px 0 !important; overflow: hidden; }
 #drTable td input, #drTable td select { width: calc(100% - 2px) !important; margin: 0 1px !important; }
-/* Pay info: the Pay book / Pay name / Dept / Other pay names columns (PNet ID and the pay columns, 23-27; the Pay info button is in the filter bar) stay folded away until a Pay info button is pressed */
-#drTable:not(.pay-open) th:nth-child(n+23):nth-child(-n+27), #drTable:not(.pay-open) td:nth-child(n+23):nth-child(-n+27) { display: none; }
-#drTable:not(.pay-open) col:nth-child(n+23):nth-child(-n+27) { display: none; }
+/* Pay info: the Pay book / Pay name / Dept / Other pay names columns (PNet ID and the pay columns, 24-28; the Pay info button is in the filter bar) stay folded away until a Pay info button is pressed */
+#drTable:not(.pay-open) th:nth-child(n+24):nth-child(-n+28), #drTable:not(.pay-open) td:nth-child(n+24):nth-child(-n+28) { display: none; }
+#drTable:not(.pay-open) col:nth-child(n+24):nth-child(-n+28) { display: none; }
 #drTable.pay-open { min-width: 2200px; }
 .pay-tgl { font-size: 11px; padding: 1px 5px; cursor: pointer; border: 1px solid #9bb0cc; background: #eef3fa; color: #1f3d6b; border-radius: 3px; white-space: nowrap; }
 #drTable thead th { font-size: 11px; cursor: pointer; user-select: none; white-space: nowrap; text-overflow: ellipsis; }
@@ -123,9 +125,9 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
 <div class="lx-scroll">
 <?php if (!empty($tmwErr)): ?><div style="background:#fdecea;color:#b23a2e;padding:6px 10px;font-size:12px">Last TMW move could not be loaded: <?= h($tmwErr) ?></div><?php endif; ?>
 <table class="report-table fp-table" id="drTable">
-<colgroup><col style="width:2.37%"><col style="width:3.65%"><col style="width:2.53%"><col style="width:5.48%"><col style="width:2.33%"><col style="width:2.33%"><col style="width:3.45%"><col style="width:3.25%"><col style="width:2.64%"><col style="width:3.25%"><col style="width:5.17%"><col style="width:7.71%"><col style="width:4.46%"><col style="width:1.83%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.4%"><col style="width:1.93%"><col style="width:4.6%"><col style="width:4.26%"><col style="width:3.45%"><col style="width:3.04%"><col style="width:2.84%"><col style="width:6.29%"><col style="width:3.65%"><col style="width:8.52%"><col style="width:2.2%"></colgroup>
+<colgroup><col style="width:2.37%"><col style="width:3.65%"><col style="width:2.53%"><col style="width:5.48%"><col style="width:2.33%"><col style="width:2.33%"><col style="width:3.45%"><col style="width:3.25%"><col style="width:2.64%"><col style="width:3.25%"><col style="width:2.6%"><col style="width:5.17%"><col style="width:6.71%"><col style="width:4.46%"><col style="width:1.83%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.4%"><col style="width:1.93%"><col style="width:4.6%"><col style="width:4.26%"><col style="width:3.45%"><col style="width:3.04%"><col style="width:2.84%"><col style="width:6.29%"><col style="width:3.65%"><col style="width:6.92%"><col style="width:2.2%"></colgroup>
 <thead><tr>
-    <th>Emp #</th><th>Terminal</th><th>Truck</th><th>Driver</th><th>ID</th><th>USA</th><th>BID</th><th>Works</th><th>Drives</th><th>Type</th>
+    <th>Emp #</th><th>Terminal</th><th>Truck</th><th>Driver</th><th>ID</th><th>USA</th><th>BID</th><th>Works</th><th>Drives</th><th>Type</th><th title="Lead hand: paid $1.00 an hour over the union contract rate (used by the contract check on Payroll > Driver Pay)">Lead</th>
     <th>Phone</th><th>Email</th><th>Birthdate</th><th>Age</th><th>Hire Date</th><th>Seniority</th><th>Last Day</th><th title="Why the driver left (feeds the Recruiting page): Terminated, Resigned, Retired or Other">Left because</th><th>Years</th><th title="Latest completed stop on a TMW order for this driver (last 3 years)">Last TMW move</th><th>Comments</th><th>Notices</th><th title="PeopleNet driver ID (the ID the driver signs in to the ELD with)">PNet ID</th><th title="Which payroll workbook pays this driver (DRI or WEST)">Pay book</th><th title="The driver's name exactly as on that payroll workbook">Pay name</th><th title="TKEAST or TKWEST = company driver on Company Driver Pay; BROKERS = independent contractor">Dept</th><th title="Other spellings of this driver's name on the payroll workbooks">Other pay names</th><th></th>
 </tr></thead>
 <tbody id="drBody">
@@ -145,6 +147,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     <td><?= dr_select('f-works', $LISTS['works'], (string)$r['Works']) ?></td>
     <td class="ro"><?= h((string)$r['TruckType']) ?></td>
     <td><?= dr_select('f-type', $LISTS['type'], (string)$r['DType']) ?></td>
+    <td><select class="f-leadhand"<?= $leadOk ? '' : ' disabled title="Run sql/287 to turn this on"' ?>><option value="">&mdash;</option><option<?= isset($leadOf[trim((string)$r['Emp'])]) ? ' selected' : '' ?>>Yes</option></select></td>
     <td><input class="f-phone" maxlength="30" value="<?= h((string)$r['Phone']) ?>"></td>
     <td><input class="f-email" maxlength="150" value="<?= h((string)$r['Email']) ?>"></td>
     <td><input type="date" class="f-birthdate" value="<?= h((string)$r['Birthdate']) ?>"></td>
@@ -180,7 +183,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
   var SAVE = <?= json_encode(BASE_URL . '/lists/driver-assets/save.php') ?>;
   var tbody = document.getElementById("drBody");
   var search = document.getElementById("drSearch");
-  var FIELDS = ["terminal","truck","driver","id","usa","bid","works","type","phone","email","birthdate","hiredate","seniority","lastday","leavereason","comments","notices","pnet"];
+  var FIELDS = ["terminal","truck","driver","id","usa","bid","works","type","leadhand","phone","email","birthdate","hiredate","seniority","lastday","leavereason","comments","notices","pnet"];
 
   function q(tr, k) { return tr.querySelector(".f-" + k); }
 
@@ -190,13 +193,14 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     { key: "terminal", label: "Terminal", get: function (tr) { return q(tr, "terminal").value; }, fixed: DOM, all: "All terminals" },
     { key: "works",    label: "Works",    get: function (tr) { return q(tr, "works").value; }, fixed: LISTS.works, all: "All Works" },
     { key: "type",     label: "Type",     get: function (tr) { return q(tr, "type").value; }, fixed: LISTS.type, all: "All types" },
+    { key: "leadhand", label: "Lead hand", get: function (tr) { return q(tr, "leadhand").value; }, fixed: ["Yes"], all: "All drivers (lead hand)" },
     { key: "paylink",  label: "Pay link", get: function (tr) { var w = tr.querySelector(".p-wb"), n = tr.querySelector(".p-wn"); if (w && w.value !== "" && n.value.trim() !== "") return "Linked"; var ty = q(tr, "type").value; return ty === "" || ty === "Company" ? "Not linked" : "Not needed"; /* brokers (IC), their employees and driver services are not on the DRI / WEST workbooks */ }, fixed: ["Linked", "Not linked", "Not needed"], all: "All pay links" },
     { key: "hireyr",   label: "Year of hire", get: function (tr) { return (q(tr, "hiredate").value || "").slice(0, 4); }, fixed: [], all: "Hired", desc: true },
     { key: "lastyr",   label: "Year of last day", get: function (tr) { return (q(tr, "lastday").value || "").slice(0, 4); }, fixed: [], all: "Last Day", desc: true }
   ];
   var filterVals = {};
   function buildFilters() {
-    var hostOf = { status: "drF-status", terminal: "drF-who", works: "drF-who", type: "drF-hid", paylink: "drF-hid", hireyr: "drF-hid", lastyr: "drF-hid" };
+    var hostOf = { status: "drF-status", terminal: "drF-who", works: "drF-who", type: "drF-hid", leadhand: "drF-hid", paylink: "drF-hid", hireyr: "drF-hid", lastyr: "drF-hid" };
     FILTERS.forEach(function (f) {
       var host = document.getElementById(hostOf[f.key] || "drF-flags");
       var seen = {}, opts = [];
@@ -247,6 +251,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     if (k === "Active") return st === "Active" && !o.length;
     if (k === "Terminated") return st === "Terminated" && !o.length;
     if (k === "Pay not linked") return st === "Active" && o.length === 1 && o[0] === "paylink" && filterVals.paylink === "Not linked";
+    if (k === "Lead hands") return st === "Active" && o.length === 1 && o[0] === "leadhand";
     return TILE_TYPES.indexOf(k) >= 0 && st === "Active" && o.length === 1 && o[0] === "type" && filterVals.type === k;
   }
   function renderStats() {
@@ -255,6 +260,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     tbody.querySelectorAll("tr").forEach(function (tr) { if (tr.getAttribute("data-saved") === "0") return; if (tr.classList.contains("dr-term")) term++; else act++; if (!tr.hidden) sh.push(tr); });
     var tiles = [["Showing", sh.length], ["Active", act], ["Terminated", term]];
     TILE_TYPES.forEach(function (t) { tiles.push([t, sh.filter(function (tr) { return q(tr, "type").value === t; }).length]); });
+    tiles.push(["Lead hands", sh.filter(function (tr) { return q(tr, "leadhand").value === "Yes"; }).length]);
     var pl = fdef("paylink"); tiles.push(["Pay not linked", sh.filter(function (tr) { return pl.get(tr) === "Not linked"; }).length]);
     bar.innerHTML = tiles.map(function (t) { return '<div class="stat' + (tileLit(t[0]) ? " on" : "") + '" data-t="' + t[0] + '" title="' + (t[0] === "Pay not linked" ? "Company drivers (or no Type yet) without a Pay book and Pay name. Click to filter" : "Click to filter") + '"><div class="k">' + t[0] + '</div><div class="v">' + Number(t[1]).toLocaleString() + "</div></div>"; }).join("");
   }
@@ -264,7 +270,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     search.value = "";
     FILTERS.forEach(function (f) { filterVals[f.key] = f.def || ""; document.getElementById("drf-" + f.key).value = filterVals[f.key]; });
     function put(key, v) { filterVals[key] = v; document.getElementById("drf-" + key).value = v; }
-    if (!was) { if (k === "Terminated") put("status", "Terminated"); else if (k === "Pay not linked") put("paylink", "Not linked"); else if (TILE_TYPES.indexOf(k) >= 0) put("type", k); }
+    if (!was) { if (k === "Terminated") put("status", "Terminated"); else if (k === "Lead hands") put("leadhand", "Yes"); else if (k === "Pay not linked") put("paylink", "Not linked"); else if (TILE_TYPES.indexOf(k) >= 0) put("type", k); }
     applyFilter();
   });
   document.addEventListener("click", function (e) {   // Pay info buttons: fold the pay columns in or out for the whole table
@@ -278,7 +284,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
   function fitCols() {
     var t = document.getElementById("drTable"), open = t.classList.contains("pay-open");
     var cols = t.querySelectorAll("colgroup col"), sum = 0, i, w;
-    for (i = 0; i < cols.length; i++) { if (!cols[i].dataset.w) cols[i].dataset.w = parseFloat(cols[i].style.width) || 0; if (open || i < 22 || i > 26) sum += +cols[i].dataset.w; }
+    for (i = 0; i < cols.length; i++) { if (!cols[i].dataset.w) cols[i].dataset.w = parseFloat(cols[i].style.width) || 0; if (open || i < 23 || i > 27) sum += +cols[i].dataset.w; }
     for (i = 0; i < cols.length; i++) { w = +cols[i].dataset.w; cols[i].style.width = (open ? w : w * 100 / sum) + "%"; }
     lockCols();
   }
@@ -464,7 +470,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
       '<td><select class="f-terminal">' + opts + '</select></td>' +
       inp("truck", 70, 'maxlength="10"') + inp("driver", 170, 'maxlength="100" placeholder="Last, First"') +
       sel("id", LISTS.id) + sel("usa", LISTS.usa) + sel("bid", LISTS.bid) +
-      sel("works", LISTS.works) + '<td class="ro"></td>' + sel("type", LISTS.type) +
+      sel("works", LISTS.works) + '<td class="ro"></td>' + sel("type", LISTS.type) + sel("leadhand", ["Yes"]) +
       inp("phone", 100, 'maxlength="30"') + inp("email", 150, 'maxlength="150"') +
       '<td><input type="date" class="f-birthdate"></td><td class="ro age"></td>' +
       '<td><input type="date" class="f-hiredate"></td><td><input type="date" class="f-seniority"></td><td><input type="date" class="f-lastday"></td>' + sel("leavereason", LEAVE) + '<td class="ro yrs"></td><td class="ro mv"></td>' +

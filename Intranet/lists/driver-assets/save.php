@@ -113,6 +113,11 @@ try {
         bad("$col must be one of: " . implode(', ', $allowed));
     }
     try { if ((int)$pdo->query("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.DriverAssetInfo') AND name = 'LeaveReason'")->fetchColumn() > 0) $vals['LeaveReason'] = $leaveVal; } catch (Throwable $e3) { }
+    if (isset($_POST['leadhand'])) {   // Lead hand (sql/287): used by the contract check on Payroll > Driver Pay
+        $lead = strcasecmp(trim((string)$_POST['leadhand']), 'Yes') === 0;
+        if ($pdo->query("SELECT COL_LENGTH('dbo.DriverAssetInfo', 'LeadHand')")->fetchColumn()) $vals['LeadHand'] = $lead ? '1' : '0';
+        elseif ($lead) bad('The lead hand flag is not set up yet (run sql/287)');
+    }
     $cols = array_keys($vals);
 
     if ($originalEmp !== '') {

@@ -701,6 +701,7 @@ The login log has one row per login and one per logoff. They are paired into ses
 ## How it works
 One row per driver. Emp # is the permanent identifier and can't be changed once saved. Truck is the unit number (matches Vehicle Assets). Terminal is the driver's home terminal, which the On-Time Delivery report uses for its Home Terminal filter.
 - Emp #, Terminal, Truck and Driver stay in view when you scroll to the right.
+Lead :: Yes marks a lead hand, who is paid $1.00 an hour over the union contract rate. The contract check on Payroll > Driver Pay uses it. The Lead hands tile lists them.
 ## Driver IDs: one place
 Emp # :: The employee number. It identifies the driver here and is not the ID used on orders or GPS.
 Pay book, Pay name :: Which payroll workbook pays the driver (DRI or WEST) and the driver's name exactly as on that workbook (the box suggests names not linked yet). Saving links the driver to their Paymate employee (matched by Emp #, which is the TMW driver ID) so the pay check can compare the workbook with what Paymate paid. If a driver has no Paymate employee yet, saving says so. The Pay not linked pill counts only drivers with Type Company, or no Type yet. IC, IC Employee and Driver Service drivers are not on those workbooks, so they don't need a link.
@@ -1097,7 +1098,7 @@ Drivers whose local has a contract on Payroll > Union Contracts are checked agai
 Below contract :: Paid less than the contract. The note gives the amount short.
 Above contract :: Paid more than the contract, for example a personal rate, or holiday hours counted toward the 60 hours for overtime. Not a mistake by itself.
 Look at :: The pay data cannot settle it, so a person has to: a day under six hours, hours worked on a holiday, or a weekend holiday kept on another day.
-Lead hand :: Checked against $1.00 an hour more than the contract's hourly rate.
+Lead hand :: Set in the Lead column on Lists > Drivers. Checked against $1.00 an hour more than the contract's hourly rate, for every pay period shown.
 Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
 > Not checked: layovers, meals, drops and hooks, inspections, bereavement and safety shoes. The pay data does not show them.

@@ -8,8 +8,8 @@
 const PC_LABEL = ['ok' => 'OK', 'below' => 'Below contract', 'above' => 'Above contract', 'check' => 'Look at', 'info' => 'Info'];
 // Employee numbers that signed in at the Local 879 ratification vote on November 8, 2026: each is owed the $500 signing bonus once (28.1).
 const PC_VOTED = ['879' => ['1401', '1531', 'GOW001', '1446', '1514', '1363', '1544']];
-// Lead hands: employee number => dollars an hour over the contract rate. Rob, 2026-12-25 (the contract itself does not mention it). 1401 = Randy Allgood.
-const PC_LEAD = ['879' => ['1401' => 1.00]];
+// A lead hand (ticked on Lists > Drivers, sql/287) is paid this much an hour over the contract rate. Rob, 2026-12-25; the contract itself does not mention it.
+const PC_LEAD = ['879' => 1.00];
 
 function pc_m(float $v): string { return ($v < 0 ? '-$' : '$') . number_format(abs($v), 2); }
 function pc_r(float $v): string { $s = number_format($v, 4); while (substr($s, -1) === '0' && strlen($s) - strpos($s, '.') > 3) $s = substr($s, 0, -1); return '$' . $s; }
@@ -75,6 +75,8 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
     $hire = []; $hireErr = false;   // Lists > Drivers: hire date (or seniority), for the vacation %, probation and holiday pay
     try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), ISNULL([Hire Date], Seniority), 23) AS H, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.vDriverAssetInfo")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $e = strtoupper((string)$r['E']); if ($e !== '' && $r['H'] && (!isset($hire[$e]) || !$r['L'])) $hire[$e] = (string)$r['H']; } } catch (Throwable $e) { $hireErr = true; }
+    $lh = [];   // lead hands on Lists > Drivers, by Emp #: their last day ('' while they work here)
+    try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.DriverAssetInfo WHERE LeadHand = 1")->fetchAll(PDO::FETCH_ASSOC) as $r) if ((string)$r['E'] !== '') $lh[strtoupper((string)$r['E'])] = (string)$r['L']; } catch (Throwable $e) { /* sql/287 not run yet */ }
     $bon = null;   // $500 earnings lines since the vote, for the signing bonus
     try { $bon = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE FROM dbo.PayrollJournalLine WHERE Side = 'Earning' AND Amount = 500 AND PeriodEnd >= CAST('2026-11-08' AS date) ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) $bon[strtoupper($r['E'])][] = $r['PE']; }
     catch (Throwable $e) { $bon = null; }
@@ -84,6 +86,7 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
         $first = array_column($R['HOUR'] ?? [], 'eff'); $first = $first ? min($first) : '';
         $res = ['local' => $s['local'], 'cid' => $s['cid'], 'assumed' => $s['assumed'], 'from' => $first, 'early' => false, 'journal' => $jid > 0, 'lines' => []];
         $ps = date('Y-m-d', strtotime($s['PE'] . ' -13 days'));
+        foreach ([$emp, strtoupper((string)$s['Tmw'])] as $k) if (isset($lh[$k]) && ($lh[$k] === '' || $lh[$k] >= $ps)) $s['lead'] = true;
         if ($first === '' || $s['PE'] < $first) $res['early'] = true;
         else $res['lines'] = pc_lines($R, $s, $ps, $days[$id] ?? [], $pay[$jid ?: 's' . $id] ?? [], $jr[$jid] ?? null, $co[$jid] ?? null, $hire[$emp] ?? $hire[strtoupper((string)$s['Tmw'])] ?? '', $hireErr, $bon);
         $res['n'] = array_count_values(array_column($res['lines'], 4));
@@ -95,7 +98,7 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
 /** The rules for one driver and pay period. */
 function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?array $jr, ?float $pen, string $hire, bool $hireErr, ?array $bon): array {
     $pe = $s['PE']; $L = []; $emp = strtoupper((string)$s['Emp']);
-    $lead = PC_LEAD[$s['local']][$emp] ?? 0; $leadN = $lead ? 'Lead hand: ' . pc_m($lead) . ' over the contract rate' : '';
+    $lead = !empty($s['lead']) ? (PC_LEAD[$s['local']] ?? 0) : 0; $leadN = $lead ? 'Lead hand: ' . pc_m($lead) . ' over the contract rate' : '';
     if ($lead) foreach (['HOUR', 'HOUR_TRAIN'] as $c) foreach ($R[$c] ?? [] as $i => $r) $R[$c][$i]['amt'] += $lead;   // $R is this driver's own copy
     $amt = function (string $c) use ($R, $pe) { $r = pc_rate($R, $c, $pe); return $r ? $r['amt'] : null; }; $cl = function (string $c) use ($R, $pe) { $r = pc_rate($R, $c, $pe); return $r ? $r['cl'] : ''; };
     $add = function (string $rule, string $clause, string $con, string $paid, string $res, string $note = '') use (&$L) { $L[] = [$rule, $clause, $con, $paid, $res, $note]; };

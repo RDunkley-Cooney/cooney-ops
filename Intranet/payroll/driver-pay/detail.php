@@ -20,7 +20,7 @@ try {
         $sid = (int)$chk['SettlementID']; $jid = (int)$chk['JournalID'];
         if ($sid) {
             $st = $pdo->prepare("SELECT * FROM dbo.DriverPaySettlement WHERE SettlementID = :i"); $st->execute([':i' => $sid]); $set = $st->fetch(PDO::FETCH_ASSOC) ?: null;
-            $st = $pdo->prepare("SELECT WorkDate, Hours, TrainingHours, StatHours, CdnMiles, CdnLoadedMiles, CdnEmptyMiles, UsMiles, UsLoadedMiles, UsEmptyMiles, BTrainMiles, TankUnloads, BorderCrossings, TruckWash, WeekendUnder6, WeekendOver6, Note
+            $st = $pdo->prepare("SELECT CONVERT(varchar(10), WorkDate, 23) AS WorkDate, Hours, TrainingHours, StatHours, CdnMiles, CdnLoadedMiles, CdnEmptyMiles, UsMiles, UsLoadedMiles, UsEmptyMiles, BTrainMiles, TankUnloads, BorderCrossings, TruckWash, WeekendUnder6, WeekendOver6, Note
                                  FROM dbo.DriverPayDay WHERE SettlementID = :i ORDER BY WorkDate"); $st->execute([':i' => $sid]); $days = $st->fetchAll(PDO::FETCH_ASSOC);
         }
         $st = $pdo->prepare("SELECT PayCode, WorkbookQty, WorkbookRate, WorkbookAmount, JournalQty, JournalRate, JournalAmount, AmountDiff, Status FROM dbo.vDriverPayItemCheck WHERE " . ($sid ? 'SettlementID = :i' : 'JournalID = :i') . " ORDER BY PayCode");
@@ -134,6 +134,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 @media (max-width: 1100px) { .dt-two { grid-template-columns: minmax(0, 1fr); } }
 .dt-two > .fx-card { display: flex; flex-direction: column; }
 .dt-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 700 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--navy, #0e1a2e); min-height: 26px; margin: 0 0 4px; }
+.dt-h > span { white-space: nowrap; flex: none; } .dt-h .dt-hn { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dt-h button { flex: none; }   /* a tile's note sits beside its title, shortened when narrow (hover shows it all) */
 .dt-h small { font-weight: 400; color: #5b6b7f; font-size: 11px; margin-left: 6px; }
 .dt-sc { overflow: auto; max-height: 340px; flex: 1 1 auto; min-height: 0; }
 .dt-days .dt-sc { max-height: calc(100vh - 470px); min-height: 200px; }
@@ -142,6 +143,14 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 .dt-two.has-open-in > .fx-card:not(.open) { display: none; }
 .fx-stack .fx-card.open { height: calc(100vh - 250px); display: flex; flex-direction: column; }
 .fx-stack .fx-card.open .dt-sc { max-height: none; }
+.fx-stack.fx-fit { padding-bottom: 13px; }   /* level with the bottom of the menu */
+/* In a normal window the page ends where the menu does: the sections share the room that is left and scroll inside. A small window scrolls the whole page as before. */
+.fx-stack.fx-fit > .dt-two, .fx-stack.fx-fit > .fx-card.dt-con { flex: 0 1 auto !important; min-height: 104px; } .fx-stack.fx-fit > .fx-card.dt-days { flex: 1 1 auto !important; min-height: 104px; }
+.fx-stack.fx-fit > .dt-two { grid-template-rows: minmax(0, 1fr); } .fx-stack.fx-fit > .dt-two > .fx-card { min-height: 0; overflow: hidden; }
+.fx-stack.fx-fit > .fx-card.dt-con, .fx-stack.fx-fit > .fx-card.dt-days { display: flex; flex-direction: column; overflow: hidden; }
+.fx-stack.fx-fit .dt-h, .fx-stack.fx-fit .dt-note { flex: none; } .fx-stack.fx-fit .dt-sc { max-height: none; min-height: 0; }
+.fx-stack.fx-fit > .fx-card.open, .fx-stack.fx-fit > .dt-two.has-open-in { flex: 1 1 0 !important; height: auto; } .fx-stack.fx-fit > .dt-two > .fx-card.open { height: auto; }
+.fx-stack.fx-fit.has-open > :not(.open):not(.has-open-in):not(#dtStats):not(.dbx-head) { display: none; }
 </style>
 <?php if ($err !== ''): ?><div class="fx-card"><p class="empty"><?= h($err) ?></p></div><?php endif; ?>
 <?php if ($chk):
@@ -159,7 +168,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 </div>
 
 <div class="dt-two<?= $jr ? '' : ' dt-one' ?>">
-<div class="fx-card"><div class="dt-h"><span>Pay lines: workbook against Paymate</span><button type="button" class="fs-xb dt-xb">Expand</button></div>
+<div class="fx-card"><?php $nt = 'Earnings and Vac Paid only. Deductions and taxes exist only in Paymate.' . ($ncN ? ' A code marked Not paid out (Lists > Payroll > Codes, Treat as) is shown but left out of the total.' : ''); ?><div class="dt-h"><span>Pay lines: workbook against Paymate</span><small class="dt-hn" title="<?= h($nt) ?>"><?= h($nt) ?></small><button type="button" class="fs-xb dt-xb">Expand</button></div>
 <?php if (!$items): ?><p class="dim" style="margin:2px 0">None.</p><?php else: ?>
 <div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Pay code</th><th class="num">Workbook qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Paymate qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Difference</th><th>Status</th></tr>
     <tr class="bp-total"><td>Total</td><td></td><td></td><td class="num"><?= h(m($tw)) ?></td><td></td><td></td><td class="num"><?= h(m($tj)) ?></td><td class="num"><?= h(m($tw - $tj)) ?></td><td></td></tr></thead><tbody>
@@ -167,11 +176,10 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     <tr class="<?= ($i['Status'] === 'OK' || $nonCash($i['PayCode'])) ? '' : 'bad' ?>"><td><?= h(trim($i['PayCode'])) ?></td><td class="num"><?= q($i['WorkbookQty']) ?></td><td class="num"><?= h(m($i['WorkbookRate'])) ?></td><td class="num"><?= h(m($i['WorkbookAmount'])) ?></td><td class="num"><?= q($i['JournalQty']) ?></td><td class="num"><?= h(m($i['JournalRate'])) ?></td><td class="num"><?= h(m($i['JournalAmount'])) ?></td><td class="num"><?= $nonCash($i['PayCode']) ? '' : h(m($i['AmountDiff'])) ?></td><td><?= $nonCash($i['PayCode']) ? '<span class="dim" title="Set on Lists > Payroll > Codes: Paymate adds this to the earnings but it is not paid out, so it is left out of the total">Not paid out</span>' : h($i['Status']) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
-<p class="dt-note">Earnings and Vac Paid only. Deductions and taxes exist only in Paymate.<?= $ncN ? ' A code marked Not paid out (Lists > Payroll > Codes, Treat as) is shown but left out of the total.' : '' ?></p>
 <?php endif; ?>
 </div>
 <?php if ($jr): ?>
-<div class="fx-card"><div class="dt-h"><span>Deductions (Paymate journal)</span><button type="button" class="fs-xb dt-xb">Expand</button></div>
+<div class="fx-card"><?php $nt = 'Vacation accrued ' . m($jr['VacAccrued']) . ', paid ' . m($jr['VacPaid']) . ', owed ' . m($jr['VacOwed']) . '. EI hours ' . q($jr['EIHours']) . '.'; ?><div class="dt-h"><span>Deductions (Paymate journal)</span><small class="dt-hn" title="<?= h($nt) ?>"><?= h($nt) ?></small><button type="button" class="fs-xb dt-xb">Expand</button></div>
 <div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Code</th><th class="num">Rate</th><th class="num">Amount</th></tr>
     <tr class="bp-total"><td>Total deductions</td><td></td><td class="num"><?= h(m($jr['TotalDeductions'])) ?></td></tr></thead><tbody>
 <?php foreach ($ded as $l): ?>
@@ -180,21 +188,20 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     <tr class="keep"><td>Total payments</td><td></td><td class="num"><?= h(m($jr['TotalPayments'])) ?></td></tr>
     <tr class="bp-total keep"><td>Net pay</td><td></td><td class="num"><?= h(m($jr['NetPay'])) ?></td></tr>
 </tbody></table></div>
-<p class="dt-note">Vacation accrued <?= h(m($jr['VacAccrued'])) ?>, paid <?= h(m($jr['VacPaid'])) ?>, owed <?= h(m($jr['VacOwed'])) ?>. EI hours <?= q($jr['EIHours']) ?>.</p>
 </div>
 <?php endif; ?>
 </div>
 
 <?php if ($pcErr !== ''): ?><div class="fx-card dt-con"><div class="dt-h"><span>Contract check</span></div><p class="dt-note">Couldn't check this pay against the contract. <?= h($pcErr) ?></p></div>
 <?php elseif ($pc): $cu = BASE_URL . '/payroll/contracts/?c=' . $pc['cid']; ?>
-<div class="fx-card dt-con"><div class="dt-h"><span>Contract check: Local <?= h($pc['local']) ?> <small><?= $pc['assumed'] ? 'no local on the workbook, checked as a West driver &middot; ' : '' ?><?= $pc['journal'] ? '' : 'not in Paymate yet, so the workbook is checked &middot; ' ?><a href="<?= h($cu) ?>">Open the contract</a></small></span><?php if ($pc['lines']): ?><button type="button" class="fs-xb dt-xb">Expand</button><?php endif; ?></div>
+<div class="fx-card dt-con"><div class="dt-h"><span>Contract check: Local <?= h($pc['local']) ?> <small><?= $pc['assumed'] ? 'no local on the workbook, checked as a West driver &middot; ' : '' ?><?= $pc['journal'] ? '' : 'not in Paymate yet, so the workbook is checked &middot; ' ?><a href="<?= h($cu) ?>">Open the contract</a></small></span><?php if ($pc['lines']): ?><small class="dt-hn" title="Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections, bereavement and safety shoes.">Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections, bereavement and safety shoes.</small><button type="button" class="fs-xb dt-xb">Expand</button><?php endif; ?></div>
 <?php if ($pc['early']): ?><p class="dt-note"><?= $pc['from'] !== '' ? 'The contract\'s rates start ' . h(date('D, M j, Y', strtotime($pc['from']))) . ', after this pay period, so it is not checked.' : 'The contract has no driver rates yet.' ?></p>
 <?php else: ?><div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Rule</th><th data-t="text">Clause</th><th>Contract</th><th>Paid</th><th>Result</th><th>Note</th></tr></thead><tbody>
 <?php foreach ($pc['lines'] as $l): ?>
     <tr><td><?= h($l[0]) ?></td><td><a href="<?= h($cu . '&q=' . urlencode(preg_replace('/[^0-9.].*$/', '', $l[1]))) ?>"><?= h(preg_replace('/^([0-9.]+) [A-Z].*$/', '$1', $l[1])) ?></a></td><td><?= h($l[2]) ?></td><td class="wrap"><?= h($l[3]) ?></td><td data-s="<?= array_search($l[4], ['below', 'check', 'above', 'info', 'ok'], true) ?>"><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="wrap"><?= h($l[5]) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
-<p class="dt-note">Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections, bereavement and safety shoes.</p><?php endif; ?>
+<?php endif; ?>
 </div>
 <?php endif; ?>
 <?php if ($days): ?>
