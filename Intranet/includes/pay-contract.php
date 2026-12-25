@@ -80,6 +80,9 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
     $bon = null;   // $500 earnings lines since the vote, for the signing bonus
     try { $bon = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE FROM dbo.PayrollJournalLine WHERE Side = 'Earning' AND Amount = 500 AND PeriodEnd >= CAST('2026-11-08' AS date) ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) $bon[strtoupper($r['E'])][] = $r['PE']; }
     catch (Throwable $e) { $bon = null; }
+    $shoe = null;   // SafeAllow lines (a minus deduction: money paid to the driver), for the safety shoes
+    try { $shoe = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE, Amount FROM dbo.PayrollJournalLine WHERE Side = 'Deduction' AND LTRIM(RTRIM(Code)) = 'SafeAllow' AND Amount < 0 ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) { $k = strtoupper((string)$r['E']); $shoe[$k][(string)$r['PE']] = ($shoe[$k][(string)$r['PE']] ?? 0) - (float)$r['Amount']; } }
+    catch (Throwable $e) { $shoe = null; }
     $out = [];
     foreach ($sets as $id => $s) {
         $R = $rates[$s['cid']] ?? []; $emp = strtoupper((string)$s['Emp']); $jid = (int)$s['JournalID'];
@@ -88,7 +91,7 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
         $ps = date('Y-m-d', strtotime($s['PE'] . ' -13 days'));
         foreach ([$emp, strtoupper((string)$s['Tmw'])] as $k) if (isset($lh[$k]) && ($lh[$k] === '' || $lh[$k] >= $ps)) $s['lead'] = true;
         if ($first === '' || $s['PE'] < $first) $res['early'] = true;
-        else $res['lines'] = pc_lines($R, $s, $ps, $days[$id] ?? [], $pay[$jid ?: 's' . $id] ?? [], $jr[$jid] ?? null, $co[$jid] ?? null, $hire[$emp] ?? $hire[strtoupper((string)$s['Tmw'])] ?? '', $hireErr, $bon);
+        else $res['lines'] = pc_lines($R, $s, $ps, $days[$id] ?? [], $pay[$jid ?: 's' . $id] ?? [], $jr[$jid] ?? null, $co[$jid] ?? null, $hire[$emp] ?? $hire[strtoupper((string)$s['Tmw'])] ?? '', $hireErr, $bon, $shoe === null ? null : ($shoe[$emp] ?? []));
         $res['n'] = array_count_values(array_column($res['lines'], 4));
         $out[$id] = $res;
     }
@@ -96,7 +99,7 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
 }
 
 /** The rules for one driver and pay period. */
-function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?array $jr, ?float $pen, string $hire, bool $hireErr, ?array $bon): array {
+function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?array $jr, ?float $pen, string $hire, bool $hireErr, ?array $bon, ?array $shoe = null): array {
     $pe = $s['PE']; $L = []; $emp = strtoupper((string)$s['Emp']);
     $lead = !empty($s['lead']) ? (PC_LEAD[$s['local']] ?? 0) : 0; $leadN = $lead ? 'Lead hand: ' . pc_m($lead) . ' over the contract rate' : '';
     if ($lead) foreach (['HOUR', 'HOUR_TRAIN'] as $c) foreach ($R[$c] ?? [] as $i => $r) $R[$c][$i]['amt'] += $lead;   // $R is this driver's own copy
@@ -179,6 +182,17 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
     if ($bon !== null && in_array($emp, PC_VOTED[$s['local']] ?? [], true) && ($w = $amt('SIGNING')) !== null) {
         $g = $bon[$emp] ?? []; $on = implode(' and ', array_map(function ($d) { return date('M j, Y', strtotime($d)); }, $g));
         $add('Signing bonus', $cl('SIGNING'), pc_m($w) . ' once', $g ? pc_m($w * count($g)) : 'Not seen', !$g ? 'check' : (count($g) > 1 ? 'check' : 'ok'), $g ? (count($g) > 1 ? 'More than one $500 payment: periods ending ' : 'Paid in the period ending ') . $on : 'Signed in at the vote. No $500 line in Paymate since. The contract gives no pay date');
+    }
+    // 9. Safety shoes: $150 toward a pair after a year. Paymate's SafeAllow. The contract does not say how often, so a second one within a year is for a person to look at.
+    if ($shoe !== null && $jr && ($w = $amt('SHOES')) !== null) {
+        $yr1 = $hire !== '' ? date('Y-m-d', strtotime("$hire +1 year")) : ''; $got = $shoe[$pe] ?? 0.0; $day = function (string $d) { return date('M j, Y', strtotime($d)); };
+        $prev = ''; foreach ($shoe as $d => $a) if ($d < $pe) $prev = $d;
+        if ($got > 0) {
+            $res = $got > $w + 0.005 ? 'above' : ($got < $w - 0.005 ? 'check' : 'ok'); $note = $res === 'check' ? 'Fine if the shoes cost less than ' . pc_m($w) : '';
+            if ($yr1 !== '' && $yr1 > $pe) { $res = 'above'; $note = 'Hired ' . $day($hire) . ': starts after a year of employment'; }
+            if ($prev !== '' && $prev > date('Y-m-d', strtotime("$pe -350 days"))) { $res = 'check'; $note = 'Also paid ' . pc_m($shoe[$prev]) . ' in the period ending ' . $day($prev); }
+            $add('Safety shoes', $cl('SHOES'), 'Up to ' . pc_m($w), pc_m($got), $res, $note);
+        } elseif ($yr1 === '' || $yr1 <= $pe) $add('Safety shoes', $cl('SHOES'), 'Up to ' . pc_m($w), 'None this period', 'info', $prev !== '' ? 'Last paid ' . pc_m($shoe[$prev]) . ' in the period ending ' . $day($prev) : 'No safety allowance seen in Paymate yet');
     }
     return $L;
 }

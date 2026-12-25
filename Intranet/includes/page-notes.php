@@ -1101,7 +1101,8 @@ Look at :: The pay data cannot settle it, so a person has to: a day under six ho
 Lead hand :: Set in the Lead column on Lists > Drivers (press Pay info). Checked against $1.00 an hour more than the contract's hourly rate, for every pay period shown.
 Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
-> Not checked: layovers, meals, drops and hooks, inspections, bereavement and safety shoes. The pay data does not show them.
+Safety shoes :: Up to $150.00 toward a pair after one year of employment, paid as SafeAllow. When none was paid this period, the note gives the last time it was.
+> Not checked: layovers, meals, drops and hooks, inspections and bereavement. The pay data does not show them.
 ## Good to know
 Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
 
