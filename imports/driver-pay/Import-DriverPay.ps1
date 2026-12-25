@@ -1388,6 +1388,43 @@ function Write-PayCheck {
     }
 }
 
+function Save-WorkbookFiles {
+    # 2026-12-25: a copy of each loaded workbook goes in dbo.DriverPayFile (script 06), so the Intranet can open it. Covers every
+    # workbook in DriverPaySettlement with no copy yet that is still in Processed\, older ones too. A problem here never fails the import.
+    param($Connection, [string]$Folder)
+    try {
+        $cmd = $Connection.CreateCommand()
+        $cmd.CommandText = "SELECT CASE WHEN OBJECT_ID('dbo.DriverPayFile') IS NULL THEN 0 ELSE 1 END;"
+        if ([int]$cmd.ExecuteScalar() -eq 0) { Write-Log "Workbook copies: dbo.DriverPayFile is not there (run script 06); skipped."; return }
+        $cmd = $Connection.CreateCommand()
+        $cmd.CommandText = "SELECT DISTINCT s.SourceFile FROM dbo.DriverPaySettlement s WHERE s.SourceFile IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.DriverPayFile f WHERE f.FileName = s.SourceFile);"
+        $names = New-Object System.Collections.Generic.List[string]
+        $rd = $cmd.ExecuteReader()
+        try { while ($rd.Read()) { $names.Add(([string]$rd.GetValue(0)).Trim()) } } finally { $rd.Close() }
+    }
+    catch { Write-Warning ("Workbook copies: could not read the list ({0})." -f $_.Exception.Message); return }
+    $stored = 0; $missing = 0
+    foreach ($n in $names) {
+        $path = Join-Path $Folder $n
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $missing++; continue }
+        try {
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+            $cmd = $Connection.CreateCommand()
+            $cmd.CommandText = "INSERT INTO dbo.DriverPayFile (FileName, SizeBytes, Sha256, Data) VALUES (@F, @S, @H, @D);"
+            Add-SqlParam $cmd "@F" ([System.Data.SqlDbType]::VarChar) $n 260
+            Add-SqlParam $cmd "@S" ([System.Data.SqlDbType]::Int) $bytes.Length
+            Add-SqlParam $cmd "@H" ([System.Data.SqlDbType]::Char) $hash 64
+            Add-SqlParam $cmd "@D" ([System.Data.SqlDbType]::VarBinary) $bytes
+            [void]$cmd.ExecuteNonQuery()
+            $stored++
+        }
+        catch { Write-Warning ("Workbook copy of {0} was not stored: {1}" -f $n, $_.Exception.Message) }
+    }
+    Write-Log ("Workbook copies: {0} stored for the Intranet, {1} not in {2}." -f $stored, $missing, $Folder)
+}
+
 function Get-FileKind {
     # DRI / WEST / JOURNAL from the contents; throws when it can't tell.
     param([string]$Path, [ref]$Sheets)
@@ -1528,6 +1565,8 @@ try {
         Update-EmployeeXref -Connection $connection
         Write-PayCheck -Connection $connection -Periods @($okFiles | Where-Object { $_.Period } | ForEach-Object { $_.Period })
     }
+
+    Save-WorkbookFiles -Connection $connection -Folder $ArchivePath
 
     $ok     = @($results | Where-Object { $_.Status -eq "Success" })
     $dups   = @($results | Where-Object { $_.Status -eq "Duplicate" })

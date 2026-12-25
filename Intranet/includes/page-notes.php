@@ -1093,6 +1093,8 @@ SafeAllow :: The yearly safety allowance. No receipt is being paid back.
 CASHRECAN :: Receipts paid back, such as taxis, grease and scale tickets.
 Medical, TravAllow :: Medicals and travel paid back.
 Check (in red) :: No Paymate line matches the amount for that period, or only part of it was paid. Hover it, or open the driver, to see what was found, including a match in the next period.
+## Open the workbook
+On a driver's page, click the workbook's name, or Open workbook on the Daily rows, to download the workbook that pay was imported from and open it in Excel. It is a copy: changing it changes nothing here or in payroll. A name that is not a link has no copy stored. The workbook holds every driver's pay, so do not pass it on.
 ## Contract check
 Drivers whose local has a contract on Payroll > Union Contracts are checked against it, from the day its rates start (Local 879: November 22, 2026). The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
 Below contract :: Paid less than the contract. The note gives the amount short.

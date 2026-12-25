@@ -22,3 +22,11 @@ Company driver pay against the union contract (dbo.UnionContractRate, sql/285-28
 - Overtime counts hours worked only (24.1). In October payroll also counted holiday hours toward the 60, which pays more. Before changing that, check the federal Motor Vehicle Operators Hours of Work Regulations: they may lower the 60 hours in a week with a general holiday. Not confirmed.
 - Half day holidays (December 24 and 31) are taken as 5.5 hours. Truth and Reconciliation Day is kept on December 27 (35.1).
 - Tested on the October 24, 2026 West workbook and journal moved to later dates, on SQLite, not SQL Server.
+
+## Open the workbook from the page (2026-12-25)
+The workbook's name, and Open workbook on the Daily rows, download the workbook the pay was imported from. Order:
+1. SSMS: `imports/driver-pay/06_DriverPay_WorkbookFiles_20261225.sql` (table `DriverPayFile`; grants to import_svc and report_ro). Stored says No everywhere at first.
+2. SYSTEMS-PC: rename `C:\PS1\Import-DriverPay.ps1` to `Import-DriverPay_20261225.bak`, copy the new one in, Unblock-File, run Task 27 once.
+   It stores every workbook still in `Processed\` that has no copy, so older periods are filled in too. A problem here is a WARNING, never a failed import.
+3. lamp: `payroll/driver-pay/detail.php`, `payroll/driver-pay/workbook.php`, `includes/page-notes.php`.
+Check: run script 06 again; Stored says Yes. A file no longer in `Processed\` stays No and its name is not a link.

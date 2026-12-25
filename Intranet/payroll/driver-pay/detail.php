@@ -7,7 +7,7 @@ require __DIR__ . '/../../includes/functions.php';
 require_page_access('payroll-driver-pay');
 $pdo = get_pdo();
 $sid = (int)($_GET['s'] ?? 0); $jid = (int)($_GET['j'] ?? 0);
-$err = ''; $chk = null; $set = null; $items = []; $days = []; $ded = []; $jr = null; $nav = ['prev' => null, 'next' => null]; $dnav = ['prev' => null, 'next' => null, 'pos' => 0, 'n' => 0];
+$err = ''; $wbUrl = ''; $chk = null; $set = null; $items = []; $days = []; $ded = []; $jr = null; $nav = ['prev' => null, 'next' => null]; $dnav = ['prev' => null, 'next' => null, 'pos' => 0, 'n' => 0];
 $self = BASE_URL . '/payroll/driver-pay/detail.php';
 function dp_key(array $r): string { return !empty($r['SettlementID']) ? 's=' . (int)$r['SettlementID'] : 'j=' . (int)$r['JournalID']; }
 try {
@@ -23,6 +23,10 @@ try {
             $st = $pdo->prepare("SELECT CONVERT(varchar(10), WorkDate, 23) AS WorkDate, Hours, TrainingHours, StatHours, CdnMiles, CdnLoadedMiles, CdnEmptyMiles, UsMiles, UsLoadedMiles, UsEmptyMiles, BTrainMiles, TankUnloads, BorderCrossings, TruckWash, WeekendUnder6, WeekendOver6, Note
                                  FROM dbo.DriverPayDay WHERE SettlementID = :i ORDER BY WorkDate"); $st->execute([':i' => $sid]); $days = $st->fetchAll(PDO::FETCH_ASSOC);
         }
+        if (!empty($set['SourceFile'])) try {   // is a copy of the workbook stored (imports/driver-pay/06)? Then its name opens it.
+            $st = $pdo->prepare("SELECT COUNT(*) FROM dbo.DriverPayFile WHERE FileName = :f"); $st->execute([':f' => $set['SourceFile']]);
+            if ((int)$st->fetchColumn() > 0) $wbUrl = BASE_URL . '/payroll/driver-pay/workbook.php?s=' . $sid;
+        } catch (Throwable $e7) {}
         $st = $pdo->prepare("SELECT PayCode, WorkbookQty, WorkbookRate, WorkbookAmount, JournalQty, JournalRate, JournalAmount, AmountDiff, Status FROM dbo.vDriverPayItemCheck WHERE " . ($sid ? 'SettlementID = :i' : 'JournalID = :i') . " ORDER BY PayCode");
         $st->execute([':i' => $sid ?: $jid]); $items = $st->fetchAll(PDO::FETCH_ASSOC);
         if ($jid) {
@@ -158,7 +162,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     echo '<div class="stat-bar" id="dtStats">'; foreach ($statItems as $x) echo '<div class="stat"><span class="k">' . h($x[0]) . '</span><span class="v' . (!empty($x[2]) ? ' flag' : '') . '">' . h((string)$x[1]) . '</span></div>'; echo '</div>'; ?>
 <div class="fx-card dt-info">
     <div class="dt-who"><b>Driver</b><span><?= h($name) ?> <em><?= h(trim($chk['EmpCode'] . ($chk['Dept'] ? ' · ' . $chk['Dept'] : ''))) ?></em></span></div>
-    <div><b>Workbook</b><span style="font-weight:400"><?= h(trim($chk['Workbook'] . ' ' . ($chk['Division'] ? '(' . $chk['Division'] . ')' : ''))) ?><?= $set && !empty($set['SourceFile']) ? ' · ' . h($set['SourceFile']) : '' ?></span></div>
+    <div><b>Workbook</b><span style="font-weight:400"><?= h(trim($chk['Workbook'] . ' ' . ($chk['Division'] ? '(' . $chk['Division'] . ')' : ''))) ?><?= $set && !empty($set['SourceFile']) ? ' · ' . ($wbUrl !== '' ? '<a href="' . h($wbUrl) . '" download title="Open this workbook in Excel">' . h($set['SourceFile']) . '</a>' : h($set['SourceFile'])) : '' ?></span></div>
     <div><b>Pay period / paid</b><span><?= h(date('M j', strtotime($pe . ' -13 days'))) ?> - <?= h(date('M j, Y', strtotime($pe))) ?> <span style="font-weight:400;color:#5b6b7f">/ <?= h(date('M j', strtotime($chk['PayDate'] ?: $pe))) ?></span></span></div>
     <div><b>TMW / PNet</b><span><?= h(trim($chk['TMWDriverID'] . ' / ' . $chk['PNetDriverID'], ' /')) ?></span></div>
     <div><b>Status</b><span><span class="pill <?= $pcls ?>"><span class="pill-dot" aria-hidden="true"></span><?= h($stat) ?></span><?php if ($chk['LinesDiffer'] && $stat === 'Total OK, lines differ'): ?> <span class="dim" style="font-weight:400"><?= $ldN ?> line<?= $ldN === 1 ? '' : 's' ?> differ</span><?php endif; ?></span></div>
@@ -211,7 +215,7 @@ if ($hasCon || $days): ?><div class="dt-two dt-low<?= $hasCon && $days ? '' : ' 
 </div>
 <?php endif; ?>
 <?php if ($days): ?>
-<div class="fx-card dt-days"><div class="dt-h"><span>Daily rows from the workbook <small><?= count($days) ?> days</small></span><button type="button" class="fs-xb dt-xb">Expand</button></div>
+<div class="fx-card dt-days"><div class="dt-h"><span>Daily rows from the workbook <small><?= count($days) ?> days</small></span><?php if ($wbUrl !== ''): ?><a href="<?= h($wbUrl) ?>" download style="font-weight:400">Open workbook</a><?php endif; ?><button type="button" class="fs-xb dt-xb">Expand</button></div>
 <div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Date</th><?php foreach ($dCols as $t): ?><th class="num"><?= h($t) ?></th><?php endforeach; ?><?php if ($dNote): ?><th>Note</th><?php endif; ?></tr>
     <?php if ($dCols): ?><tr class="bp-total"><td>Total</td><?php foreach ($dCols as $c => $t): ?><td class="num"><?= q(array_sum(array_map('floatval', array_column($days, $c)))) ?></td><?php endforeach; ?><?php if ($dNote): ?><td></td><?php endif; ?></tr><?php endif; ?></thead><tbody>
 <?php foreach ($days as $d): ?>

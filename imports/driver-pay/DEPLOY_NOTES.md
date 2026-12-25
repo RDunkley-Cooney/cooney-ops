@@ -14,6 +14,7 @@ pay we calculated can be checked against what was actually paid. It is set up li
 | `04_DriverPay_Fixes_20261108.sql` | CnySQL1 / DBA (admin) | Training = Hr-Train; usp_DeleteDriverPayPeriod (reload a period's workbooks) |
 | `05_DriverPay_EmployeeNames_20261112.sql` | CnySQL1 / DBA (admin) | PayrollEmployeeName: several workbook spellings per employee; vPayrollEmployeeName (**re-run 02 after**) |
 | `03_TaskHeader_Row_DriverPay.sql` | CnySQL1 / DBA | TaskHeader row 27. It stops if 27 is used by another task. |
+| `06_DriverPay_WorkbookFiles_20261225.sql` | CnySQL1 / DBA | DriverPayFile: a copy of each workbook, so the Intranet can open it |
 | `Import-DriverPay.ps1` | import machine (`C:\PS1\`) | the import |
 | `samples/` | - | Oct 24, 2026 period: both workbooks, the journal PDF and its text |
 
