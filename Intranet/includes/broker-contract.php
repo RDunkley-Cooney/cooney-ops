@@ -4,14 +4,15 @@
  * Used by Payroll > Broker Pay. Read only. Same result words as pay-contract.php, seen from the broker's side:
  * ok | below (the broker got less, or was charged more, than the contract) | above (the reverse) | check (a person has to look) | info.
  * The local comes from the "Local 879" side note on the unit's sheet (BrokerPaySettlement.UnionLocal, imports/broker-pay/04).
- * Not checked: the rate per tonne and mile, waiting time, weekend pay and leave of absence costs.
+ * The load pay (Gross) is the order's tonnes in TMW, 35 at least, times the contract's rate for its billed miles on the delivery date.
+ * Not checked: point to point and by-the-mile pay, waiting time, weekend pay and leave of absence costs.
  */
 require_once __DIR__ . '/pay-contract.php';
 // Emp IDs of the brokers owed the $500 signing bonus once: they signed in at the Local 879 vote on November 8, 2026 (units 865, 868, 871).
 const BC_VOTED = ['879' => ['1331', '1484', '1485']];
 
 /**
- * [SettlementID => ['local', 'cid', 'term', 'lines' => [[rule, clause, contract, paid, result, note], ...], 'n' => [result => count]]]
+ * [SettlementID => ['local', 'cid', 'term', 'lines' => [[rule, clause, contract, paid, result, note], ...], 'n' => [result => count], 'loads' => [the loads that differ]]]
  * for the sheets of a local we hold broker rates for. Null when the contract tables or the UnionLocal column are not there yet.
  */
 function broker_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = null): ?array {
@@ -53,6 +54,7 @@ function broker_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = 
             } elseif (preg_match('/misc|sign|bonus/i', $n) && abs($a - 500) < 0.005) $s['bonus']++;
         }
     } unset($s);
+    $loads = bc_load_checks($pdo, array_intersect_key($all, $want));
     $out = [];
     foreach ($want as $id => $x) {
         $s = $all[$id]; $R = $rates[$s['cid']]; $pe = $s['PE']; $L = [];
@@ -62,6 +64,14 @@ function broker_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = 
         if ($s['earn'] > 0 && ($ld = $r('MIN_TONNES') ?? $r('INS'))) {
             $d = round($s['earn'] - ($sum[$id] ?? 0), 2);
             if (abs($d) > 1) $add('Loads add up', $ld, pc_m($sum[$id] ?? 0) . ' in the payment lines', pc_m($s['earn']) . ' in the earnings', 'check', pc_m(abs($d)) . ($d > 0 ? ' more' : ' less') . ' paid than the payment lines total' . (!empty($zero[$id]) ? '. Order ' . implode(', ', $zero[$id]) . ' has a Gross but a Total of $0' : ''));
+        }
+        // The rate per tonne by miles, load by load
+        $lc = $loads[$id] ?? null;
+        if ($lc && $lc['n'] && ($mt = $r('MIN_TONNES'))) {
+            $by = []; $why = [];
+            foreach ($lc['diff'] as $f) { $by[$f['res']] = 1; $g = $f['why']; if (!isset($why[$g])) $why[$g] = [0, 0.0]; $why[$g][0]++; $why[$g][1] += (float)$f['off']; }
+            $t = []; foreach ($why as $g => $v) $t[] = $v[0] . ' ' . $g . (abs($v[1]) >= 0.005 ? ' (' . pc_m(abs($v[1])) . ($v[1] < 0 ? ' less' : ' more') . ' than the contract)' : '');
+            $add('Load pay', ['cl' => $lc['cl'] ?: $mt['cl']], 'Tonnes (' . pc_q($mt['amt']) . ' at least) x the rate for the miles', $lc['ok'] . ' of ' . $lc['n'] . ' loads match', isset($by['below']) ? 'below' : (isset($by['check']) ? 'check' : (isset($by['above']) ? 'above' : 'ok')), $t ? implode('. ', $t) . '. Listed below' : '');
         }
         // 2. Insurance: a percentage of the load, hourly and weekend pay
         if ($i = $r('INS')) {
@@ -106,7 +116,52 @@ function broker_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = 
                 $add('Signing bonus', $b, $voted ? $once : 'None: not on the list of voters', pc_m(500 * $s['bonus']), $twice ? 'above' : ($voted ? 'ok' : 'check'), $twice ? 'Already paid' . ($before ? ' on the pay ending ' . implode(', ', $before) : ': on this sheet twice') : ($voted ? 'Voted on November 8, 2026' : 'A $500 Misc earning: the signing bonus, or something else?'));
             } elseif ($voted && !$before) $add('Signing bonus', $b, $once, 'Not on this pay', $after ? 'info' : 'check', $after ? 'Paid on the pay ending ' . implode(', ', $after) : 'Not paid yet');
         }
-        $out[$id] = ['local' => $s['L'], 'cid' => $s['cid'], 'term' => $s['term'], 'lines' => $L, 'n' => array_count_values(array_column($L, 4))];
+        $out[$id] = ['local' => $s['L'], 'cid' => $s['cid'], 'term' => $s['term'], 'lines' => $L, 'n' => array_count_values(array_column($L, 4)), 'loads' => $lc['diff'] ?? []];
+    }
+    return $out;
+}
+
+/**
+ * Each paid load of these sheets against the contract's rate per tonne: [SettlementID => ['n' => loads checked, 'ok' => matching, 'cl' => clause, 'diff' => [the others]]].
+ * Within $1 counts as matching (TMW's tonnes are sometimes corrected by a few kilos after the pay). Rates the sheets call "Previous" have no start date.
+ */
+function bc_load_checks(PDO $pdo, array $sets): array {
+    if (!$sets) return []; $out = [];
+    try {
+        $band = []; $cl = []; $min = [];
+        foreach ($pdo->query("SELECT ContractID, RateCode, Period, CONVERT(varchar(10), EffectiveDate, 23) AS E, Amount, MilesFrom, MilesTo, ClauseNo FROM dbo.UnionContractRate WHERE Part = 'Broker' AND RateCode IN ('LOAD', 'MIN_TONNES')")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $c = (int)$r['ContractID']; $e = (string)$r['E'];
+            if (trim($r['RateCode']) === 'MIN_TONNES') { $min[$c] = (float)$r['Amount']; continue; }
+            if ($e === '' && trim((string)$r['Period']) !== 'Previous') continue;   // a later year with no date yet
+            $band[$c][(int)$r['MilesTo']][$e] = [(int)$r['MilesFrom'], (float)$r['Amount']]; $cl[$c] = trim((string)$r['ClauseNo']);
+        }
+        if (!$band) return []; foreach ($band as &$bs) ksort($bs); unset($bs);
+        $lines = $pdo->query("SELECT SettlementID, LineNumber, LTRIM(RTRIM(OrderNumber)) AS O, ShipperCity, ConsigneeCity, Gross, Note FROM dbo.BrokerPayLine WHERE Gross <> 0 AND SettlementID IN (" . implode(',', array_keys($sets)) . ") ORDER BY SettlementID, LineNumber")->fetchAll(PDO::FETCH_ASSOC);
+        $tmw = []; $ords = array_values(array_unique(array_filter(array_column($lines, 'O'), function ($o) { return ctype_digit((string)$o) && (int)$o > 0; })));
+        foreach (array_chunk($ords, 400) as $ch)
+            foreach ($pdo->query("SELECT LTRIM(RTRIM([Order Number])) AS O, [Order Status] AS S, CONVERT(varchar(10), [Delivery Date Only], 23) AS D, [Billed Miles] AS M, [Total Weight] AS T FROM dbo.OrdersReporting WHERE [Order Number] IN ('" . implode("','", $ch) . "')")->fetchAll(PDO::FETCH_ASSOC) as $o)
+                if (!isset($tmw[$o['O']]) || trim((string)$o['S']) === 'CMP') $tmw[$o['O']] = $o;
+    } catch (Throwable $e) { error_log('broker load pay check: ' . $e->getMessage()); return []; }
+    foreach ($lines as $l) {
+        $id = (int)$l['SettlementID']; $c = $sets[$id]['cid']; $o = (string)$l['O']; if (!isset($band[$c]) || !ctype_digit($o) || (int)$o === 0) continue;   // extra pay with no order
+        $out[$id] = $out[$id] ?? ['n' => 0, 'ok' => 0, 'cl' => $cl[$c], 'diff' => []]; $out[$id]['n']++;
+        $g = (float)$l['Gross']; $t = $tmw[$o] ?? null; $mi = $t ? (int)ceil((float)$t['M']) : 0; $wt = $t ? (float)$t['T'] : 0.0; $m = $min[$c] ?? 0.0; $ton = max($wt, $m);
+        $row = ['ord' => $o, 'del' => $t ? (string)$t['D'] : '', 'lane' => trim((string)$l['ShipperCity']) . ' to ' . trim((string)$l['ConsigneeCity']), 'mi' => $mi, 't' => $wt, 'paid' => $g, 'rate' => null, 'due' => null, 'off' => null, 'res' => 'check', 'why' => '', 'note' => ''];
+        $on = function (array $rs, string $d): array { $h = null; foreach ($rs as $e => $v) if ((string)$e === '' || (string)$e <= $d) if ($h === null || (string)$e >= $h[0]) $h = [(string)$e, $v]; return $h[1] ?? [0, 0.0]; };
+        $hit = null; foreach ($band[$c] as $to => $rs) if ($mi > 0 && $mi <= $to) { $hit = $to; break; }
+        if (!$t || $row['del'] === '' || $hit === null || $wt <= 0) { $row['why'] = !$t ? 'not in TMW' : ($wt <= 0 ? 'with no tonnes in TMW' : 'with no rate for the miles'); $out[$id]['diff'][] = $row; continue; }
+        $rt = $on($band[$c][$hit], $row['del'])[1]; $row['rate'] = $rt; $row['due'] = round($ton * $rt, 2); $off = round($g - $row['due'], 2);
+        if (abs($off) <= 1) { $out[$id]['ok']++; continue; }
+        $row['off'] = $off; $row['res'] = $off < 0 ? 'below' : 'above'; $is = function (float $x) use ($g) { return abs($g - $x) <= 0.02; };
+        if (preg_match('/split/i', (string)$l['Note'])) { $row['res'] = 'check'; $row['why'] = 'split load'; $row['note'] = 'Split load: the contract gives no rate for one, so check it by hand'; }
+        elseif (preg_match('/\byard\b/i', (string)$l['ShipperCity'] . ' ' . (string)$l['ConsigneeCity'])) { $row['res'] = 'check'; $row['why'] = 'to or from a yard'; $row['note'] = 'Starts or ends at a yard, so it may be paid by the mile'; }
+        else {
+            foreach ($band[$c][$hit] as $v) if ($v[1] != $rt && $is($ton * $v[1])) { $row['why'] = $off < 0 ? 'at the old rate' : 'at a later rate'; $row['note'] = 'Paid at ' . pc_r($v[1]) . ' a tonne, not ' . pc_r($rt); break; }
+            if ($row['why'] === '' && $wt > $m && $is($m * $rt)) { $row['why'] = 'on the minimum tonnes'; $row['note'] = 'Paid for the ' . pc_q($m) . ' tonne minimum. TMW has ' . number_format($wt, 2); }
+            if ($row['why'] === '') foreach ($band[$c] as $to => $rs) { $v = $on($rs, $row['del']); if ($to !== $hit && $is($ton * $v[1])) { $row['why'] = 'at another distance'; $row['note'] = 'Paid at the ' . $v[0] . '-' . $to . ' mile rate. TMW has ' . $mi . ' miles'; break; } }
+            if ($row['why'] === '') { $row['why'] = 'at another amount'; $row['note'] = 'Works out to ' . pc_m($g / $ton) . ' a tonne. The contract rate is ' . pc_r($rt); }
+        }
+        $out[$id]['diff'][] = $row;
     }
     return $out;
 }
@@ -129,5 +184,13 @@ function bc_section(array $c): void { $u = BASE_URL . '/payroll/contracts/?c=' .
     <tr><td><?= h($l[0]) ?></td><td><a class="bp-link" href="<?= h($u . '&q=' . urlencode($no)) ?>" title="<?= h($l[1]) ?>"><?= h($no) ?></a></td><td><?= h($l[2]) ?></td><td><?= h($l[3]) ?></td><td data-v="<?= $ord[$l[4]] ?>"><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="bc-wrap"><?= h($l[5]) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
-<p class="bp-note">Not checked yet: the rate per tonne and mile, waiting time, weekend pay and leave of absence costs.</p>
+<?php if (!empty($c['loads'])): ?>
+<div class="bp-h" style="margin-top:10px">Loads that differ from the contract rate <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">(miles and tonnes from TMW)</span></div>
+<div style="overflow-x:auto"><table class="report-table bp-table" id="bpLoads"><thead><tr><th>Order</th><th>Delivered</th><th>Load</th><th class="num">Miles</th><th class="num">Tonnes</th><th class="num">Rate</th><th class="num">Contract</th><th class="num">Paid</th><th class="num">Difference</th><th>Result</th><th>Note</th></tr></thead><tbody>
+<?php foreach ($c['loads'] as $f): ?>
+    <tr><td><?= h($f['ord']) ?></td><td data-v="<?= h($f['del']) ?>"><?= $f['del'] !== '' ? h(date('D, M j, Y', strtotime($f['del']))) : '' ?></td><td><?= h($f['lane']) ?></td><td class="num"><?= $f['mi'] ?: '' ?></td><td class="num"><?= $f['t'] > 0 ? number_format($f['t'], 2) : '' ?></td><td class="num"><?= $f['rate'] !== null ? h(pc_r($f['rate'])) : '' ?></td><td class="num"><?= $f['due'] !== null ? h(pc_m($f['due'])) : '' ?></td><td class="num"><?= h(pc_m($f['paid'])) ?></td><td class="num" data-v="<?= (float)$f['off'] ?>"><?= $f['off'] !== null ? h(pc_m($f['off'])) : '' ?></td><td data-v="<?= $ord[$f['res']] ?>"><span class="pc-p pc-<?= h($f['res']) ?>"><?= h(PC_LABEL[$f['res']]) ?></span></td><td class="bc-wrap"><?= h($f['note'] !== '' ? $f['note'] : ucfirst($f['why'])) ?></td></tr>
+<?php endforeach; ?>
+</tbody></table></div>
+<?php endif; ?>
+<p class="bp-note">Not checked: point to point and by-the-mile pay, waiting time, weekend pay and leave of absence costs.</p>
 <?php }

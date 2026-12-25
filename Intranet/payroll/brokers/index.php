@@ -487,7 +487,7 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
   });
 })();
 </script>
-<?php if ($hasConf && $lines) bp_confirm_dialog(); bp_sort_js(['bpFuel', 'bpLines', 'bpContract']); ?>
+<?php if ($hasConf && $lines) bp_confirm_dialog(); bp_sort_js(['bpFuel', 'bpLines', 'bpContract', 'bpLoads']); ?>
 <script>
 (function () { var t = document.getElementById("bpLines"); if (!t) return; var hd = t.tHead;   // pin the totals row under the heading row whatever its height
   function f() { var y = 0; Array.prototype.forEach.call(hd.rows, function (r) { Array.prototype.forEach.call(r.children, function (c) { c.style.top = y + "px"; }); y += r.offsetHeight; }); }
