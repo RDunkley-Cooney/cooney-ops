@@ -142,3 +142,10 @@ The import stores each workbook in `dbo.BrokerPayFile`, and its name on Broker P
 2. SYSTEMS-PC: rename `C:\PS1\Import-BrokerPay.ps1` to `Import-BrokerPay_20261225b.bak`, copy the new one in, Unblock-File, run it once (no file needed). It stores every loaded workbook still in `Processed\`.
 3. Run script 05 again: Stored is Yes.
 4. lamp: `Intranet/payroll/brokers/DEPLOY_NOTES_20261225_layout.md`. Before steps 1 and 2 the page keeps the old network link and Copy path.
+
+## Older pays with missing lines (2026-12-25)
+Running an old workbook again the normal way loads any sheet that is not in the pay data, **including one deleted on the Intranet**. Use `-AddMissingOnly`
+for old workbooks: it only adds lines missing from sheets that are loaded.
+1. SYSTEMS-PC: back up `C:\PS1\Import-BrokerPay.ps1` as `Import-BrokerPay_20261225c.bak`, copy in the new one and `Redo-BrokerPayLines_20261225.ps1`, Unblock-File both.
+2. Run `Redo-BrokerPayLines_20261225.ps1` once: it runs the 18 workbooks script 04's second result listed (through November 7, 2026) with `-AddMissingOnly`.
+3. SSMS: script 04 again. What is left on its second result is a real difference on the sheet.

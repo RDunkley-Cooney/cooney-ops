@@ -96,6 +96,10 @@ param(
     # them with a warning (see Test-CarriedForward)
     [switch]$SkipRepeats,
 
+    # Older workbooks run again: only fill in payment lines missing from pay sheets that are loaded.
+    # A sheet that is not loaded is left alone, because it may have been deleted on the Intranet.
+    [switch]$AddMissingOnly,
+
     [string]$LibPath = "C:\Imports\Lib\CooneyImport.psm1",       # shared import framework
 
     [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"        # TaskUser (DPAPI, New-TaskCredential.ps1)
@@ -1137,6 +1141,11 @@ function Import-BrokerPayFile {
         $dupes = $dupList.Count
         if ($dupes -gt 0) {
             Write-Warning ("{0} -- {1} unit(s) already loaded for this pay period were skipped: {2}." -f $fileName, $dupes, ($dupList -join ', '))
+        }
+
+        if ($AddMissingOnly -and $toLoad.Count -gt 0) {
+            Write-Log ("  -AddMissingOnly: {0} unit(s) in the workbook are not in the pay data and were left out (deleted on the Intranet, or never loaded): {1}." -f $toLoad.Count, (@($toLoad | ForEach-Object { $_.Settlement.Unit }) -join ', '))
+            $toLoad = New-Object System.Collections.Generic.List[object]
         }
 
         # Carried forward: identical to the unit's previous settlement? Loaded
