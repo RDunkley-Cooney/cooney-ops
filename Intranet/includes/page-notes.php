@@ -1096,7 +1096,7 @@ Check (in red) :: No Paymate line matches the amount for that period, or only pa
 ## Open the workbook
 On a driver's page, click the workbook's name, or Open workbook on the Daily rows, to download the workbook that pay was imported from and open it in Excel. It is a copy: changing it changes nothing here or in payroll. A name that is not a link has no copy stored. The workbook holds every driver's pay, so do not pass it on.
 ## Contract check
-Drivers whose local has a contract on Payroll > Union Contracts are checked against it, from the day its rates start (Local 879: November 22, 2026). The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
+Drivers whose local has a contract on Payroll > Union Contracts are checked against the one whose rates applied at the time (Local 879: the 2023 to 2026 contract up to the pay period ending November 21, 2026, the new one after that). The section heading names the contract used. The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
 Below contract :: Paid less than the contract. The note gives the amount short.
 Above contract :: Paid more than the contract, for example a personal rate, or holiday hours counted toward the 60 hours for overtime. Not a mistake by itself.
 Look at :: The pay data cannot settle it, so a person has to: a day under six hours, hours worked on a holiday, or a weekend holiday kept on another day.
@@ -1112,9 +1112,11 @@ Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the 
 
 === payroll-contracts | Union Contracts | The union contracts, clause by clause, with the rates they set
 ## What this shows
-One contract per local (pick it at the top when there is more than one). Agreement holds the contract's own wording, split into articles and clauses, with the discipline rules (Appendix A) and the independent contractor terms (Appendix B) at the end. Company driver rates and Broker rates list every rate and amount with the clause it comes from. Documents holds the PDF copies.
+The current contract opens first. All contracts lists every contract we hold, current and previous, with its dates and driver rates: click one to open it, or pick it at the top. Agreement holds the contract's own wording, split into articles and clauses, with the discipline rules (Appendix A) and the independent contractor terms (Appendix B) at the end. Company driver rates and Broker rates list every rate and amount with the clause it comes from. Documents holds the PDF copies.
 ## Finding something
-Pick an article on the left, or type in the search box: it looks through every clause, and a number such as 24.1 finds that clause. Tick Pay clauses only to see just the ones that affect somebody's pay. Page is the page of the PDF.
+Pick an article on the left, or type in the search box: it looks through every clause, and a number such as 24.1 finds that clause. Tick Pay clauses only to see just the ones that affect somebody's pay. Page is the page of the PDF, where the text came from one.
+## Previous contracts
+Local 879's agreement for September 1, 2023 to August 31, 2026 is here for the company drivers. The copy we have holds no broker terms. Its article numbers differ from the current one: overtime is 25.1 there and 24.1 now.
 ## Start dates
 Assumed :: The contract does not give an exact start date for a rate, so the page shows the date we are using until payroll confirms it.
 Broker years :: The contract does not date Year 1, 2 and 3 for the brokers. For Local 879, Year 1 starts November 22, 2026, and Years 2 and 3 start with the company driver increases on June 1.

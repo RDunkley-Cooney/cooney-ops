@@ -14,7 +14,8 @@ Company driver pay against the union contract (dbo.UnionContractRate, sql/285-28
 3. Open Driver Pay, a pay period ending December 5, 2026 or later: West drivers have a Contract result.
 
 ## Good to know
-- Periods that end before the contract's first rate (November 22, 2026) are not checked.
+- A period is checked against the newest contract whose rates had started: once sql/288 is run, the 2023 to 2026 contract up to the period ending November 21, 2026, and the 2026 contract after that. Without sql/288, periods before November 22, 2026 are not checked.
+- The June 1 and December 1 paramedical payments are looked for from June 1, 2025.
 - The $500 signing bonus is looked for once, on an earnings line of exactly $500 since November 8, for the employee numbers in `PC_VOTED` (the vote's sign-in sheet).
 - A lead hand is paid $1.00 an hour over the contract rate (Rob, 2026-12-25; not in the contract). Flagged in the Lead column on Lists > Drivers, under Pay info (`DriverAssetInfo.LeadHand`, sql/287). The flag has no start date: it applies to every period.
 - Paramedical (40.1, end of the healthcare list): $500 on June 1 and December 1, `PC_PARAMED`. It is missing from the contract's rate list (sql/286), as is vision care ($300 every two years): add both when the signed copy is loaded.
