@@ -1101,6 +1101,7 @@ Look at :: The pay data cannot settle it, so a person has to: a day under six ho
 Lead hand :: Set in the Lead column on Lists > Drivers (press Pay info). Checked against $1.00 an hour more than the contract's hourly rate, for every pay period shown.
 Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
+Paramedical :: $500.00 due each June 1 and December 1 (40.1), shown on the pays in the four weeks after. It and the signing bonus are both plain $500.00 lines: the workbook's note tells them apart, or else the one paid nearest the due date is taken as paramedical.
 Safety shoes :: Up to $150.00 toward a pair after one year of employment, paid as SafeAllow. When none was paid this period, the note gives the last time it was.
 > Not checked: layovers, meals, drops and hooks, inspections and bereavement. The pay data does not show them.
 ## Good to know

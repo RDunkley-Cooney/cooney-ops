@@ -10,6 +10,9 @@ const PC_LABEL = ['ok' => 'OK', 'below' => 'Below contract', 'above' => 'Above c
 const PC_VOTED = ['879' => ['1401', '1531', 'GOW001', '1446', '1514', '1363', '1544']];
 // A lead hand (ticked on Lists > Drivers, sql/287) is paid this much an hour over the contract rate. Rob, 2026-12-25; the contract itself does not mention it.
 const PC_LEAD = ['879' => 1.00];
+// The Company pays $1,000 a year for paramedical expenses, half on each of these dates (40.1). Used until the contract's rate list holds it (code PARAMED).
+const PC_PARAMED = ['879' => ['amt' => 500.00, 'cl' => '40.1', 'due' => ['06-01', '12-01']]];
+const PC_PAID_AFTER = 11;   // a pay period is paid this many days after it ends
 
 function pc_m(float $v): string { return ($v < 0 ? '-$' : '$') . number_format(abs($v), 2); }
 function pc_r(float $v): string { $s = number_format($v, 4); while (substr($s, -1) === '0' && strlen($s) - strpos($s, '.') > 3) $s = substr($s, 0, -1); return '$' . $s; }
@@ -77,9 +80,13 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
         $e = strtoupper((string)$r['E']); if ($e !== '' && $r['H'] && (!isset($hire[$e]) || !$r['L'])) $hire[$e] = (string)$r['H']; } } catch (Throwable $e) { $hireErr = true; }
     $lh = [];   // lead hands on Lists > Drivers, by Emp #: their last day ('' while they work here)
     try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.DriverAssetInfo WHERE LeadHand = 1")->fetchAll(PDO::FETCH_ASSOC) as $r) if ((string)$r['E'] !== '') $lh[strtoupper((string)$r['E'])] = (string)$r['L']; } catch (Throwable $e) { /* sql/287 not run yet */ }
-    $bon = null;   // $500 earnings lines since the vote, for the signing bonus
-    try { $bon = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE FROM dbo.PayrollJournalLine WHERE Side = 'Earning' AND Amount = 500 AND PeriodEnd >= CAST('2026-11-08' AS date) ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) $bon[strtoupper($r['E'])][] = $r['PE']; }
-    catch (Throwable $e) { $bon = null; }
+    $bon = null;   // $500 earnings lines since the vote: the signing bonus, or a half-year paramedical payment. One line of $1,000 counts as two.
+    try { $bon = []; $bj = [];
+        foreach ($pdo->query("SELECT JournalID, LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE, Amount FROM dbo.PayrollJournalLine WHERE Side = 'Earning' AND Amount IN (500, 1000) AND LTRIM(RTRIM(Code)) NOT IN ('Hours', 'Stat', 'Overtime') AND PeriodEnd >= CAST('2026-11-08' AS date) ORDER BY PeriodEnd, LineID")->fetchAll(PDO::FETCH_ASSOC) as $r)
+            for ($i = 0; $i < ((float)$r['Amount'] > 999 ? 2 : 1); $i++) { $bj[(int)$r['JournalID']] = 1; $bon[strtoupper((string)$r['E'])][] = ['pe' => (string)$r['PE'], 'j' => (int)$r['JournalID'], 'note' => '']; }
+        if ($bj) { $nt = []; foreach ($pdo->query("SELECT JournalID, AdditionsNote FROM dbo.vDriverPayCheck WHERE JournalID IN (" . implode(',', array_keys($bj)) . ")")->fetchAll(PDO::FETCH_ASSOC) as $r) $nt[(int)$r['JournalID']] = (string)$r['AdditionsNote'];
+            foreach ($bon as &$bl) foreach ($bl as &$bx) $bx['note'] = $nt[$bx['j']] ?? ''; unset($bl, $bx); }
+    } catch (Throwable $e) { $bon = null; }
     $shoe = null;   // SafeAllow lines (a minus deduction: money paid to the driver), for the safety shoes
     try { $shoe = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE, Amount FROM dbo.PayrollJournalLine WHERE Side = 'Deduction' AND LTRIM(RTRIM(Code)) = 'SafeAllow' AND Amount < 0 ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) { $k = strtoupper((string)$r['E']); $shoe[$k][(string)$r['PE']] = ($shoe[$k][(string)$r['PE']] ?? 0) - (float)$r['Amount']; } }
     catch (Throwable $e) { $shoe = null; }
@@ -178,10 +185,28 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
     }
     // 7. Company pension: up to 3% of gross
     if ($pen && $jr && (float)$jr['TotalPayments'] > 0 && ($w = $amt('PENSION')) !== null) { $p = $pen / (float)$jr['TotalPayments'] * 100; $add('Company pension', $cl('PENSION'), 'Up to ' . pc_q($w) . '%', number_format($p, 1) . '%', $p > $w + 0.1 ? 'above' : 'ok'); }
-    // 8. Signing bonus, once
+    // 8. Paramedical ($500 due June 1 and December 1) and the signing bonus ($500 once). Both are plain $500 lines, so the workbook's note tells them apart, else the pay date nearest the due date is the paramedical one.
+    $left = $bon !== null ? ($bon[$emp] ?? []) : []; $on = function (string $d) { return date('M j, Y', strtotime($d)); }; $paidOn = function (string $d) { return date('Y-m-d', strtotime("$d +" . PC_PAID_AFTER . ' days')); };
+    if ($bon !== null && $jr && ($pm = PC_PARAMED[$s['local']] ?? null)) {
+        $w = $amt('PARAMED') ?? $pm['amt'];
+        for ($y = 2026; $y <= (int)substr($pe, 0, 4); $y++) foreach ($pm['due'] as $md) {
+            $due = "$y-$md"; if ($due < '2026-11-22') continue; $best = null; $gap = 0;
+            foreach ($left as $i => $x) {
+                $d = (strtotime($paidOn($x['pe'])) - strtotime($due)) / 86400; if ($d < -14 || $d > 45) continue;
+                $said = preg_match('/para|medic/i', $x['note']); if (!$said && preg_match('/sign|union|hire/i', $x['note'])) continue;
+                $g = abs($d) - ($said ? 1000 : 0); if ($best === null || $g < $gap) { $best = $i; $gap = $g; }
+            }
+            $hit = $best !== null ? $left[$best] : null; if ($best !== null) unset($left[$best]);
+            $away = (strtotime($paidOn($pe)) - strtotime($due)) / 86400;   // shown on the pays in the four weeks after it is due
+            if ($away < 0 || $away > 27) { if (!$hit || $hit['pe'] !== $pe) continue; }
+            $young = $hire !== '' && $due < date('Y-m-d', strtotime("$hire +6 months"));
+            $add('Paramedical', $cl('PARAMED') ?: $pm['cl'], pc_m($w) . ' on ' . date('M j', strtotime($due)), $hit ? pc_m(500) : 'Not seen', $hit ? 'ok' : ($young ? 'info' : 'check'),
+                $hit ? 'Paid ' . $on($paidOn($hit['pe'])) . ', in the period ending ' . $on($hit['pe']) : ($young ? 'Hired ' . $on($hire) . ': less than six months when it was due' : 'No other $500 line in Paymate around then'));
+        }
+    }
     if ($bon !== null && in_array($emp, PC_VOTED[$s['local']] ?? [], true) && ($w = $amt('SIGNING')) !== null) {
-        $g = $bon[$emp] ?? []; $on = implode(' and ', array_map(function ($d) { return date('M j, Y', strtotime($d)); }, $g));
-        $add('Signing bonus', $cl('SIGNING'), pc_m($w) . ' once', $g ? pc_m($w * count($g)) : 'Not seen', !$g ? 'check' : (count($g) > 1 ? 'check' : 'ok'), $g ? (count($g) > 1 ? 'More than one $500 payment: periods ending ' : 'Paid in the period ending ') . $on : 'Signed in at the vote. No $500 line in Paymate since. The contract gives no pay date');
+        $g = array_column($left, 'pe'); $lst = implode(' and ', array_map($on, $g));
+        $add('Signing bonus', $cl('SIGNING'), pc_m($w) . ' once', $g ? pc_m($w * count($g)) : 'Not seen', count($g) === 1 ? 'ok' : 'check', $g ? (count($g) > 1 ? 'More than one $500 payment: periods ending ' : 'Paid in the period ending ') . $lst : 'Signed in at the vote. No $500 line in Paymate for it yet. The contract gives no pay date');
     }
     // 9. Safety shoes: $150 toward a pair after a year. Paymate's SafeAllow. The contract does not say how often, so a second one within a year is for a person to look at.
     if ($shoe !== null && $jr && ($w = $amt('SHOES')) !== null) {
