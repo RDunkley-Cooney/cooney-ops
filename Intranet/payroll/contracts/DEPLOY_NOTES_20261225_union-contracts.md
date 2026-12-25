@@ -27,8 +27,8 @@ Signing bonus ($500, clauses 28.1 and B-7, to every member that voted). The unio
 
 ## Previous contracts (2026-12-25)
 Adds the Local 879 agreement for September 1, 2023 to August 31, 2026 (company drivers; the copy has no broker terms) and an All contracts tab.
-1. SSMS: `Intranet/sql/288_Seed-Contract-Local879-2023.sql`. No new grants. Check: two rows, 238 / 322 (2026) and 208 / 44 (2023).
-2. lamp: back up, then copy `includes/page-notes.php`, `includes/pay-contract.php`, `payroll/contracts/index.php`, `payroll/driver-pay/detail.php`.
+1. SSMS: `Intranet/sql/288_Seed-Contract-Local879-2023.sql`. No new grants. Check: two rows, 238 / 322 (2026) and 229 / 44 (2023).
+2. lamp: back up, then copy `includes/page-notes.php`, `includes/pay-contract.php`, `payroll/contracts/index.php`, `payroll/contracts/lib.php`, `payroll/contracts/compare.php` (new: Highlight changes), `payroll/driver-pay/detail.php`.
 Running 288 also makes Driver Pay check older pay periods, against the 2023 contract. Copy the files before or straight after running it.
 The old rates are extended to November 21, 2026, the day before the new ones start (Rob, 2026-12-25). The page works that out from the next contract's first hourly rate.
 Another earlier contract is one more script like 288: the page lists whatever is in `UnionContract`.

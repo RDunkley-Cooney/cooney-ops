@@ -1115,6 +1115,9 @@ Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the 
 The current contract opens first. All contracts lists every contract we hold, current and previous, with its dates and driver rates: click one to open it, or pick it at the top. Agreement holds the contract's own wording, split into articles and clauses, with the discipline rules (Appendix A) and the independent contractor terms (Appendix B) at the end. Company driver rates and Broker rates list every rate and amount with the clause it comes from. Documents holds the PDF copies.
 ## Finding something
 Pick an article on the left, or type in the search box: it looks through every clause, and a number such as 24.1 finds that clause. Tick Pay clauses only to see just the ones that affect somebody's pay. Page is the page of the PDF, where the text came from one.
+## Highlight changes
+Highlight changes compares the wording with the next contract (on the newest contract, with the one before it). New wording is green; old wording is red and struck out. Was or Now gives the clause's number in the other contract. Only clauses with a change are listed until you untick Changed clauses only, and the numbers beside the articles count them.
+Not counted :: A clause that only has a new number, and differences in capitals, punctuation or spacing.
 ## Previous contracts
 Local 879's agreement for September 1, 2023 to August 31, 2026 is here for the company drivers. The copy we have holds no broker terms. Its article numbers differ from the current one: overtime is 25.1 there and 24.1 now.
 Rates extended to :: The contract ended, but its rates carried on until the next contract's rates started. For Local 879 the 2023 to 2026 rates apply up to November 21, 2026.
