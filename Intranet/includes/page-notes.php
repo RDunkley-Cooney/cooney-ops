@@ -1070,6 +1070,7 @@ Four tiles over the company driver pay periods you pick in the Pay period box (Y
 ## How to read it
 Workbook total is what the payroll workbook calculated; Paymate total is what the payroll journal paid; Difference is workbook minus Paymate, and under 2 cents counts as OK. Differences counts drivers whose pay differs, is missing from the journal or workbook, or has no employee match. Click a column heading to sort; click a pay period to open it in Driver Pay, or a driver on the Differences tile for the full pay detail.
 - Click a pay code to see it broken down by driver for the periods chosen at the top: pay periods, quantity (hours, miles or count), average rate, workbook and Paymate amounts. A driver paid the code once in the range links to that pay detail. All pay codes goes back to the list.
+- Emp # is Paymate's employee code. Where that code is not a number, the Emp # from the driver list shows instead; hover it for Paymate's code.
 - The chart heading shrinks or expands the chart. Differences leaves out drivers that are reconciled or marked Reviewed.
 > This is payroll data. Limit it to the people who need it in Manage Permissions.
 

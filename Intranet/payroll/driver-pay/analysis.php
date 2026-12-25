@@ -72,6 +72,19 @@ if ($err === '') try {
     }
 } catch (Throwable $e) { $err = 'The driver pay tables could not be read (' . $anBuild . '): ' . safe_err($e); }
 
+// Paymate's code is not always a number (DUNROD, GOO001). For those, show the Emp # from the driver list (DriverAssetInfo, linked by the TMW ID on the cross-reference); Paymate's code stays on hover.
+$empNo = [];
+if ($err === '') try {
+    foreach ($pdo->query("SELECT UPPER(LTRIM(RTRIM(X.EmpCode))) AS Code, LTRIM(RTRIM(CAST(D.[Emp #] AS varchar(30)))) AS EmpNo
+                          FROM dbo.PayrollEmployeeXref X JOIN dbo.DriverAssetInfo D ON UPPER(LTRIM(RTRIM(CAST(D.ID AS varchar(30))))) = UPPER(LTRIM(RTRIM(X.TMWDriverID)))
+                          WHERE X.EmpCode LIKE '%[^0-9 ]%' AND LTRIM(RTRIM(ISNULL(X.TMWDriverID, ''))) <> ''
+                          ORDER BY CASE WHEN D.[Last Day] IS NULL THEN 0 ELSE 1 END, D.[Hire Date] DESC")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        if (ctype_digit((string)$r['EmpNo']) && !isset($empNo[$r['Code']])) $empNo[$r['Code']] = (string)$r['EmpNo'];
+} catch (Throwable $eE) { $empNo = []; }   // no link: Paymate's code as before
+$emp = fn($c) => $empNo[strtoupper(trim((string)$c))] ?? (string)$c;
+$empTip = fn($c) => isset($empNo[strtoupper(trim((string)$c))]) ? 'Paymate code: ' . trim((string)$c) : '';
+$empTd = fn($c) => '<td' . ($empTip($c) !== '' ? ' title="' . h($empTip($c)) . '"' : '') . '>' . h($emp($c)) . '</td>';
+
 $self = BASE_URL . '/payroll/driver-pay/analysis.php';
 $qs = function (array $x = []) use ($fy, $fm, $fp) { $q = array_merge(['y' => $fy ?: (isset($_GET['y']) ? 'all' : ''), 'm' => $fm ?: '', 'period' => $fp], $x); return http_build_query(array_filter($q, fn($v) => $v !== '')); };
 $breadcrumb = '<a href="' . BASE_URL . '/payroll/">Payroll</a> / <a href="' . BASE_URL . '/payroll/driver-pay/">Driver Pay</a> / Analysis';
@@ -181,7 +194,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
     <th>Driver</th><th>Emp #</th><th class="num" title="Pay periods">Periods</th><th class="num" title="Workbook total">Workbook</th><th class="num" title="Paymate total">Paymate</th><th class="num" title="Difference">Diff</th><th class="num">Deductions</th><th class="num">Net pay</th><th class="num" title="Avg net per period">Avg/period</th><th class="num" title="To look at">Look</th></tr>
 <tr class="bp-total"><td>Total</td><td></td><td class="num"><?= $dP ?></td><td class="num"><?= h(bp_money($dW)) ?></td><td class="num"><?= h(bp_money($dJ)) ?></td><td class="num"><?= h(bp_money(round($dW - $dJ, 2))) ?></td><td class="num"><?= h(bp_money($dD)) ?></td><td class="num"><?= h(bp_money($dN)) ?></td><td class="num"><?= h($m($div($dN, $dP))) ?></td><td class="num"><?= $dO ?: '' ?></td></tr></thead><tbody>
 <?php foreach ($byD as $r): $d = round((float)$r['Wb'] - (float)$r['Jn'], 2); ?>
-    <tr><td><?= h($r['Name']) ?></td><td><?= h($r['Emp']) ?></td><td class="num"><?= (int)$r['Periods'] ?></td><td class="num"><?= h(bp_money($r['Wb'])) ?></td><td class="num"><?= h(bp_money($r['Jn'])) ?></td><td class="num<?= abs($d) >= 0.02 ? ' bad' : '' ?>"><?= h(bp_money($d)) ?></td>
+    <tr><td><?= h($r['Name']) ?></td><?= $empTd($r['Emp']) ?><td class="num"><?= (int)$r['Periods'] ?></td><td class="num"><?= h(bp_money($r['Wb'])) ?></td><td class="num"><?= h(bp_money($r['Jn'])) ?></td><td class="num<?= abs($d) >= 0.02 ? ' bad' : '' ?>"><?= h(bp_money($d)) ?></td>
         <td class="num"><?= h(bp_money($r['Ded'])) ?></td><td class="num"><?= h(bp_money($r['Net'])) ?></td><td class="num"><?= h($m($div((float)$r['Net'], (int)$r['Periods']))) ?></td><td class="num<?= (int)$r['ToLook'] ? ' bad' : '' ?>"><?= (int)$r['ToLook'] ?: '' ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
@@ -199,11 +212,11 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 <div class="an-sc" id="anKDS" hidden><table class="report-table bp-table" id="anKD"><thead><tr>
     <th>Driver</th><th class="x">Emp #</th><th class="num" title="Pay periods with this code">Periods</th><th class="num" title="Hours, miles or count, from the workbook (from Paymate when the workbook has none)">Quantity</th><th class="num" title="Amount divided by quantity">Avg rate</th><th class="num" title="Workbook amount">Workbook</th><th class="num" title="Paymate amount">Paymate</th><th class="num" title="Difference">Diff</th><th class="num" title="Lines where the workbook and Paymate do not agree or one side is missing">Differ</th></tr>
 <tr class="bp-total" id="anKDT"></tr></thead><tbody></tbody></table></div>
-<?php   // the drivers of each code, ready for the click: [name, emp, periods, quantity, avg rate, workbook, Paymate, difference, lines that differ, pay detail id (one sheet only)]
+<?php   // the drivers of each code, ready for the click: [name, emp, periods, quantity, avg rate, workbook, Paymate, difference, lines that differ, pay detail id (one sheet only), Paymate code for the hover]
     $kq = fn($v) => abs((float)$v) < 0.005 ? '' : rtrim(rtrim(number_format((float)$v, 2), '0'), '.'); $kr = fn($r) => abs((float)$r['Qty']) < 0.005 ? '' : '$' . number_format((float)$r['QtyAmt'] / (float)$r['Qty'], 4);
     $kRow = fn($r) => [$kq($r['Qty']), $kr($r), bp_money($r['Wb']), bp_money($r['Jn']), bp_money(round((float)$r['Wb'] - (float)$r['Jn'], 2)), (int)$r['NotOk'] ?: ''];
     $kj = []; foreach ($byK as $r) { $ds = $r['D']; usort($ds, fn($a, $b) => max((float)$b['Wb'], (float)$b['Jn']) <=> max((float)$a['Wb'], (float)$a['Jn']));
-        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')]), 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], (string)$x['Emp'], (int)$x['Periods']], $kRow($x), [(int)$x['Periods'] === 1 && (int)$x['Lines'] === 1 ? (int)$x['Sid'] : 0]), $ds)]; } ?>
+        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')]), 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], $emp($x['Emp']), (int)$x['Periods']], $kRow($x), [(int)$x['Periods'] === 1 && (int)$x['Lines'] === 1 ? (int)$x['Sid'] : 0, $empTip($x['Emp'])]), $ds)]; } ?>
 <script>
 (function () {   // click a pay code: the same tile shows its drivers for the periods chosen at the top
   var K = <?= json_encode($kj, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>, U = <?= json_encode(BASE_URL . '/payroll/driver-pay/detail.php?s=', JSON_HEX_TAG) ?>, R = <?= json_encode($fp !== '' ? bp_date($fp) : $n . ' pay periods', JSON_HEX_TAG | JSON_HEX_AMP) ?>;
@@ -217,7 +230,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
     k.d.forEach(function (r) {
       var tr = tb.insertRow(), a, c = cell(tr, r[9] ? "" : r[0]); c.setAttribute("data-v", r[0]);
       if (r[9]) { a = document.createElement("a"); a.className = "bp-link"; a.href = U + r[9]; a.textContent = r[0]; c.appendChild(a); }
-      cell(tr, r[1], "x"); cell(tr, r[2], "num"); for (var j = 3; j < 9; j++) cell(tr, r[j], "num" + ((j === 7 && Math.abs(parseFloat(r[j].replace(/[^0-9.]/g, ""))) >= 0.02) || (j === 8 && r[j]) ? " bad" : ""));
+      cell(tr, r[1], "x").title = r[10]; cell(tr, r[2], "num"); for (var j = 3; j < 9; j++) cell(tr, r[j], "num" + ((j === 7 && Math.abs(parseFloat(r[j].replace(/[^0-9.]/g, ""))) >= 0.02) || (j === 8 && r[j]) ? " bad" : ""));
     });
     T.textContent = k.c + " "; var m = document.createElement("small"); m.textContent = k.d.length + (k.d.length === 1 ? " driver" : " drivers") + " \u00b7 " + R; T.appendChild(m);
     g("anKS").hidden = true; g("anKDS").hidden = false; g("anKB").hidden = false; g("anKDS").scrollTop = 0; t.style.setProperty("--an-th", t.tHead.rows[0].cells[0].offsetHeight + "px");
@@ -234,7 +247,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
     <th>Pay period ending</th><th>Driver</th><th>Emp #</th><th class="num" title="Workbook total">Workbook</th><th class="num" title="Paymate total">Paymate</th><th class="num" title="Difference">Diff</th><th>Status</th><th class="num">Lines</th></tr>
 <tr class="bp-total"><td>Total</td><td class="num"><?= count($diffs) ?></td><td></td><td class="num"><?= h(bp_money($xW)) ?></td><td class="num"><?= h(bp_money($xJ)) ?></td><td class="num"><?= h(bp_money(round($xW - $xJ, 2))) ?></td><td></td><td class="num"><?= (int)$sum($diffs, 'Ld') ?: '' ?></td></tr></thead><tbody>
 <?php foreach ($diffs as $r): $d = $r['Diff'] === null ? null : round((float)$r['Diff'], 2); ?>
-    <tr><td data-v="<?= h($r['P']) ?>"><?= h(bp_date($r['P'])) ?></td><td><a class="bp-link" href="<?= h(BASE_URL) ?>/payroll/driver-pay/detail.php?<?= $r['Sid'] ? 's=' . (int)$r['Sid'] : 'j=' . (int)$r['Jid'] ?>"><?= h($r['Name']) ?></a></td><td><?= h($r['Emp']) ?></td>
+    <tr><td data-v="<?= h($r['P']) ?>"><?= h(bp_date($r['P'])) ?></td><td><a class="bp-link" href="<?= h(BASE_URL) ?>/payroll/driver-pay/detail.php?<?= $r['Sid'] ? 's=' . (int)$r['Sid'] : 'j=' . (int)$r['Jid'] ?>"><?= h($r['Name']) ?></a></td><?= $empTd($r['Emp']) ?>
         <td class="num"><?= h($m($r['Wb'] === null ? null : (float)$r['Wb'])) ?></td><td class="num"><?= h($m($r['Jn'] === null ? null : (float)$r['Jn'])) ?></td><td class="num<?= $d !== null && abs($d) >= 0.02 ? ' bad' : '' ?>"><?= h($m($d)) ?></td><td><?= h($r['Status']) ?></td><td class="num"><?= (int)$r['Ld'] ?: '' ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
