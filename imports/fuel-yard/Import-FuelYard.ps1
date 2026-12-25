@@ -196,7 +196,7 @@ param(
     [string]$UltramarPriceArchive = "C:\Imports\FuelYard\UltramarPrices\Processed",
     [string]$UltramarPriceError   = "C:\Imports\FuelYard\UltramarPrices\Failed",
     [string[]]$UltramarPriceProvinces = @("ON", "QC"),                          # the report covers eight provinces; only these are kept
-    [string]$PetroDeclinedPath    = "C:\Imports\FuelYard\PetroPassDeclined",     # Petro-Canada's Declined Transaction Report (.xlsx)
+    [string]$PetroDeclinedPath    = "C:\Imports\FuelYard\PetroPassDeclined",     # Petro-Canada's Declined Transaction Report (.xlsx; .pdf only when empty)
     [string]$PetroDeclinedArchive = "C:\Imports\FuelYard\PetroPassDeclined\Processed",
     [string]$PetroDeclinedError   = "C:\Imports\FuelYard\PetroPassDeclined\Failed",
     [string]$PetroPricePath    = "C:\Imports\FuelYard\PetroPassPrices",           # Petro-Canada's Petro-Pass price lists (.csv)
@@ -2797,12 +2797,27 @@ function Read-PetroDeclined {
     return $out
 }
 
+function Read-PetroDeclinedPdf {
+    # 2026-12-25: the same report downloaded as a PDF. Only an empty one is taken; one with swipes has to be the Excel download.
+    param([string]$Path)
+    $ci = [System.Globalization.CultureInfo]::InvariantCulture
+    $out = @{ Rows = New-Object System.Collections.Generic.List[object]; From = $null; To = $null }
+    $t = ((Get-PdfText -Path $Path) -join " ") -replace '\s+', ' '
+    if ($t -notmatch 'Declined Transaction Report') { throw "Not a Petro-Canada Declined Transaction Report." }
+    $m = [regex]::Match($t, '(?i)Account\s*:\s*(\d+)'); $acct = $(if ($m.Success) { $m.Groups[1].Value } else { $null })
+    if ($acct -ne $PetroPassAccount) { throw ("Petro-Canada declined report: account '{0}' isn't Cooney Transport's ({1}); nothing loaded." -f $acct, $PetroPassAccount) }
+    if ($t -notmatch 'NO TRANSACTIONS FOUND') { throw "Petro-Canada declined report as a PDF: only the Excel download can be loaded. Download it again as Excel and drop that in the Inbox." }
+    $m = [regex]::Match($t, '(?i)Purchase date\s+(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})')
+    if ($m.Success) { $out.From = [datetime]::ParseExact($m.Groups[1].Value, "yyyy-MM-dd", $ci); $out.To = [datetime]::ParseExact($m.Groups[2].Value, "yyyy-MM-dd", $ci) }
+    return $out
+}
+
 function Import-PetroDeclined {
     # Returns @{ Files; Failed; New; Skipped }
     param($Conn)
     $out = @{ Files = 0; Failed = 0; New = 0; Skipped = 0 }
     if (-not (Test-Path $PetroDeclinedPath)) { return $out }
-    $files = @(Get-ChildItem -Path $PetroDeclinedPath -File | Where-Object { $_.Extension -in @(".xlsx", ".excelopenxml") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
+    $files = @(Get-ChildItem -Path $PetroDeclinedPath -File | Where-Object { $_.Extension -in @(".xlsx", ".excelopenxml", ".pdf") -and $_.Name -notlike '~$*' } | Sort-Object LastWriteTime)
     if (-not $files.Count) { return $out }
     foreach ($p in @($PetroDeclinedArchive, $PetroDeclinedError)) { if (-not (Test-Path $p)) { New-Item -ItemType Directory -Path $p -Force | Out-Null } }
     Import-Module ImportExcel -ErrorAction Stop
@@ -2813,9 +2828,10 @@ function Import-PetroDeclined {
         $tmp = Join-Path $env:TEMP ("ppdecl_{0}.xlsx" -f [guid]::NewGuid().ToString("N"))
         try {
             # every download is called Report: give it a name its feed schedule knows
-            if ($file.Name -notlike "PetroPass_Declined*" -or $file.Extension -ine ".xlsx") {
-                $nn = "PetroPass_Declined_{0}.xlsx" -f $file.LastWriteTime.ToString("yyyy-MM-dd")
-                if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "PetroPass_Declined_{0}.xlsx" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss") }
+            $isPdf = ($file.Extension -ieq ".pdf"); $ext = $(if ($isPdf) { ".pdf" } else { ".xlsx" })
+            if ($file.Name -notlike "PetroPass_Declined*" -or $file.Extension -ine $ext) {
+                $nn = "PetroPass_Declined_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd"), $ext
+                if (Test-Path -LiteralPath (Join-Path $file.DirectoryName $nn)) { $nn = "PetroPass_Declined_{0}{1}" -f $file.LastWriteTime.ToString("yyyy-MM-dd_HHmmss"), $ext }
                 Write-Log ("{0}: Petro-Canada declined transaction report, renamed {1}" -f $file.Name, $nn)
                 $file = Rename-Item -LiteralPath $file.FullName -NewName $nn -PassThru
             }
@@ -2823,7 +2839,7 @@ function Import-PetroDeclined {
                 throw "Script 29_PetroPassDeclined.sql isn't on the server yet; run it, then drop the report again."
             }
             Copy-Item -LiteralPath $file.FullName -Destination $tmp -Force
-            $x = Read-PetroDeclined -Path $tmp
+            $x = $(if ($isPdf) { Read-PetroDeclinedPdf -Path $file.FullName } else { Read-PetroDeclined -Path $tmp })
             $new = 0; $skip = 0
             $tran = $Conn.BeginTransaction()
             foreach ($t in $x.Rows) {
@@ -3701,7 +3717,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 # ----------------------------------------------------------------------------
 # One drop folder (2026-12-10): every file in -InboxPath is recognised by its content and moved into the folder of its
 # type, then the readers below run as before (the type folders still work for files dropped straight in).
-#   PDF   Stinson (wostinson.com) -> -StatementPath (statement, invoices) | PetroPass report title -> -PetroPassPath |
+#   PDF   Stinson (wostinson.com) -> -StatementPath (statement, invoices) | PetroPass report title -> -PetroPassPath | Declined Transaction Report -> -PetroDeclinedPath |
 #         any other PDF -> -InvoicePath (Durham and other bulk invoices)
 #   Excel row 1 headings: CardNumber + TransactionDate -> Esso | InvoiceNumber + InvoiceAmount + StartDate -> Esso invoices | Number + Vehicle_Number + Card_Status -> card lists |
 #         Stinson Card + Invoice -> Stinson card file | a "Litres" / "Location" sheet (the Yard Fuel workbook) -> deliveries
@@ -3752,6 +3768,7 @@ function Get-FuelInboxKind {
         if ($t -match 'pipelinecommercial\.com|PIPELINE COMMERCIAL|Parkland Corporation') { return "Ultramar" }     # 2026-12-12
         if ($t -match 'wostinson\.com|W\.\s*O\.\s*STINSON') { return "Stinson" }
         if ($t -match 'Purchase Details by (Card|Date)|Odometer Report|Fuel Pricing Report') { return "PetroPass" }
+        if ($t -match 'Declined Transaction Report') { return "PetroPassDeclined" }       # 2026-12-25: Petro-Canada's, as a PDF
         return "Invoice"
     }
     if ($ext -eq ".xls") {

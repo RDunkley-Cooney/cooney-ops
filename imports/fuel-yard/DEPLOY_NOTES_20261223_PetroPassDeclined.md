@@ -5,6 +5,7 @@
 - Stored in `dbo.FuelCardAuthorization` with Ultramar's refusals (Supplier 'PetroPass', Status 'Denied', TrxType 'Declined'). Never a purchase.
 - Last 4 digits of the card only. "Filled up since?" compares them with the PetroPass purchases (`LastFillAt` in `vFuelCardAuthorization`).
 - Another account's report is refused and goes to Failed.
+- **As a PDF (2026-12-25):** an empty one (NO TRANSACTIONS FOUND) counts as delivered. One with swipes goes to Failed, asking for the Excel download. Before this it was sorted into Invoices.
 
 **Where it shows:** red bar on Fuel Reporting, Declined Fuel Cards (new supplier choice), the card's detail on Fuel Cards, Data Health `FUEL_CARD_DENIED`.
 The red bar has room for five: cards with no fill since come first.
