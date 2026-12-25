@@ -2,7 +2,7 @@
 // Fuel Reporting > Broker Pay Fuel Check.
 // Compares, for each broker unit in a pay period, the fuel on the broker pay sheet (dbo.BrokerPaySettlement / BrokerPayFuel / BrokerPayItem, Task 23)
 // with the fuel purchase records (dbo.FuelDetail) for the same dates: litres, and dollars deducted against what the Broker rate would bill
-// (the same Broker Yard / Broker Cardlock rates as the Broker Chargeback page). Read only (report_ro).
+// (the Broker Yard / Broker Cardlock rates, or the union contract's own fuel prices for a unit that has them). Read only (report_ro).
 $pageTitle = 'Broker Pay Fuel Check';
 ini_set('max_execution_time', 120);
 require __DIR__ . '/../includes/functions.php';
@@ -136,7 +136,7 @@ function bf_missed_summary($pdo, array $units, string $start, string $spanEnd, a
         unset($sr);
         $dIdx = []; bf_match_outside($sheet, $rec, $used, $dIdx);   // a mistyped date: match on litres alone
         $um = []; foreach ($sheet as $i => $sr) if (in_array($sr['FuelType'], ['Diesel', 'DEF'], true) && ($sr['match'] ?? null) === null) $um[$i] = $sr;
-        if ($um) { $rated = bp_fuel_attach_rates($pdo, array_values($um), 'D'); $um = array_values($rated); }
+        if ($um) { $rated = bp_fuel_attach_rates($pdo, array_values($um), 'D', (string)$u); $um = array_values($rated); }
         foreach ($um as $sr) {   // on the pay sheet, no fuel record: priced at the Broker rate on its date (yard litres at Broker Yard, road litres at Broker Cardlock)
             $c = (isset($sr['YardRate']) || isset($sr['CardRate'])) ? (float)$sr['YardQty'] * (float)($sr['YardRate'] ?? 0) + (float)$sr['RoadQty'] * (float)($sr['CardRate'] ?? 0) : null;
             $pp = (string)($sr['PP'] ?? ''); if ($pp === '') foreach ($allEnds as $e) if ($e >= $sr['D']) { $pp = $e; break; }
@@ -179,8 +179,8 @@ $tolD = isset($_GET['td']) && is_numeric($_GET['td']) ? max(0, (float)$_GET['td'
 $validDate = function ($v) { return (is_string($v) && preg_match('/^\d{4}-\d\d-\d\d$/', $v) && strtotime($v)) ? $v : ''; };
 
 // the Broker rate for a purchase, as on the Broker Chargeback page: External (cardlock) locations at Broker Cardlock, everything else at Broker Yard
-$RATE = "OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerYard,
-                             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerCardlock) pr";
+$RATE = "OUTER APPLY (SELECT " . bp_contract_fuel_sql($pdo, 'FUEL_YARD', 'fd.VehicleNumber', "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC)") . " AS BrokerYard,
+                             " . bp_contract_fuel_sql($pdo, 'FUEL_ROAD', 'fd.VehicleNumber', "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC)") . " AS BrokerCardlock) pr";
 [$FDSRC, $FDEXT, $FDONCARD] = bf_purchases($pdo);   // daily PetroPass / Stinson / Esso purchases are cardlock fuel even when the location is not in the Xref
 $ISDEF = "UPPER(LTRIM(RTRIM(ISNULL(fd.ProductType, '')))) = 'DEF'";
 $BCOST = "CASE WHEN {$ISDEF} THEN fd.Litres * pr.BrokerYard WHEN flx.SupplierType = 'External' OR {$FDEXT} = 1 THEN fd.Litres * pr.BrokerCardlock ELSE fd.Litres * pr.BrokerYard END";
@@ -373,7 +373,7 @@ try {
             }
             unset($sr); $detail['dayoff'] = $dayOff;
             bf_match_outside($detail['sheet'], $detail['rec'], $used, $defIdx);   // a date keyed outside the pay period: still matched to a record on litres
-            $detail['sheet'] = bp_fuel_attach_rates($pdo, $detail['sheet'], 'D');   // Broker Yard rate for DEF, and rates to price a purchase with no fuel record
+            $detail['sheet'] = bp_fuel_attach_rates($pdo, $detail['sheet'], 'D', (string)$detail['Unit']);   // Broker Yard rate for DEF, and rates to price a purchase with no fuel record
             foreach ($detail['rec'] as $j => &$rr) { $rr['matched'] = isset($used[$j]); if (isset($defIdx[$j]) || strcasecmp((string)($rr['Prod'] ?? ''), 'DEF') === 0) $rr['def'] = true; }   // every DEF record is DEF, matched or not
             unset($rr);
         }

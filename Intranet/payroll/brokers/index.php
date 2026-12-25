@@ -36,7 +36,7 @@ try {
     if ($id > 0) {
         $st = $pdo->prepare("SELECT SettlementID, CONVERT(varchar(10), PayPeriodEnd, 23) AS PayPeriodEnd, CONVERT(varchar(10), PayDate, 23) AS PayDate, Unit, CompanyName, DriverName, EmpID, BusinessNumber,
                     MilesLoadedPay, MilesEmptyPay, CementGross, HourlyPay, BonusPay, WeekendPay, OtherEarnings, TotalEarnings, Deductions, DeductionsHST, NetPay, HoldbackBalance,
-                    FuelYardLitres, FuelRoadLitres, DEFLitres, FuelPricePerLitre, PaymentLines, PaymentLinesTotal, SourceFile
+                    FuelYardLitres, FuelRoadLitres, DEFLitres, FuelPricePerLitre, FuelYardPrice, FuelRoadPrice, PaymentLines, PaymentLinesTotal, SourceFile
                     FROM dbo.BrokerPaySettlement WHERE SettlementID = :i");
         $st->execute([':i' => $id]);
         $set = $st->fetch() ?: null;
@@ -321,7 +321,8 @@ body:has(.bp-strip) .topbar, body:has(.bp-fill) .topbar { position: sticky; top:
     <div class="bp-sep"><b>Fuel yard L</b><span><?= h(number_format((float)$set['FuelYardLitres'], 1)) ?></span></div>
     <div><b>Fuel road L</b><span><?= h(number_format((float)$set['FuelRoadLitres'], 1)) ?></span></div>
     <div><b>DEF L</b><span><?= h(number_format((float)$set['DEFLitres'], 1)) ?></span></div>
-    <div><b>Fuel $/L</b><span><?= $set['FuelPricePerLitre'] !== null ? h(number_format((float)$set['FuelPricePerLitre'], 4)) : '-' ?></span></div>
+    <div><b>Yard $/L</b><span title="Yard fuel price on the pay sheet"><?= $set['FuelYardPrice'] !== null ? h(number_format((float)$set['FuelYardPrice'], 4)) : '-' ?></span></div>
+    <div><b>Road $/L</b><span title="Road (cardlock) fuel price on the pay sheet"><?php $rdP = $set['FuelRoadPrice'] ?? $set['FuelPricePerLitre']; ?><?= $rdP !== null ? h(number_format((float)$rdP, 4)) : '-' ?></span></div>
 <?php $defAmt = 0.0; foreach ($items as $it) if ($it['ItemType'] === 'Deduction' && $it['Category'] === 'DEF' && empty($it['Carried'])) $defAmt += (float)$it['Amount']; ?>
     <div><b>DEF $/L</b><span title="DEF deducted (before HST) divided by the DEF litres"><?= ((float)$set['DEFLitres'] > 0 && $defAmt > 0) ? h(number_format($defAmt / (float)$set['DEFLitres'], 4)) : '-' ?></span></div>
 <?php if ($canCmp): $okCf = null; $okReady = false;   // mark this pay sheet correct (the same mark as on Compare Pay Sheets; it also confirms the sheet's duplicate order lines)

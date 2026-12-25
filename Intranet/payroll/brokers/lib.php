@@ -428,10 +428,40 @@ function bp_fuel_combine_splits(array &$sheet, array &$rec, array &$used, string
     }
 }
 /**
+ * The union contract's own broker fuel prices: a unit whose local has a contract with broker rates (Local 879 from November 22, 2026: yard $0.80, cardlock $0.85)
+ * pays those, not the general Broker Yard / Broker Cardlock price. [unit => [rate code => [start date => price]]], newest start first. The unit's local is the one on its latest pay sheet that has one.
+ */
+function bp_contract_fuel($pdo): array {
+    static $m = null; if ($m !== null) return $m; $m = [];
+    try {
+        $by = [];
+        foreach ($pdo->query("SELECT LTRIM(RTRIM(c.LocalNo)) AS L, r.RateCode, CONVERT(varchar(10), r.EffectiveDate, 23) AS E, r.Amount FROM dbo.UnionContractRate r JOIN dbo.UnionContract c ON c.ContractID = r.ContractID
+                              WHERE r.Part = 'Broker' AND r.RateCode IN ('FUEL_YARD', 'FUEL_ROAD', 'FUEL_DEF') AND r.EffectiveDate IS NOT NULL ORDER BY r.EffectiveDate DESC")->fetchAll() as $r) $by[(string)$r['L']][trim((string)$r['RateCode'])][(string)$r['E']] = (float)$r['Amount'];
+        if (!$by) return $m;
+        foreach ($pdo->query("SELECT UPPER(LTRIM(RTRIM(Unit))) AS U, LTRIM(RTRIM(UnionLocal)) AS L FROM dbo.BrokerPaySettlement WHERE UnionLocal IS NOT NULL ORDER BY PayPeriodEnd DESC, SettlementID DESC")->fetchAll() as $r) {
+            $u = (string)$r['U']; if (!isset($seen[$u])) { $seen[$u] = 1; if (isset($by[(string)$r['L']])) $m[$u] = $by[(string)$r['L']]; }
+        }
+    } catch (Throwable $e) { $m = []; }   // no contract tables or no union local yet: the general rates
+    return $m;
+}
+/** One unit's contract price on a date, or null for the general rate. */
+function bp_contract_fuel_rate($pdo, string $unit, string $code, string $day): ?float {
+    foreach (bp_contract_fuel($pdo)[strtoupper(trim($unit))][$code] ?? [] as $from => $p) if ($day >= $from) return $p;
+    return null;
+}
+/** The same in SQL, for a query over fd (the fuel purchases): the unit's contract price on the purchase date, else $general. */
+function bp_contract_fuel_sql($pdo, string $code, string $unitExpr, string $general): string {
+    $g = [];   // units with the same price from the same date share one WHEN; newest date first
+    foreach (bp_contract_fuel($pdo) as $u => $codes) if (preg_match('/^[A-Z0-9\-]+$/', (string)$u)) foreach ($codes[$code] ?? [] as $from => $p) $g[$from][number_format($p, 4, '.', '')][] = "'" . $u . "'";
+    if (!$g) return $general; krsort($g); $w = '';
+    foreach ($g as $from => $ps) foreach ($ps as $p => $us) $w .= " WHEN fd.PurchaseDate >= CAST('" . $from . "' AS date) AND UPPER(LTRIM(RTRIM(" . $unitExpr . "))) IN (" . implode(', ', $us) . ") THEN " . $p;
+    return 'CASE' . $w . ' ELSE ' . $general . ' END';
+}
+/**
  * Adds the Broker rates in force on each pay-sheet purchase's date: DefRate (Broker Yard: DEF is always charged at it) on DEF rows, and YardRate / CardRate
  * on diesel rows (used to price a purchase that has no fuel record). $dk is the sheet's date key ('PurchaseDate' or 'D'). Without the price table nothing is added.
  */
-function bp_fuel_attach_rates($pdo, array $sheet, string $dk): array {
+function bp_fuel_attach_rates($pdo, array $sheet, string $dk, string $unit = ''): array {
     try {
         $rc = [];
         $rateOn = function (string $d) use ($pdo, &$rc) {
@@ -448,7 +478,8 @@ function bp_fuel_attach_rates($pdo, array $sheet, string $dk): array {
         foreach ($sheet as $i => $x) {
             $d = substr((string)($x[$dk] ?? ''), 0, 10); if ($d === '') continue;
             [$yRate, $cRate] = $rateOn($d);
-            if (($x['FuelType'] ?? '') === 'DEF') { if ($yRate !== null) $sheet[$i]['DefRate'] = $yRate; }
+            $yRate = bp_contract_fuel_rate($pdo, $unit, 'FUEL_YARD', $d) ?? $yRate; $cRate = bp_contract_fuel_rate($pdo, $unit, 'FUEL_ROAD', $d) ?? $cRate; $dRate = bp_contract_fuel_rate($pdo, $unit, 'FUEL_DEF', $d) ?? $yRate;
+            if (($x['FuelType'] ?? '') === 'DEF') { if ($dRate !== null) $sheet[$i]['DefRate'] = $dRate; }
             else { if ($yRate !== null) $sheet[$i]['YardRate'] = $yRate; if ($cRate !== null) $sheet[$i]['CardRate'] = $cRate; }
         }
     } catch (Throwable $e) { /* without the price table DEF falls back to the pay sheet's own rate and unmatched purchases show no cost */ }
@@ -469,8 +500,8 @@ function bp_fuel_check($pdo, string $unit, string $periodEnd, array $sheet): arr
         SELECT fd.id AS RecID, {$mvF} AS MovedFrom, fd.ProductType AS Prod, CONVERT(varchar(10), fd.PurchaseDate, 23) AS D, fd.Location, ISNULL(NULLIF(LTRIM(RTRIM(flx.StandardName)), ''), fd.Location) AS StdLoc, CASE WHEN fd.Ext = 1 THEN 'External' ELSE flx.SupplierType END AS SupplierType, fd.OnCard, fd.Litres,
                CASE WHEN fd.Ext = 1 OR flx.SupplierType = 'External' THEN fd.Litres * pr.BrokerCardlock ELSE fd.Litres * pr.BrokerYard END AS BrokerCost
         FROM " . bp_fuel_src($pdo) . " fd{$mvJ} LEFT JOIN dbo.FuelLocationXref flx ON flx.RawName = fd.Location
-        OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerYard,
-                            (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerCardlock) pr
+        OUTER APPLY (SELECT " . bp_contract_fuel_sql($pdo, 'FUEL_YARD', $mvU, "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC)") . " AS BrokerYard,
+                            " . bp_contract_fuel_sql($pdo, 'FUEL_ROAD', $mvU, "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC)") . " AS BrokerCardlock) pr
         WHERE {$mvU} = :u AND fd.PurchaseDate >= :a AND fd.PurchaseDate <= :b ORDER BY fd.PurchaseDate, fd.id");
     $st->execute([':u' => trim($unit), ':a' => $start, ':b' => $periodEnd]);
     $rec = $st->fetchAll();
@@ -525,8 +556,8 @@ function bp_fuel_check($pdo, string $unit, string $periodEnd, array $sheet): arr
             SELECT CONVERT(varchar(10), fd.PurchaseDate, 23) AS D, fd.Location, ISNULL(NULLIF(LTRIM(RTRIM(flx.StandardName)), ''), fd.Location) AS StdLoc, CASE WHEN fd.Ext = 1 THEN 'External' ELSE flx.SupplierType END AS SupplierType, fd.OnCard, fd.Litres,
                    CASE WHEN fd.Ext = 1 OR flx.SupplierType = 'External' THEN fd.Litres * pr.BrokerCardlock ELSE fd.Litres * pr.BrokerYard END AS BrokerCost
             FROM " . bp_fuel_src($pdo) . " fd{$mvJ} LEFT JOIN dbo.FuelLocationXref flx ON flx.RawName = fd.Location
-            OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerYard,
-                                (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerCardlock) pr
+            OUTER APPLY (SELECT " . bp_contract_fuel_sql($pdo, 'FUEL_YARD', $mvU, "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC)") . " AS BrokerYard,
+                                " . bp_contract_fuel_sql($pdo, 'FUEL_ROAD', $mvU, "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC)") . " AS BrokerCardlock) pr
             WHERE ({$mvU} = :u AND fd.PurchaseDate >= DATEADD(day, -14, CAST(:a AS date)) AND fd.PurchaseDate < CAST(:b AS date))
                OR ({$mvU} = :u2 AND fd.PurchaseDate > CAST(:c AS date) AND fd.PurchaseDate <= DATEADD(day, 14, CAST(:d AS date)))
             ORDER BY fd.PurchaseDate, fd.id");
@@ -558,7 +589,7 @@ function bp_fuel_check($pdo, string $unit, string $periodEnd, array $sheet): arr
         foreach ($sheet as $i => $sr) if (!empty($sr['pair']) && !empty($sr['FuelID']) && isset($acc[(int)$sr['FuelID']])) $sheet[$i]['accepted'] = true;
         foreach ($rec as $j => $rr) if (!empty($rr['pair']['FuelID']) && isset($acc[(int)$rr['pair']['FuelID']])) $rec[$j]['accepted'] = true;
     } catch (Throwable $e) { /* sql/108 not run: nothing is accepted */ }
-    $sheet = bp_fuel_attach_rates($pdo, $sheet, 'PurchaseDate');
+    $sheet = bp_fuel_attach_rates($pdo, $sheet, 'PurchaseDate', $unit);
     return ['start' => $start, 'rec' => $rec, 'sheet' => $sheet];
 }
 
