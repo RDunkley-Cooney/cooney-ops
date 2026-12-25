@@ -10,9 +10,11 @@
       - FCA surcharge detail (2026-12-09, both the export and the e-mail) -> dbo.FuelPriceFcaDetail: per week the
                                                                LTL / TL / Heavy TL Est. cost impact %, change over base,
                                                                and the Canada-USA set.
-    All can sit in the same input folder; each file is routed by its
-    filename (TAX_... / Fuel_Details... / FCA_...), or by its title row /
-    sheet name if the name doesn't say.
+    Drop them in the one fuel drop folder, C:\Imports\FuelYard\Inbox (2026-12-25): the fuel yard import (Task 31) sorts
+    them into this script's three folders, FuelYard\FuelTax, FuelYard\FuelDetails and FuelYard\FCA, each with its own
+    Processed and Failed. The old C:\Imports\Fuel is still read, so a file dropped there isn't missed.
+    Each file is routed by its filename (TAX_... / Fuel_Details... / FCA_...), or by its title row /
+    sheet name if the name doesn't say, whichever folder it is in.
 
 .DESCRIPTION
     Follows the same conventions as Import-TruckData.ps1 / Import-GPSData.ps1:
@@ -28,9 +30,9 @@
         TaskHeader (OK / WARNING / FAILED), one FeedRun row per workbook (rows read / inserted / updated /
         rejected / duplicate, SHA-256) and the rejected rows with their reason (FeedRowException).
         TaskUser comes from the DPAPI file -TaskCredentialPath; no password in this script. Exit code 0 only when OK.
-        Only workbooks in the root of -InputPath are imported; Processed\
+        Only files in the root of each folder are imported; Processed\
         and Failed\ are never scanned or recorded.
-      - Moves processed files to Processed, failed files to Failed, with a
+      - Moves processed files to Processed, failed files to Failed, under the folder of the file's type, with a
         yyyyMMdd_HHmmss_ prefix (existing prefixes stripped on retry)
       - Numeric blanks are zero-filled; text blanks stay NULL
 
@@ -105,16 +107,30 @@
     run once (see DEPLOY_NOTES.md).
 
 .PARAMETER InputPath
-    Path to a single .xlsx file OR a folder to scan for *.xlsx files.
+    Leave out for normal runs (the three type folders and the old folder are read). A single file OR another
+    folder: only that is read. The old folder's own path counts as left out.
+
+.PARAMETER TaxPath
+    Unit Tax Grid workbooks. Defaults to C:\Imports\FuelYard\FuelTax.
+
+.PARAMETER DetailPath
+    Fuel Detail Report workbooks. Defaults to C:\Imports\FuelYard\FuelDetails.
+
+.PARAMETER FcaPath
+    FCA price exports and weekly e-mails. Defaults to C:\Imports\FuelYard\FCA.
+
+.PARAMETER OldInputPath
+    The one folder used before 2026-12-25, still read. Defaults to C:\Imports\Fuel.
 
 .PARAMETER VehicleCompany
     3-character company code written to every row. Defaults to "CTL".
 
 .PARAMETER ArchivePath
-    Where successfully processed files are moved. Defaults to C:\Imports\Fuel\Processed.
+    Where successfully processed files are moved. Leave out for Processed under the folder of the file's type.
 
 .PARAMETER ErrorPath
-    Where files that fail to process are moved. Defaults to C:\Imports\Fuel\Failed.
+    Where files that fail to process are moved. Leave out for Failed under the folder of the file's type
+    (or under the folder it was found in, when the type can't be told).
 
 .PARAMETER ConfigPath
     Path to the DPAPI-encrypted credential file for import_svc. Defaults to
@@ -128,21 +144,29 @@
 
 .EXAMPLE
     .\Import-FuelTaxData.ps1
-    Imports every Tax grid and Fuel Detail workbook in C:\Imports\Fuel.
+    Imports every file in FuelYard\FuelTax, FuelYard\FuelDetails and FuelYard\FCA (and the old C:\Imports\Fuel).
 
 .EXAMPLE
-    .\Import-FuelTaxData.ps1 -InputPath "C:\Imports\Fuel\Fuel_Details_August2026.xlsx"
+    .\Import-FuelTaxData.ps1 -InputPath "C:\Imports\FuelYard\FuelDetails\Fuel_Details_August2026.xlsx"
 #>
 
 [CmdletBinding()]
 param(
-    [string]$InputPath = "C:\Imports\Fuel",
+    [string]$InputPath = "",                                      # only this file or folder; blank = the folders below
+
+    [string]$TaxPath    = "C:\Imports\FuelYard\FuelTax",          # Unit Tax Grid (TAX_CDN_...xlsx)
+
+    [string]$DetailPath = "C:\Imports\FuelYard\FuelDetails",      # Fuel Detail Report (Fuel_Details_...xlsx)
+
+    [string]$FcaPath    = "C:\Imports\FuelYard\FCA",              # FCA price export (.xlsx) and weekly e-mail (.msg / .eml)
+
+    [string]$OldInputPath = "C:\Imports\Fuel",                   # the old folder: still read, so nothing left there is missed
 
     [string]$VehicleCompany = "CTL",
 
-    [string]$ArchivePath = "C:\Imports\Fuel\Processed",
+    [string]$ArchivePath = "",
 
-    [string]$ErrorPath = "C:\Imports\Fuel\Failed",
+    [string]$ErrorPath = "",
 
     [string]$ConfigPath = "C:\Imports\sqlcred.xml",
 
@@ -335,6 +359,17 @@ function Get-FuelFileKind {
     param([string]$FileName)
     $t = (Get-FileNameInfo $FileName).Type
     if ($t) { return $t } else { return "Unknown" }
+}
+
+function Get-FuelTypeFolder {
+    # The folder of a file's type (Processed\ and Failed\ are under it); type not known -> the folder it was found in.
+    param([string]$Type, [System.IO.FileInfo]$File)
+    switch ($Type) {
+        "Tax"    { return $TaxPath }
+        "Detail" { return $DetailPath }
+        "FCA"    { return $FcaPath }
+    }
+    return $File.DirectoryName
 }
 
 function Format-RowSummary {
@@ -1801,11 +1836,14 @@ $connection = $null
 
 try {
     Start-ImportTask
-    Write-Log ("Input: {0} | Processed: {1} | Failed: {2} | Target: {3}/{4}" -f $InputPath, $ArchivePath, $ErrorPath, $SqlServer, $Database)
+    # a job that still passes the old folder as -InputPath gets the normal run, not the old folder only
+    if ($InputPath -and $InputPath.TrimEnd('\') -eq $OldInputPath.TrimEnd('\')) { $InputPath = "" }
+    $sources = @($(if ($InputPath) { $InputPath } else { $TaxPath; $DetailPath; $FcaPath; $OldInputPath }))
+    Write-Log ("Input: {0} | Target: {1}/{2}" -f ($sources -join ", "), $SqlServer, $Database)
 
     # --- Prerequisites ---------------------------------------------------
-    if (-not (Test-Path $InputPath)) { throw "Input path not found: $InputPath" }
-    foreach ($p in @($ArchivePath, $ErrorPath)) {
+    if ($InputPath -and -not (Test-Path $InputPath)) { throw "Input path not found: $InputPath" }
+    foreach ($p in @($TaxPath, $DetailPath, $FcaPath)) {
         if (-not (Test-Path $p)) {
             New-Item -ItemType Directory -Path $p -Force | Out-Null
             Write-Log "Created folder $p"
@@ -1829,11 +1867,10 @@ try {
     # --- Find files ------------------------------------------------------
     # "~$..." files are Excel lock files for workbooks open on someone's
     # desktop -- never data.
-    $files = @(if (Test-Path $InputPath -PathType Leaf) {
-        Get-Item $InputPath
-    }
-    else {
-        Get-ChildItem -Path $InputPath -File | Where-Object { $_.Extension -in @(".xlsx", ".msg", ".eml") -and $_.Name -notlike '~$*' }
+    $files = @(foreach ($src in $sources) {
+        if (-not (Test-Path $src)) { continue }          # the old folder may be gone
+        if (Test-Path $src -PathType Leaf) { Get-Item $src }
+        else { Get-ChildItem -Path $src -File | Where-Object { $_.Extension -in @(".xlsx", ".msg", ".eml") -and $_.Name -notlike '~$*' } }
     })
     $kinds = $files | ForEach-Object { Get-FuelFileKind $_.Name } | Group-Object -NoElement
     $kindText = $(if ($files.Count -gt 0) { " (" + (($kinds | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ", ") + ")" } else { "" })
@@ -1865,7 +1902,9 @@ try {
                 $result.Status, $result.RowsRead, $result.RowsInserted, $what, $result.RowsDuplicateDb, $result.RowsDuplicateFile, $result.RowsExcluded)
         }
 
-        $destFolder = if ($result.Status -eq "Failed") { $ErrorPath } else { $ArchivePath }
+        $typeFolder = Get-FuelTypeFolder -Type $result.Type -File $file
+        $destFolder = $(if ($result.Status -eq "Failed") { if ($ErrorPath) { $ErrorPath } else { Join-Path $typeFolder "Failed" } }
+                        else { if ($ArchivePath) { $ArchivePath } else { Join-Path $typeFolder "Processed" } })
         # move + one per-file log row (Intranet Import Schedule) + its FeedRun row and rejected rows (CooneyImport)
         $fileDetail = $(if ($result.Status -eq "Failed") { $result.ErrorMessage }
             elseif ($result.Type -eq "FCA") { "{0} FCA weeks + months inserted / updated" -f $result.RowsInserted }

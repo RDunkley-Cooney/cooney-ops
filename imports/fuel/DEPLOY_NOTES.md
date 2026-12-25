@@ -1,5 +1,8 @@
 # Fuel Imports (Tax grid + Fuel Detail + FCA price) — Deploy Notes
 
+**Since 2026-12-25 the files are dropped in `C:\Imports\FuelYard\Inbox` and each type has its own folder under
+`C:\Imports\FuelYard`: see `DEPLOY_NOTES_20261225_FuelInbox.md`. `C:\Imports\Fuel` below is the old folder (still read).**
+
 One script, `Import-FuelTaxData.ps1`, imports all three workbooks from the
 same folder. The data load follows the Truck (PNet) import's conventions: the
 `import_svc` credential, a `SqlBulkCopy` load, Processed/Failed file moves,

@@ -126,6 +126,8 @@
     ONE DROP FOLDER (2026-12-10): any fuel yard file can go in -InboxPath (C:\Imports\FuelYard\Inbox). Each run tells
       what it is from its content and moves it into its folder (Stinson / PetroPass / Ultramar / Invoices / Esso / Cards /
       Deliveries); unknown files go to Inbox\Unknown with a WARNING. The type folders still work directly.
+      The fuel tax grid, Fuel Details and FCA price files (2026-12-25) are only sorted here, into FuelTax / FuelDetails /
+      FCA: Import-FuelTaxData.ps1 (Task 3) loads them on its next run.
 
     STINSON (2026-12-10): one folder, -StatementPath (C:\Imports\FuelYard\Stinson; the old Statements folder is still read):
       - monthly statement PDF (as before);
@@ -218,6 +220,9 @@ param(
     [string]$BillArchive      = "C:\Imports\FuelYard\Bills\Processed",
     [string]$BillError        = "C:\Imports\FuelYard\Bills\Failed",
     [string]$InboxPath        = "C:\Imports\FuelYard\Inbox",        # 2026-12-10: drop ANY fuel yard file here; each run sorts it into its folder below
+    [string]$FuelTaxPath      = "C:\Imports\FuelYard\FuelTax",      # 2026-12-25: these three are sorted here, loaded by Task 3 (Import-FuelTaxData.ps1): fuel tax grid
+    [string]$FuelDetailPath   = "C:\Imports\FuelYard\FuelDetails",  #   Fuel Details (the monthly card file)
+    [string]$FcaPath          = "C:\Imports\FuelYard\FCA",          #   FCA price export and weekly e-mail
     [string]$PdfToText       = "C:\Tools\poppler\Library\bin\pdftotext.exe",  # Poppler, same as the driver pay import
     [string]$LibPath         = "C:\Imports\Lib\CooneyImport.psm1",               # shared import framework
     [string]$TaskCredentialPath = "C:\Imports\taskcred.xml"                     # TaskUser (DPAPI, New-TaskCredential.ps1)
@@ -3703,11 +3708,45 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
 #         No + Description + Status + Prompt (any row) -> card lists (Ultramar's, 2026-12-23) | Card + Site + Trx Type + Error Code (any row) -> Ultramar authorizations | Card No + Site No + Trans. Date + Reference no (any row) -> Ultramar transaction log | Effective Date + Site No + Price (After Tax) (any row) -> Ultramar prices | any other .xls -> Stinson
 #         Card Number + Driver Name + Status + OTP Enabled -> card lists (Petro-Canada's driver list, 2026-12-24)
 #   CSV   "Petro-Pass Price" in the heading -> Petro-Canada price lists (2026-12-24)
+#   Task 3's files (2026-12-25), by name (TAX_ / Fuel_Details / FCA_) else by title, sheet name or a "Canada Price" heading:
+#         fuel tax grid -> -FuelTaxPath | Fuel Details -> -FuelDetailPath | FCA price export, any .msg / .eml -> -FcaPath
 #   Anything else -> Inbox\Unknown, with a WARNING.
 # ----------------------------------------------------------------------------
+function Get-FuelTaxKindByName {
+    # Task 3's files by name: the same patterns as Get-FileNameInfo in Import-FuelTaxData.ps1 (keep the two alike)
+    param([string]$FileName)
+    if ($FileName -match '(?i)\.(msg|eml)$') { return "FCA" }
+    if ($FileName -notmatch '(?i)\.xlsx$') { return $null }
+    $base = $FileName -replace '^(\d{8}_\d{6}_)+', ''
+    if ($base -match '^(?i)TAX_') { return "FuelTax" }
+    if ($base -match '^(?i)FCA[ _-]') { return "FCA" }
+    if ($base -match '^(?i)Fuel[ _-]?Details?') { return "FuelDetails" }
+    return $null
+}
+
+function Get-FuelTaxKindBySheet {
+    # Task 3's files by content: the same rules as Get-TitleFileType in Import-FuelTaxData.ps1 (keep the two alike)
+    param($Sheet)
+    if (-not $Sheet.Dimension) { return $null }
+    for ($r = 1; $r -le 4; $r++) {
+        $v = [string]$Sheet.Cells[$r, 1].Value
+        if ($v -match 'Tax Grid') { return "FuelTax" }
+        if ($v -match 'Fuel Detail') { return "FuelDetails" }
+    }
+    if ($Sheet.Name -match '^\s*FCA\b') { return "FCA" }
+    for ($r = 1; $r -le 6; $r++) {
+        for ($c = 1; $c -le [Math]::Min($Sheet.Dimension.End.Column, 30); $c++) {
+            if ((([string]$Sheet.Cells[$r, $c].Value) -replace '\([^)]*\)', '' -replace '\s+', ' ').Trim() -eq "Canada Price") { return "FCA" }
+        }
+    }
+    return $null
+}
+
 function Get-FuelInboxKind {
     param($File)
     $ext = $File.Extension.ToLower()
+    $byName = Get-FuelTaxKindByName -FileName $File.Name       # 2026-12-25
+    if ($byName) { return $byName }
     if ($ext -eq ".pdf") {
         $t = (Get-PdfText -Path $File.FullName) -join " "
         if ($t -match 'pipelinecommercial\.com|PIPELINE COMMERCIAL|Parkland Corporation') { return "Ultramar" }     # 2026-12-12
@@ -3748,6 +3787,8 @@ function Get-FuelInboxKind {
             if (Find-PetroDeclinedHeader -Pkg $pkg) { return "PetroPassDeclined" }
             if (Find-PetroDriverHeader -Pkg $pkg) { return "Cards" }       # 2026-12-24: Petro-Canada's driver list
             if ($h.ContainsKey("NAME") -and $h.ContainsKey("CREDIT CARD NUMBER") -and $h.ContainsKey("STATUS")) { return "CardRegister" }     # 2026-12-12
+            $task3 = Get-FuelTaxKindBySheet -Sheet $ws       # 2026-12-25: tax grid, Fuel Details or FCA under another name
+            if ($task3) { return $task3 }
             # the road-fuel payables log (2026-12-12): "Fuel for month of ..." / Invoice | Date | Amount blocks
             if ($ws.Dimension) {
                 if (([string]$ws.Cells[1, 1].Value).Trim() -match '^(?i)fuel for month of') { return "Bills" }
@@ -3777,7 +3818,7 @@ function Sort-FuelInbox {
     $files = @(Get-ChildItem -Path $InboxPath -File | Where-Object { $_.Name -notlike '~$*' })
     if (-not $files.Count) { return 0 }
     Import-Module ImportExcel -ErrorAction Stop
-    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; UltramarPrices = $UltramarPricePath; PetroPassDeclined = $PetroDeclinedPath; PetroPassPrices = $PetroPricePath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath }
+    $dest = @{ Stinson = $StatementPath; PetroPass = $PetroPassPath; Invoice = $InvoicePath; Esso = $EssoPath; EssoInvoice = $EssoInvoicePath; Ultramar = $UltramarPath; UltramarAuth = $UltramarAuthPath; UltramarLog = $UltramarLogPath; UltramarPrices = $UltramarPricePath; PetroPassDeclined = $PetroDeclinedPath; PetroPassPrices = $PetroPricePath; CardRegister = $RegisterPath; Cards = $CardPath; Deliveries = $DeliveryPath; Bills = $BillPath; FuelTax = $FuelTaxPath; FuelDetails = $FuelDetailPath; FCA = $FcaPath }
     $n = 0
     foreach ($f in $files) {
         $kind = $null
