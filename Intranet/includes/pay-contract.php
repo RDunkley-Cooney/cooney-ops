@@ -90,6 +90,10 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
     $shoe = null;   // SafeAllow lines (a minus deduction: money paid to the driver), for the safety shoes
     try { $shoe = []; foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PeriodEnd, 23) AS PE, Amount FROM dbo.PayrollJournalLine WHERE Side = 'Deduction' AND LTRIM(RTRIM(Code)) = 'SafeAllow' AND Amount < 0 ORDER BY PeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $r) { $k = strtoupper((string)$r['E']); $shoe[$k][(string)$r['PE']] = ($shoe[$k][(string)$r['PE']] ?? 0) - (float)$r['Amount']; } }
     catch (Throwable $e) { $shoe = null; }
+    // or a boots / shoes receipt paid back: the workbook's Petty Cash column with the word in its description (Nov 21, 2026: "Work Boots"), when there is no SafeAllow that period
+    if ($shoe !== null) try { foreach ($pdo->query("SELECT LTRIM(RTRIM(EmpCode)) AS E, CONVERT(varchar(10), PayPeriodEnd, 23) AS PE, PettyCash FROM dbo.vDriverPayCheck WHERE PettyCash > 0 AND (AdditionsNote LIKE '%boot%' OR AdditionsNote LIKE '%shoe%')")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $k = strtoupper((string)$r['E']); if ($k !== '' && !isset($shoe[$k][(string)$r['PE']])) { $shoe[$k][(string)$r['PE']] = (float)$r['PettyCash']; ksort($shoe[$k]); } } }
+    catch (Throwable $e) { error_log('pay-contract shoes: ' . $e->getMessage()); }
     $out = [];
     foreach ($sets as $id => $s) {
         $R = $rates[$s['cid']] ?? []; $emp = strtoupper((string)$s['Emp']); $jid = (int)$s['JournalID'];
@@ -222,7 +226,7 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
             if ($yr1 !== '' && $yr1 > $pe) { $res = 'above'; $note = 'Hired ' . $day($hire) . ': starts after a year of employment'; }
             if ($prev !== '' && $prev > date('Y-m-d', strtotime("$pe -350 days"))) { $res = 'check'; $note = 'Also paid ' . pc_m($shoe[$prev]) . ' in the period ending ' . $day($prev); }
             $add('Safety shoes', $cl('SHOES'), 'Up to ' . pc_m($w), pc_m($got), $res, $note);
-        } elseif ($yr1 === '' || $yr1 <= $pe) $add('Safety shoes', $cl('SHOES'), 'Up to ' . pc_m($w), 'None this period', 'info', $prev !== '' ? 'Last paid ' . pc_m($shoe[$prev]) . ' in the period ending ' . $day($prev) : 'No safety allowance seen in Paymate yet');
+        } elseif ($yr1 === '' || $yr1 <= $pe) $add('Safety shoes', $cl('SHOES'), 'Up to ' . pc_m($w), 'None this period', 'info', $prev !== '' ? 'Last paid ' . pc_m($shoe[$prev]) . ' in the period ending ' . $day($prev) : 'No safety allowance or boots receipt seen yet');
     }
     return $L;
 }

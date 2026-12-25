@@ -1105,7 +1105,7 @@ Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours no
 Hours on one day :: More than 24 hours on one date. Usually several days from another period entered as one, but it can be a mistake, so open the workbook to see. These hours are left out of that week's overtime.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
 Paramedical :: $500.00 due each June 1 and December 1 (40.1), shown on the pays in the four weeks after. It and the signing bonus are both plain $500.00 lines: the workbook's note tells them apart, or else the one paid nearest the due date is taken as paramedical.
-Safety shoes :: Up to $150.00 toward a pair after one year of employment, paid as SafeAllow. When none was paid this period, the note gives the last time it was.
+Safety shoes :: Up to $150.00 toward a pair after one year of employment. Paid as SafeAllow, or as a receipt: an amount in the workbook's Petty Cash column with boots or shoes in its description. When none was paid this period, the note gives the last time it was.
 > Not checked: layovers, meals, drops and hooks, inspections and bereavement. The pay data does not show them.
 ## Good to know
 Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
