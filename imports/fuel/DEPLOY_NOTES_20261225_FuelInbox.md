@@ -30,4 +30,6 @@
 - Steps 1 to 4 done: `Fuel Update Effective 2026-12-28.msg` went Inbox -> `FCA` -> `FCA\Processed` (Dec 28 week and the December average inserted).
 - That run gave 23 false warnings, "FCA 2025-01 has 3 'FCA Monthly' rows ... Remove the extra row(s)". **There are no extra rows; delete nothing.** An older fault
   in `Import-FuelTaxData.ps1`: a single row's 3 fields were counted as 3 rows (2 for a week). It also meant a changed FCA price was never updated.
-- Fixed in the repo. Before copying it in, look at which monthly prices differ from the average of their weeks: the next FCA file will update those.
+- Fixed, and live on SYSTEMS-PC since 2026-12-25 11:13 (Dec 21 and Dec 28 e-mails re-read: 24 months already current, no warnings, status OK). No saved monthly price differed from its weeks.
+- `Import-FuelYard.ps1` with the declined report as a PDF is live too (fuel-yard/DEPLOY_NOTES_20261223_PetroPassDeclined.md).
+- Rob moved the older processed FCA e-mails into `FuelYard\FCA\Processed`; the import log still shows their old location.

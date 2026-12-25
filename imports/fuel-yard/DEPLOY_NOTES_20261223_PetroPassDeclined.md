@@ -10,6 +10,9 @@
 **Where it shows:** red bar on Fuel Reporting, Declined Fuel Cards (new supplier choice), the card's detail on Fuel Cards, Data Health `FUEL_CARD_DENIED`.
 The red bar has room for five: cards with no fill since come first.
 
+**From 2026-12-25 Petro-Canada e-mails it daily in Excel, the full month each time.** Drop the attachment, not the e-mail (any e-mail in the Inbox is taken as FCA). To check: the last day of a month may
+need a report pulled by hand on the 1st, and the PDF for Dec 1 - 25 was empty although swipes up to Dec 22 were already loaded.
+
 **Pulled every weekday,** flagged late after 17:00 from Dec 28 (script 30).
 
 **Driver names (script 31):** looked up in `dbo.DriverAssetInfo` and shown one way, "First Last", on the page, the red bar, Fuel Cards and Data Health.
