@@ -51,14 +51,21 @@ if ($err === '') try {
     }
     {
         // one row per pay code and driver; the Pay codes tile adds them up, and a click on a code shows its drivers
-        $dk = "ISNULL(NULLIF(LTRIM(RTRIM(C.EmpCode)), ''), LTRIM(RTRIM(ISNULL(C.DriverName, ''))))"; $dn = "LTRIM(RTRIM(CASE WHEN ISNULL(C.DriverName, '') <> '' THEN C.DriverName ELSE C.EmployeeName END))";
-        $ic = "I.PayCode, I.WorkbookQty, I.JournalQty, I.WorkbookAmount, I.JournalAmount, I.AmountDiff, I.Status, C.PayPeriodEnd, C.SettlementID, $dk AS K, $dn AS Name, LTRIM(RTRIM(ISNULL(C.EmpCode, ''))) AS Emp";
-        $kd = $run("SELECT LTRIM(RTRIM(I.PayCode)) AS Code, I.K, MAX(I.Name) AS Name, MAX(I.Emp) AS Emp, COUNT(*) AS Lines, COUNT(DISTINCT I.PayPeriodEnd) AS Periods, SUM(ISNULL(I.WorkbookAmount, 0)) AS Wb, SUM(ISNULL(I.JournalAmount, 0)) AS Jn, SUM(ISNULL(I.AmountDiff, 0)) AS Diff,
-                           SUM(CASE WHEN I.Status <> 'OK' THEN 1 ELSE 0 END) AS NotOk, SUM(ISNULL(ISNULL(I.WorkbookQty, I.JournalQty), 0)) AS Qty,
-                           SUM(CASE WHEN ISNULL(ISNULL(I.WorkbookQty, I.JournalQty), 0) <> 0 THEN ISNULL(I.WorkbookAmount, ISNULL(I.JournalAmount, 0)) ELSE 0 END) AS QtyAmt, MAX(I.SettlementID) AS Sid
-                    FROM (SELECT $ic FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON I.SettlementID = C.SettlementID
-                          UNION ALL SELECT $ic FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON C.SettlementID IS NULL AND I.SettlementID IS NULL AND I.JournalID = C.JournalID) I
-                    GROUP BY LTRIM(RTRIM(I.PayCode)), I.K");
+        // Lines reconciled: a driver whose totals agree and whose unpaired lines carry the same dollars on both sides (Payroll Ad on the workbook, BERMNT + PerDay in Paymate) is counted
+        // under Paymate's codes on both sides, so neither code shows a difference that is not one. Same test as Driver Pay; codes marked "not paid out" are left as they are.
+        $pdo->exec("IF OBJECT_ID('tempdb..#dpi') IS NOT NULL DROP TABLE #dpi");
+        $pdo->exec("SELECT I.SettlementID, C.PayPeriodEnd, LTRIM(RTRIM(I.PayCode)) AS PayCode, I.WorkbookQty, I.JournalQty, I.WorkbookAmount, I.JournalAmount, I.AmountDiff, I.Status, C.Status AS SheetStatus,
+                           ISNULL(NULLIF(LTRIM(RTRIM(C.EmpCode)), ''), LTRIM(RTRIM(ISNULL(C.DriverName, '')))) AS K, LTRIM(RTRIM(CASE WHEN ISNULL(C.DriverName, '') <> '' THEN C.DriverName ELSE C.EmployeeName END)) AS Name, LTRIM(RTRIM(ISNULL(C.EmpCode, ''))) AS Emp
+                    INTO #dpi FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON C.SettlementID = I.SettlementID");
+        $np = ''; try { $pdo->query("SELECT TOP 1 Code FROM dbo.PayrollCodeLink")->fetchAll(); $np = " AND NOT EXISTS (SELECT 1 FROM dbo.PayrollCodeLink PL WHERE PL.Kind = 'NotPaid' AND UPPER(LTRIM(RTRIM(PL.Code))) = UPPER(X.PayCode))"; } catch (Throwable $en) { }
+        $kd = $run("SELECT I.PayCode AS Code, I.K, MAX(I.Name) AS Name, MAX(I.Emp) AS Emp, COUNT(*) AS Lines, COUNT(DISTINCT I.PayPeriodEnd) AS Periods, SUM(ISNULL(I.Wb, 0)) AS Wb, SUM(ISNULL(I.Jn, 0)) AS Jn, SUM(ISNULL(I.Wb, 0) - ISNULL(I.Jn, 0)) AS Diff,
+                           SUM(CASE WHEN I.Status <> 'OK' AND I.Rec = 0 THEN 1 ELSE 0 END) AS NotOk, SUM(ISNULL(I.Qty, 0)) AS Qty, SUM(CASE WHEN ISNULL(I.Qty, 0) <> 0 THEN ISNULL(I.Wb, ISNULL(I.Jn, 0)) ELSE 0 END) AS QtyAmt, MAX(I.SettlementID) AS Sid
+                    FROM (SELECT X.*, CASE WHEN X.Rec = 1 THEN X.JournalAmount ELSE X.WorkbookAmount END AS Wb, X.JournalAmount AS Jn, CASE WHEN X.Rec = 1 THEN X.JournalQty ELSE ISNULL(X.WorkbookQty, X.JournalQty) END AS Qty
+                          FROM (SELECT X.*, CASE WHEN R.SettlementID IS NOT NULL AND X.Status <> 'OK'$np THEN 1 ELSE 0 END AS Rec
+                                FROM #dpi X LEFT JOIN (SELECT X.SettlementID FROM #dpi X WHERE X.SheetStatus = 'Total OK, lines differ' AND X.Status <> 'OK'$np
+                                                       GROUP BY X.SettlementID HAVING ABS(SUM(ISNULL(X.WorkbookAmount, 0) - ISNULL(X.JournalAmount, 0))) < 0.02) R ON R.SettlementID = X.SettlementID) X) I
+                    WHERE NOT (I.Rec = 1 AND I.Jn IS NULL)
+                    GROUP BY I.PayCode, I.K");
         foreach ($kd as $r) {
             $ck = strtoupper((string)$r['Code']); $byK[$ck] ??= ['Code' => $r['Code'], 'Lines' => 0, 'Wb' => 0.0, 'Jn' => 0.0, 'Diff' => 0.0, 'NotOk' => 0, 'D' => []];
             foreach (['Lines', 'Wb', 'Jn', 'Diff', 'NotOk'] as $f) $byK[$ck][$f] += $r[$f]; $byK[$ck]['D'][] = $r;
