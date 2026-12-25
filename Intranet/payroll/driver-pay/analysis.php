@@ -66,9 +66,17 @@ if ($err === '') try {
                                                        GROUP BY X.SettlementID HAVING ABS(SUM(ISNULL(X.WorkbookAmount, 0) - ISNULL(X.JournalAmount, 0))) < 0.02) R ON R.SettlementID = X.SettlementID) X) I
                     WHERE NOT (I.Rec = 1 AND I.Jn IS NULL)
                     GROUP BY I.PayCode, I.K");
+        // codes marked "Not paid out" (Lists > Payroll > Codes) are not pay: left out of the totals and differences, and the ones with the same description (TaxBenefit, TXBenefit) are one line
+        require_once __DIR__ . '/../../includes/paycode-links.php'; $npC = dp_code_links($pdo)['notpaid']; $npD = [];
+        if ($npC) try { foreach ($pdo->query("SELECT LTRIM(RTRIM(Code)) AS C, LTRIM(RTRIM(Description)) AS D FROM dbo.PayrollCodeDescription")->fetchAll(PDO::FETCH_ASSOC) as $r) $npD[dp_code_key($r['C'])] = (string)$r['D']; } catch (Throwable $ed) { }
         foreach ($kd as $r) {
-            $ck = strtoupper((string)$r['Code']); $byK[$ck] ??= ['Code' => $r['Code'], 'Lines' => 0, 'Wb' => 0.0, 'Jn' => 0.0, 'Diff' => 0.0, 'NotOk' => 0, 'D' => []];
-            foreach (['Lines', 'Wb', 'Jn', 'Diff', 'NotOk'] as $f) $byK[$ck][$f] += $r[$f]; $byK[$ck]['D'][] = $r;
+            $ck = dp_code_key($r['Code']); $isNp = isset($npC[$ck]); $lab = $isNp && ($npD[$ck] ?? '') !== '' ? $npD[$ck] : $r['Code']; $code = (string)$r['Code'];
+            if ($isNp) { $ck = 'NP|' . dp_code_key($lab); $r['Diff'] = 0.0; $r['NotOk'] = 0; }
+            $byK[$ck] ??= ['Code' => $lab, 'Codes' => [], 'Np' => $isNp, 'Lines' => 0, 'Wb' => 0.0, 'Jn' => 0.0, 'Diff' => 0.0, 'NotOk' => 0, 'D' => []];
+            foreach (['Lines', 'Wb', 'Jn', 'Diff', 'NotOk'] as $f) $byK[$ck][$f] += $r[$f];
+            $byK[$ck]['Codes'][$code] = $code; $dk = (string)$r['K'];
+            if (!isset($byK[$ck]['D'][$dk])) $byK[$ck]['D'][$dk] = $r;
+            else { foreach (['Lines', 'Periods', 'Wb', 'Jn', 'Diff', 'NotOk', 'Qty', 'QtyAmt'] as $f) $byK[$ck]['D'][$dk][$f] += $r[$f]; $byK[$ck]['D'][$dk]['Sid'] = max((int)$byK[$ck]['D'][$dk]['Sid'], (int)$r['Sid']); }
         }
         $byK = array_values($byK);
     }
@@ -164,7 +172,8 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
     usort($byD, fn($a, $b) => (float)$b['Net'] <=> (float)$a['Net']);
     $dW = $sum($byD, 'Wb'); $dJ = $sum($byD, 'Jn'); $dN = $sum($byD, 'Net'); $dD = $sum($byD, 'Ded'); $dP = (int)$sum($byD, 'Periods'); $dO = (int)$sum($byD, 'ToLook');
     usort($byK, fn($a, $b) => (float)$b['Wb'] + (float)$b['Jn'] <=> (float)$a['Wb'] + (float)$a['Jn']);
-    $kW = $sum($byK, 'Wb'); $kJ = $sum($byK, 'Jn'); $kL = (int)$sum($byK, 'Lines'); $kF = (int)$sum($byK, 'NotOk');
+    $kP = array_values(array_filter($byK, fn($r) => empty($r['Np'])));   // pay only: not the codes that are not paid out
+    $kW = $sum($kP, 'Wb'); $kJ = $sum($kP, 'Jn'); $kL = (int)$sum($kP, 'Lines'); $kF = (int)$sum($kP, 'NotOk');
     $xW = $sum($diffs, 'Wb'); $xJ = $sum($diffs, 'Jn'); $aw = 0.0; foreach ($diffs as $r) $aw += abs((float)$r['Diff']);
     $W = 1400; $H = 130; $L = 64; $B = 26; $T = 8; $mx = 0; foreach ($byP as $r) $mx = max($mx, (float)$r['Wb'], (float)$r['Jn']);
     $mx = $mx > 0 ? $mx : 1; $mag = pow(10, floor(log10($mx))); $step = $mag; foreach ([1, 2, 2.5, 5, 10] as $f) { if ($mx / ($f * $mag) <= 5) { $step = $f * $mag; break; } }
@@ -213,7 +222,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
     <th>Pay code</th><th class="num">Lines</th><th class="num" title="Workbook amount">Workbook</th><th class="num" title="Paymate amount">Paymate</th><th class="num" title="Difference">Diff</th><th class="num" title="Lines where the workbook and Paymate do not agree on the amount or one side is missing">Differ</th></tr>
 <tr class="bp-total"><td>Total</td><td class="num"><?= $kL ?></td><td class="num"><?= h(bp_money($kW)) ?></td><td class="num"><?= h(bp_money($kJ)) ?></td><td class="num"><?= h(bp_money(round($kW - $kJ, 2))) ?></td><td class="num"><?= $kF ?: '' ?></td></tr></thead><tbody>
 <?php foreach ($byK as $ki => $r): $d = round((float)$r['Wb'] - (float)$r['Jn'], 2); ?>
-    <tr><td data-v="<?= h($r['Code']) ?>"><button type="button" class="an-code" data-k="<?= $ki ?>" title="Show the drivers paid this code"><?= h($r['Code']) ?></button></td><td class="num"><?= (int)$r['Lines'] ?></td><td class="num"><?= h(bp_money($r['Wb'])) ?></td><td class="num"><?= h(bp_money($r['Jn'])) ?></td><td class="num<?= abs($d) >= 0.02 ? ' bad' : '' ?>"><?= h(bp_money($d)) ?></td><td class="num<?= (int)$r['NotOk'] ? ' bad' : '' ?>"><?= (int)$r['NotOk'] ?: '' ?></td></tr>
+    <tr><td data-v="<?= h($r['Code']) ?>"><button type="button" class="an-code" data-k="<?= $ki ?>" title="<?= !empty($r['Np']) ? 'Not paid out: ' . h(implode(', ', $r['Codes'])) . '. ' : '' ?>Show the drivers paid this code"><?= h($r['Code']) ?></button><?= !empty($r['Np']) ? ' <span class="dim">not paid out</span>' : '' ?></td><td class="num"><?= (int)$r['Lines'] ?></td><td class="num"><?= h(bp_money($r['Wb'])) ?></td><td class="num"><?= h(bp_money($r['Jn'])) ?></td><td class="num<?= empty($r['Np']) && abs($d) >= 0.02 ? ' bad' : '' ?>"><?= empty($r['Np']) ? h(bp_money($d)) : '' ?></td><td class="num<?= (int)$r['NotOk'] ? ' bad' : '' ?>"><?= (int)$r['NotOk'] ?: '' ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <div class="an-sc" id="anKDS" hidden><table class="report-table bp-table" id="anKD"><thead><tr>
@@ -221,12 +230,12 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 <tr class="bp-total" id="anKDT"></tr></thead><tbody></tbody></table></div>
 <?php   // the drivers of each code, ready for the click: [name, emp, periods, quantity, avg rate, workbook, Paymate, difference, lines that differ, pay detail id (one sheet only), Paymate code for the hover]
     $kq = fn($v) => abs((float)$v) < 0.005 ? '' : rtrim(rtrim(number_format((float)$v, 2), '0'), '.'); $kr = fn($r) => abs((float)$r['Qty']) < 0.005 ? '' : '$' . number_format((float)$r['QtyAmt'] / (float)$r['Qty'], 4);
-    $kRow = fn($r) => [$kq($r['Qty']), $kr($r), bp_money($r['Wb']), bp_money($r['Jn']), bp_money(round((float)$r['Wb'] - (float)$r['Jn'], 2)), (int)$r['NotOk'] ?: ''];
-    $kj = []; foreach ($byK as $r) { $ds = $r['D']; usort($ds, fn($a, $b) => max((float)$b['Wb'], (float)$b['Jn']) <=> max((float)$a['Wb'], (float)$a['Jn']));
-        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')]), 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], $emp($x['Emp']), (int)$x['Periods']], $kRow($x), [(int)$x['Periods'] === 1 && (int)$x['Lines'] === 1 ? (int)$x['Sid'] : 0, $empTip($x['Emp'])]), $ds)]; } ?>
+    $kRow = fn($r, $np) => [$kq($r['Qty']), $kr($r), bp_money($r['Wb']), bp_money($r['Jn']), $np ? '' : bp_money(round((float)$r['Wb'] - (float)$r['Jn'], 2)), (int)$r['NotOk'] ?: ''];
+    $kj = []; foreach ($byK as $r) { $ds = array_values($r['D']); $np = !empty($r['Np']); usort($ds, fn($a, $b) => max((float)$b['Wb'], (float)$b['Jn']) <=> max((float)$a['Wb'], (float)$a['Jn']));
+        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')], $np), 'np' => $np ? implode(', ', $r['Codes']) : '', 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], $emp($x['Emp']), (int)$x['Periods']], $kRow($x, $np), [(int)$x['Periods'] === 1 && (int)$x['Lines'] === 1 ? (int)$x['Sid'] : 0, $empTip($x['Emp'])]), $ds)]; } ?>
 <script>
 (function () {   // click a pay code: the same tile shows its drivers for the periods chosen at the top
-  var K = <?= json_encode($kj, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>, U = <?= json_encode(BASE_URL . '/payroll/driver-pay/detail.php?s=', JSON_HEX_TAG) ?>, R = <?= json_encode($fp !== '' ? bp_date($fp) : $n . ' pay periods', JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+  var K = <?= json_encode($kj, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>, U = <?= json_encode(BASE_URL . '/payroll/driver-pay/detail.php?s=', JSON_HEX_TAG) ?>, R = <?= json_encode($fp !== '' ? bp_date($fp) : $n . ($n === 1 ? ' pay period' : ' pay periods'), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
   var g = function (i) { return document.getElementById(i); }, T = g("anKT"), H = T.innerHTML, t = g("anKD");
   function cell(tr, v, c) { var d = tr.insertCell(); d.textContent = v; if (c) d.className = c; return d; }
   function back() { g("anKDS").hidden = true; g("anKS").hidden = false; g("anKB").hidden = true; T.innerHTML = H; }
@@ -239,7 +248,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
       if (r[9]) { a = document.createElement("a"); a.className = "bp-link"; a.href = U + r[9]; a.textContent = r[0]; c.appendChild(a); }
       cell(tr, r[1], "x").title = r[10]; cell(tr, r[2], "num"); for (var j = 3; j < 9; j++) cell(tr, r[j], "num" + ((j === 7 && Math.abs(parseFloat(r[j].replace(/[^0-9.]/g, ""))) >= 0.02) || (j === 8 && r[j]) ? " bad" : ""));
     });
-    T.textContent = k.c + " "; var m = document.createElement("small"); m.textContent = k.d.length + (k.d.length === 1 ? " driver" : " drivers") + " \u00b7 " + R; T.appendChild(m);
+    T.textContent = k.c + " "; var m = document.createElement("small"); m.textContent = k.d.length + (k.d.length === 1 ? " driver" : " drivers") + " \u00b7 " + R + (k.np ? " \u00b7 not paid out: " + k.np : ""); T.appendChild(m);
     g("anKS").hidden = true; g("anKDS").hidden = false; g("anKB").hidden = false; g("anKDS").scrollTop = 0; t.style.setProperty("--an-th", t.tHead.rows[0].cells[0].offsetHeight + "px");
   }
   g("anK").addEventListener("click", function (e) { var b = e.target.closest(".an-code"); if (b) show(+b.getAttribute("data-k")); });
