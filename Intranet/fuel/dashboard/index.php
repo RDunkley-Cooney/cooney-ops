@@ -12,6 +12,7 @@ $pageTitle = 'Overview';
 $fdBuild = 'build 1865';   // shown in any error so a stale copy on the server is obvious
 ini_set('max_execution_time', 120);
 require __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/contract-fuel.php';   // broker_fuel_price_cols()
 require_page_access('fuel-dashboard');
 require_once __DIR__ . '/../../includes/ui.php';
 require_once __DIR__ . '/../../includes/fuel-table.php';        // ft_ci
@@ -91,8 +92,7 @@ $cbFrom = "FROM " . fuel_tax_src() . " t JOIN dbo.VehicleAssetInfo va ON va.Numb
                        WHEN COALESCE(NULLIF(LTRIM(RTRIM(flx.StandardName)), ''), fd.Location) LIKE '%Bran%ford%' THEN pr.BrantfordYard
                        ELSE COALESCE(pr.BellevilleYard, pr.BrantfordYard) END) END) AS Company
         FROM " . fuel_detail_src() . " fd LEFT JOIN dbo.FuelLocationXref flx ON flx.RawName = fd.Location
-        OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerYard,
-            (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerCardlock,
+        OUTER APPLY (SELECT " . broker_fuel_price_cols($pdo) . ",
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Branford Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrantfordYard,
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Belleville Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BellevilleYard,
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'FCA Monthly' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS FCAPrice) pr

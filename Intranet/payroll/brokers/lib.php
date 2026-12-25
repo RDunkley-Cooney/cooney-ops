@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../includes/contract-fuel.php';   // bp_contract_fuel*(): the union contract's own fuel prices
 // Shared helpers for the Payroll > Broker Pay pages.
 function bp_money($v, bool $blankZero = false): string {
     if ($v === null || $v === '') return '';
@@ -426,36 +427,6 @@ function bp_fuel_combine_splits(array &$sheet, array &$rec, array &$used, string
         }
         if ($best !== null) { $used[$best] = true; $sheet[$i]['match'] = $best; }
     }
-}
-/**
- * The union contract's own broker fuel prices: a unit whose local has a contract with broker rates (Local 879 from November 22, 2026: yard $0.80, cardlock $0.85)
- * pays those, not the general Broker Yard / Broker Cardlock price. [unit => [rate code => [start date => price]]], newest start first. The unit's local is the one on its latest pay sheet that has one.
- */
-function bp_contract_fuel($pdo): array {
-    static $m = null; if ($m !== null) return $m; $m = [];
-    try {
-        $by = [];
-        foreach ($pdo->query("SELECT LTRIM(RTRIM(c.LocalNo)) AS L, r.RateCode, CONVERT(varchar(10), r.EffectiveDate, 23) AS E, r.Amount FROM dbo.UnionContractRate r JOIN dbo.UnionContract c ON c.ContractID = r.ContractID
-                              WHERE r.Part = 'Broker' AND r.RateCode IN ('FUEL_YARD', 'FUEL_ROAD', 'FUEL_DEF') AND r.EffectiveDate IS NOT NULL ORDER BY r.EffectiveDate DESC")->fetchAll() as $r) $by[(string)$r['L']][trim((string)$r['RateCode'])][(string)$r['E']] = (float)$r['Amount'];
-        if (!$by) return $m;
-        foreach ($pdo->query("SELECT UPPER(LTRIM(RTRIM(Unit))) AS U, LTRIM(RTRIM(UnionLocal)) AS L FROM dbo.BrokerPaySettlement WHERE UnionLocal IS NOT NULL ORDER BY PayPeriodEnd DESC, SettlementID DESC")->fetchAll() as $r) {
-            $u = (string)$r['U']; if (!isset($seen[$u])) { $seen[$u] = 1; if (isset($by[(string)$r['L']])) $m[$u] = $by[(string)$r['L']]; }
-        }
-    } catch (Throwable $e) { $m = []; }   // no contract tables or no union local yet: the general rates
-    return $m;
-}
-/** One unit's contract price on a date, or null for the general rate. */
-function bp_contract_fuel_rate($pdo, string $unit, string $code, string $day): ?float {
-    foreach (bp_contract_fuel($pdo)[strtoupper(trim($unit))][$code] ?? [] as $from => $p) if ($day >= $from) return $p;
-    return null;
-}
-/** The same in SQL, for a query over fd (the fuel purchases): the unit's contract price on the purchase date, else $general. */
-function bp_contract_fuel_sql($pdo, string $code, string $unitExpr, string $general): string {
-    $g = [];   // units with the same price from the same date share one WHEN; newest date first
-    foreach (bp_contract_fuel($pdo) as $u => $codes) if (preg_match('/^[A-Z0-9\-]+$/', (string)$u)) foreach ($codes[$code] ?? [] as $from => $p) $g[$from][number_format($p, 4, '.', '')][] = "'" . $u . "'";
-    if (!$g) return $general; krsort($g); $w = '';
-    foreach ($g as $from => $ps) foreach ($ps as $p => $us) $w .= " WHEN fd.PurchaseDate >= CAST('" . $from . "' AS date) AND UPPER(LTRIM(RTRIM(" . $unitExpr . "))) IN (" . implode(', ', $us) . ") THEN " . $p;
-    return 'CASE' . $w . ' ELSE ' . $general . ' END';
 }
 /**
  * Adds the Broker rates in force on each pay-sheet purchase's date: DefRate (Broker Yard: DEF is always charged at it) on DEF rows, and YardRate / CardRate

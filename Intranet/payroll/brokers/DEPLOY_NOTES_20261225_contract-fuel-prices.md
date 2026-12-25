@@ -9,4 +9,4 @@ No SQL and no new grants (report_ro already reads UnionContractRate).
 2. Drag `includes`, `payroll` and `fuel` from the zip onto /var/www/intranet. Changed: includes/page-notes.php, payroll/brokers/index.php, payroll/brokers/lib.php, fuel/broker-pay-fuel.php.
 3. Check: Payroll > Broker Pay, December 19, 2026, unit 817: Broker rate 0.8000, both diesel totals $1,310.34, "no difference".
 
-Not changed: Broker Chargeback and the What-if broker pages still use the general prices for every unit.
+Broker Chargeback and the What-if broker pages follow in Intranet/fuel/broker-chargeback/DEPLOY_NOTES_20261225_contract-fuel-prices.md.

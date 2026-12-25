@@ -23,6 +23,7 @@
  * project's fuel_price_mode_expr() for 'Broker').
  */
 require __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/contract-fuel.php';   // broker_fuel_price_cols()
 require_page_access('fuel-broker-chargeback');
 $pdo = get_pdo(); // report_ro -- read-only page, no writes here at all.
 
@@ -70,8 +71,7 @@ $brokerSql = "
             SUM(CASE WHEN flx.SupplierType = 'External' THEN COALESCE(NULLIF(fd.TotalCost, 0), fd.Litres * COALESCE(NULLIF(fd.CostPerLitre, 0), pr.FCAPrice)) ELSE 0 END) AS CardlockCostCompany
         FROM " . fuel_detail_src() . " fd
         LEFT JOIN dbo.FuelLocationXref flx ON flx.RawName = fd.Location
-        OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerYard,
-            (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerCardlock,
+        OUTER APPLY (SELECT " . broker_fuel_price_cols($pdo) . ",
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Branford Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrantfordYard,
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Belleville Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BellevilleYard,
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'FCA Monthly' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS FCAPrice) pr

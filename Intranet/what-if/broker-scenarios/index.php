@@ -13,6 +13,7 @@
  * Read-only: everything goes through report_ro, nothing is written.
  */
 require __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/contract-fuel.php';   // broker_fuel_price_cols()
 require_page_access('fuel-broker-scenarios');
 $pdo = get_pdo();
 
@@ -50,8 +51,7 @@ $fuelSql = "
         FROM " . fuel_detail_src() . " fd
         JOIN dbo.VehicleAssetInfo va ON va.Number = fd.VehicleNumber AND va.Owned = 'Broker'
         LEFT JOIN dbo.FuelLocationXref flx ON flx.RawName = fd.Location
-        OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerYard,
-            (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrokerCardlock,
+        OUTER APPLY (SELECT " . broker_fuel_price_cols($pdo) . ",
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Branford Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BrantfordYard,
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Belleville Yard' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS BellevilleYard,
             (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'FCA Weekly' AND fp.StartDate <= fd.PurchaseDate ORDER BY fp.StartDate DESC) AS FCAPrice) pr

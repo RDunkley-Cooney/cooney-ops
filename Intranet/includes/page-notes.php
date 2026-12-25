@@ -292,6 +292,7 @@ A chart and table of the prices entered on the Fuel Pricing page, by location, f
 A billing-ready statement for the trucks marked Broker in Vehicle Assets. Each purchase is priced at the Broker rate for its location instead of the company rate.
 ## Reading it
 - Yard and cardlock purchases are billed at their own Broker rates.
+- A unit whose union contract sets its own fuel prices is billed at those instead (Local 879 from November 22, 2026: yard $0.80, cardlock $0.85). Fuel Summary's Broker cost and the Fuel dashboard follow the same rule.
 - Company Rate, Broker Rate and Difference show each purchase; Total Owed and Total Difference add them up per unit and period.
 - Order Fuel Surcharge and Total Recouped show what the orders already covered.
 ## Filters
@@ -301,7 +302,7 @@ Date Selections, Broker Unit, Unit Status and Domicile choose the trucks; Fuel, 
 ## What this is
 The same fuel and the same orders for the dates you pick, charged six different ways, so the plans can be compared before one is chosen. Change a setting above the table and the figures update at once; Load reads a new date range.
 ## The plans
-Today: Broker rates :: The Broker Yard and Broker Cardlock rates on Fuel Pricing, as on Broker Chargeback.
+Today: Broker rates :: The Broker Yard and Broker Cardlock rates on Fuel Pricing, or the union contract's own prices for a unit that has them, as on Broker Chargeback.
 At our cost :: What the fuel cost us: the yard rate at our yards, the price actually paid at a cardlock (the FCA price for the week of the purchase when none was recorded).
 Cost plus :: Our cost plus the cents per litre typed above.
 Surcharge rebate :: Cost plus, then a rebate. The brokers are charged our fuel cost plus the cents per litre typed under Cost plus, then given back (rebated) part of the fuel surcharge billed to customers on the orders each unit delivered, as a lower rate per litre. The box is the share of the surcharge we keep (75 means we keep 75% and give 25% back). With the surcharge we are paid, we are left with the markup plus the share we keep.
@@ -374,7 +375,7 @@ Starts from the real broker pay sheets (Payroll > Broker Pay), one per unit and 
 ## How a scenario is worked out
 Net under a scenario = net pay as paid + change in line pay - (fuel charged under the plan - fuel deducted on the sheet).
 Change in line pay :: Each payment line is matched to its order by order number (Billed Miles, Total Weight, 35 tonne minimum by default), placed in its 10-mile band, and moved by tonnes x (scenario rate - Current rate). So Current is exactly what was paid. Lines with no matching order, no miles or over 650 miles stay as paid.
-Fuel plans :: As deducted on the sheet (the Fuel deductions); Today: Broker rates (the sheet's diesel litres, yard litres at Broker Yard and road litres at Broker Cardlock on each purchase date); a flat $ per litre; a flat yard and cardlock $ per litre (add the flat plans under Scenarios). Fuel price change % moves the first two.
+Fuel plans :: As deducted on the sheet (the Fuel deductions); Today: Broker rates (the sheet's diesel litres, yard litres at Broker Yard and road litres at Broker Cardlock on each purchase date, or at the union contract's own prices for a unit that has them); a flat $ per litre; a flat yard and cardlock $ per litre (add the flat plans under Scenarios). Fuel price change % moves the first two.
 Other pay and deductions :: Hourly, bonus, weekend pay and every deduction other than fuel are as paid. Amounts are before HST.
 Adding and removing scenarios :: Open Scenarios at the top. Tick or untick the table's rate columns and fuel plans, remove ones you added, and add your own: a rate scenario is dollars per tonne added, then a percent, then another percent, in that order (rounded to the cent at each step, as the table is); a fuel plan is a flat $ per litre, a flat yard and cardlock $ per litre, or Broker rates plus $ per litre. Apply scenarios reloads the page; the choice is in the web address, so a bookmark keeps it. Current is always the base, even when it is not shown.
 ## Tables

@@ -14,6 +14,7 @@
  */
 ini_set('max_execution_time', 120);
 require __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/contract-fuel.php';   // broker_fuel_price_cols()
 require_page_access('fuel-broker-pay-scenarios');
 require __DIR__ . '/../broker-rates/rates.php';
 $pdo = get_pdo();
@@ -75,7 +76,7 @@ $rsDesc = ['cur' => 'Today\'s rates: the dollars per tonne brokers are paid now,
 $fpDescOf = function ($fpl) use ($chg) {
     $k = $fpl['k'];
     if ($k === 'sheet') return 'What payroll actually deducted from the brokers for fuel on their pay sheets.' . ($chg != 0 ? ' Moved by the fuel price change you entered.' : '');
-    if ($k === 'broker') return 'The litres on the pay sheets charged at today\'s Broker Yard and Broker Cardlock prices (from Fuel Pricing, on the day of each purchase).' . ($chg != 0 ? ' Moved by the fuel price change you entered.' : '');
+    if ($k === 'broker') return 'The litres on the pay sheets charged at today\'s Broker Yard and Broker Cardlock prices (from Fuel Pricing, on the day of each purchase), or at the union contract\'s own fuel prices for a unit that has them.' . ($chg != 0 ? ' Moved by the fuel price change you entered.' : '');
     if (strncmp($k, 'flat:', 5) === 0) return 'Every litre the broker used is charged the same flat price, whether it came from our yard or a cardlock.';
     if (strncmp($k, 'yc:', 3) === 0) return 'One flat price per litre for fuel taken at our yards and another flat price for fuel bought at cardlocks on the road.';
     return 'Today\'s Broker Yard and Broker Cardlock prices, plus a fixed amount added to every litre.';
@@ -131,8 +132,7 @@ try {
                      SUM(CASE WHEN ISNULL(f.YardQty, 0) + ISNULL(f.RoadQty, 0) = 0 THEN ISNULL(f.Litres, 0) * ISNULL(pr.BC, 0) ELSE ISNULL(f.RoadQty, 0) * ISNULL(pr.BC, 0) END) AS costr,
                      SUM(CASE WHEN pr.BY_ IS NULL OR pr.BC IS NULL THEN 1 ELSE 0 END) AS np
               FROM dbo.BrokerPayFuel f
-              OUTER APPLY (SELECT (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Yard' AND fp.StartDate <= f.PurchaseDate ORDER BY fp.StartDate DESC) AS BY_,
-                                  (SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = 'Broker Cardlock' AND fp.StartDate <= f.PurchaseDate ORDER BY fp.StartDate DESC) AS BC) pr
+              OUTER APPLY (SELECT " . broker_fuel_price_cols($pdo, '(SELECT bs.Unit FROM dbo.BrokerPaySettlement bs WHERE bs.SettlementID = f.SettlementID)', 'f.PurchaseDate', 'BY_', 'BC') . ") pr
               WHERE f.FuelType = 'Diesel' AND f.SettlementID IN ($setIn) GROUP BY f.SettlementID";
         foreach ($pdo->query($q)->fetchAll(PDO::FETCH_ASSOC) as $r) if (isset($S[(int)$r['id']])) { $x = &$S[(int)$r['id']]; $x['bY'] = (float)$r['yq']; $x['bR'] = (float)$r['rq']; $x['brokerCostY'] = (float)$r['costy']; $x['brokerCostR'] = (float)$r['costr']; $x['brokerCost'] = (float)$r['costy'] + (float)$r['costr']; $x['noPrice'] = (int)$r['np']; unset($x); }
         // 4) payment lines matched to their order, by sheet and distance band (-2 no order, -1 no miles)

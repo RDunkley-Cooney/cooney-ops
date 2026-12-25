@@ -30,6 +30,7 @@
 // JSON endpoint -- a 401 has to come back as JSON, not an HTML login-page redirect.
 define('API_ENDPOINT', true);
 require __DIR__ . '/../../../includes/functions.php';
+require_once __DIR__ . '/../../../includes/contract-fuel.php';   // broker_fuel_price_cols()
 $okKey = false; foreach (['fuel-summary', 'fuel-compare', 'fuel-broker-chargeback', 'executive-operations'] as $k) { if (user_can_access_page($k)) { $okKey = true; break; } }   // the pages that read this endpoint
 if (!$okKey) { http_response_code(403); header('Content-Type: application/json'); echo json_encode(['success' => false, 'error' => 'Not permitted']); exit; }   // a user without this page cannot read or save through its endpoint
 
@@ -85,8 +86,10 @@ const FUEL_PRICE_LOCATIONS = [
 function fuel_price_lookup_sql($fdAlias = 'fd', $alias = 'pr') {
     $cols = [];
     foreach (FUEL_PRICE_LOCATIONS as $col => $loc) {
+        if ($col === 'BrokerYard' || $col === 'BrokerCardlock') continue;   // below: a unit with a union contract has its own
         $cols[] = "(SELECT TOP (1) fp.Price FROM dbo.FuelPrice fp WHERE fp.Location = '$loc' AND fp.StartDate <= $fdAlias.PurchaseDate ORDER BY fp.StartDate DESC) AS $col";
     }
+    $cols[] = broker_fuel_price_cols(get_pdo(), "$fdAlias.VehicleNumber", "$fdAlias.PurchaseDate");
     return "OUTER APPLY (SELECT " . implode(",\n            ", $cols) . ") $alias";
 }
 // dbo.FuelPrice has one yard rate per yard (Belleville Yard / Branford Yard locations). The

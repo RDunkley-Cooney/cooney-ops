@@ -12,4 +12,4 @@ Checked with TMW's miles and tonnes for the December 5 and 19 pays: 108 of 126 p
 Billed miles and weight from OrdersReporting for every load, all brokers. The truck's trip miles (OrderLegs, loaded) show in brackets when they differ. No SQL; report_ro already reads both.
 Zip: Intranet_20261225b_load-pay-and-miles.zip, which replaces Intranet_20261225_load-pay.zip.
 Check: December 19, 2026, unit 871: order 794601 shows (trip 249) 255 miles and 39.95 tonnes.
-Open: payroll to say whether pay goes by billed or trip miles (order 793838: 69 billed, 71 trip, paid at 71-80).
+Pay goes by billed miles (Rob, 2026-12-25), as the check does. Order 793838 (69 billed, 71 trip) was paid at 71-80, one band too high.
