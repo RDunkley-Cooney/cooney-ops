@@ -1406,7 +1406,14 @@ function Save-WorkbookFiles {
     $stored = 0; $missing = 0
     foreach ($n in $names) {
         $path = Join-Path $Folder $n
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $missing++; continue }
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            # dropped in again later: Processed\ has the same name with a newer time stamp. The latest one is stored, under the name the pay was loaded with.
+            $plain = $n -replace '^(\d{8}_\d{6}_)+', ''
+            $again = @(Get-ChildItem -LiteralPath $Folder -File | Where-Object { ($_.Name -replace '^(\d{8}_\d{6}_)+', '') -eq $plain } | Sort-Object Name)
+            if ($again.Count -eq 0) { $missing++; Write-Log ("  No copy of {0} found." -f $n); continue }
+            $path = $again[-1].FullName
+            Write-Log ("  {0}: stored from {1} (dropped in again)." -f $n, $again[-1].Name)
+        }
         try {
             $bytes = [IO.File]::ReadAllBytes($path)
             $sha = [System.Security.Cryptography.SHA256]::Create()

@@ -29,4 +29,5 @@ The workbook's name, and Open workbook on the Daily rows, download the workbook 
 2. SYSTEMS-PC: rename `C:\PS1\Import-DriverPay.ps1` to `Import-DriverPay_20261225.bak`, copy the new one in, Unblock-File, run Task 27 once.
    It stores every workbook still in `Processed\` that has no copy, so older periods are filled in too. A problem here is a WARNING, never a failed import.
 3. lamp: `payroll/driver-pay/detail.php`, `payroll/driver-pay/workbook.php`, `includes/page-notes.php`.
+A workbook dropped in again (same name, newer time stamp) is stored from its latest copy, which could differ from the one first loaded.
 Check: run script 06 again; Stored says Yes. A file no longer in `Processed\` stays No and its name is not a link.
