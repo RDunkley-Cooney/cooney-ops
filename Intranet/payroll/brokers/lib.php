@@ -119,6 +119,23 @@ function bp_accessorials($pdo, array $orders): array {
     } catch (Throwable $e) { /* no accessorials table: revenue is line haul + fuel surcharge */ }
     return $out;
 }
+/** [order number => ['mi' => billed miles, 't' => tonnes, 'trip' => loaded miles on the order's legs]] from TMW, null where TMW has none. A completed order wins over an open one. */
+function bp_order_miles($pdo, array $orders): array {
+    $orders = array_values(array_unique(array_filter(array_map(fn($o) => trim((string)$o), $orders), fn($o) => bp_real_order($o) && ctype_digit($o))));
+    $out = [];
+    foreach (array_chunk($orders, 400) as $ch) {
+        $in = "('" . implode("','", $ch) . "')";   // digits only
+        try {
+            foreach ($pdo->query("SELECT LTRIM(RTRIM([Order Number])) AS O, [Order Status] AS S, [Billed Miles] AS M, [Total Weight] AS T FROM dbo.OrdersReporting WHERE [Order Number] IN $in")->fetchAll() as $r)
+                if (!isset($out[$r['O']]) || trim((string)$r['S']) === 'CMP') $out[$r['O']] = ['mi' => $r['M'] !== null ? (float)$r['M'] : null, 't' => $r['T'] !== null ? (float)$r['T'] : null, 'trip' => null];
+        } catch (Throwable $e) { error_log('broker pay miles: ' . $e->getMessage()); return []; }
+        try {
+            foreach ($pdo->query("SELECT LTRIM(RTRIM([Order Number])) AS O, SUM([Loaded Miles]) AS M FROM dbo.OrderLegs WHERE [Order Number] IN $in GROUP BY LTRIM(RTRIM([Order Number]))")->fetchAll() as $r)
+                if (isset($out[$r['O']]) && $r['M'] !== null) $out[$r['O']]['trip'] = (float)$r['M'];
+        } catch (Throwable $e) { /* no legs table: billed miles only */ }
+    }
+    return $out;
+}
 /** Line haul + fuel surcharge + accessorials; null when the order is not in TMW (no line haul). */
 function bp_tmw_revenue($lh, $fsc, float $acc = 0.0): ?float {
     if ($lh === null || $lh === '') return null;

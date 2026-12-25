@@ -13,7 +13,7 @@ $pdo = get_pdo(); $con = [];   // pay sheets checked against the union contract,
 $err = '';
 $id = (int)($_GET['id'] ?? 0);
 $tab = in_array($_GET['tab'] ?? '', ['review', 'deleted'], true) ? $_GET['tab'] : 'period';
-$periods = []; $period = ''; $rows = []; $set = null; $items = []; $carryReady = false; $carriedTot = 0.0; $fuel = []; $lines = []; $accOf = []; $review = []; $flag = []; $dupAt = [];
+$periods = []; $period = ''; $rows = []; $set = null; $items = []; $carryReady = false; $carriedTot = 0.0; $fuel = []; $lines = []; $accOf = []; $milesOf = []; $review = []; $flag = []; $dupAt = [];
 $statusF = trim((string)($_GET['status'] ?? ''));
 $stF = trim((string)($_GET['st'] ?? ''));   // Pay period tab Status filter: review, correct, contract or one status
 $qF = trim((string)($_GET['q'] ?? ''));   // Pay period tab search: unit, company, driver
@@ -75,6 +75,7 @@ try {
             $st->execute([':i' => $id]); $lines = $st->fetchAll();
             try { $con = broker_contract_checks($pdo, (string)$set['PayPeriodEnd'], (string)$set['PayPeriodEnd'], $id) ?? []; } catch (Throwable $eCn) { error_log('broker contract check: ' . $eCn->getMessage()); }
             $accOf = bp_accessorials($pdo, array_column($lines, 'OrderNumber'));   // accessorials per order, for the TMW revenue
+            $milesOf = bp_order_miles($pdo, array_column($lines, 'OrderNumber'));   // TMW miles and tonnes per order
             try { $dupO = array_column(array_filter($lines, fn($l) => (int)$l['TimesPaid'] > 1), 'OrderNumber'); if ($dupO) $dupAt = bp_paid_elsewhere($pdo, $dupO); } catch (Throwable $e6) {}   // where else an order paid more than once was paid
         }
     } elseif ($tab === 'review') {
@@ -436,19 +437,22 @@ if ($earnItems): foreach ($earnItems as $r): ?>    <tr><td><?= h($r['Item']) ?><
 <div class="bp-h">Payment lines checked against TMW <span class="dim" style="text-transform:none;letter-spacing:0;font-weight:400">(<?= count($lines) ?> lines, <?= h(bp_money($set['PaymentLinesTotal'])) ?>)</span></div>
 <?php if (!$lines): ?><p class="dim">No payment lines on this settlement.</p><?php else: ?>
 <?php
-$tG = $tH = $tB = $tW = $tT = $tRev = $tGRev = 0.0;
+$tG = $tH = $tB = $tW = $tT = $tRev = $tGRev = $tMi = $tTon = 0.0;
 foreach ($lines as $r0) {
     $tG += (float)$r0['Gross']; $tH += (float)$r0['Hourly']; $tB += (float)$r0['Bonus']; $tW += (float)$r0['Weekend']; $tT += (float)$r0['Total'];
     $t0 = bp_tmw_revenue($r0['TmwLH'], $r0['TmwFsc'], (float)($accOf[trim((string)$r0['OrderNumber'])] ?? 0));
+    $mi0 = $milesOf[trim((string)$r0['OrderNumber'])] ?? null; $tMi += (float)($mi0['mi'] ?? 0); $tTon += (float)($mi0['t'] ?? 0);
     if ($t0 !== null && $t0 > 0) { $tRev += $t0; $tGRev += (float)$r0['Gross']; }
 }
 $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== '') ? round($tT - (float)$set['PaymentLinesTotal'], 2) : 0.0;
 ?>
 <div class="table-scroll bp-fill"><table class="report-table bp-table" id="bpLines"><thead><tr>
     <th class="num">#</th><th>Order</th><th>Date</th><th>Time</th><th>From</th><th>To</th><th>Tractor</th><th>Trailer</th>
+    <th class="num" title="Billed miles on the order in TMW. The truck's trip miles show beside it when they differ">TMW Miles</th><th class="num" title="Total weight on the order in TMW">TMW Tonnes</th>
     <th class="num">Gross</th><th class="num">Hourly</th><th class="num">Bonus</th><th class="num">Weekend</th><th class="num">Total</th>
     <th>TMW Bill To</th><th>TMW Delivered</th><th class="num"><span title="TMW revenue: line haul + fuel surcharge + accessorials">TMW Revenue</span></th><th class="num" title="Gross paid divided by the order's TMW revenue (line haul + fuel surcharge + accessorials)">Pay % of Rev</th><th>TMW Tractor</th><th>Check</th><th title="Where else this order was paid">Also paid on</th><th>Note</th></tr>
     <tr class="bp-tot-h"><th data-nosort colspan="8">Total (<?= count($lines) ?> lines)</th>
+    <th class="num" data-nosort><?= $tMi > 0 ? number_format($tMi) : '' ?></th><th class="num" data-nosort><?= $tTon > 0 ? number_format($tTon, 2) : '' ?></th>
     <th class="num" data-nosort><?= h(bp_money($tG)) ?></th><th class="num" data-nosort><?= h(bp_money($tH)) ?></th><th class="num" data-nosort><?= h(bp_money($tB)) ?></th><th class="num" data-nosort><?= h(bp_money($tW)) ?></th>
     <th class="num<?= $tDiff != 0.0 ? ' bad' : '' ?>" data-nosort><?= h(bp_money($tT)) ?></th>
     <th data-nosort colspan="2"></th><th class="num" data-nosort><?= $tRev > 0 ? h(bp_money($tRev)) : '' ?></th><th class="num" data-nosort><?= $tRev > 0 ? h(number_format($tGRev / $tRev * 100, 1)) . '%' : '' ?></th>
@@ -456,7 +460,8 @@ $tDiff = ($set['PaymentLinesTotal'] !== null && $set['PaymentLinesTotal'] !== ''
 <?php foreach ($lines as $r): ?>
     <tr><td class="num"><?= h($r['LineNum']) ?></td><td><?= h($r['OrderNumber']) ?></td>
         <td data-v="<?= h(substr((string)$r['OrderDate'], 0, 10)) ?>"><?= h(bp_date($r['OrderDate'], false)) ?></td><td><?= h(bp_time($r['OrderDate'])) ?></td>
-        <td><?= h($r['ShipCity']) ?></td><td><?= h($r['ConsCity']) ?></td><td><?= h($r['Tractor']) ?></td><td><?= h($r['Trailer']) ?></td>
+        <td><?= h($r['ShipCity']) ?></td><td><?= h($r['ConsCity']) ?></td><td><?= h($r['Tractor']) ?></td><td><?= h($r['Trailer']) ?></td><?php $mt = $milesOf[trim((string)$r['OrderNumber'])] ?? null; $mi = $mt['mi'] ?? null; $trip = $mt['trip'] ?? null; $td = $mi !== null && $trip !== null && $trip > 0 && abs($trip - $mi) >= 1; ?>
+        <td class="num" data-v="<?= $mi !== null ? $mi : '' ?>"<?= $td ? ' title="' . h(number_format($mi) . ' billed miles, ' . number_format($trip) . ' miles on the truck\'s trip in TMW') . '"' : '' ?>><?= $td ? '<span class="dim">(trip ' . number_format($trip) . ')</span> ' : '' ?><?= $mi !== null ? number_format($mi) : '' ?></td><td class="num"><?= ($mt['t'] ?? 0) > 0 ? number_format($mt['t'], 2) : '' ?></td>
         <td class="num"><?= h(bp_money($r['Gross'], true)) ?></td><td class="num"><?= h(bp_money($r['Hourly'], true)) ?></td><td class="num"><?= h(bp_money($r['Bonus'], true)) ?></td><td class="num"><?= h(bp_money($r['Weekend'], true)) ?></td><td class="num"><?= h(bp_money($r['Total'])) ?></td>
         <td><?= h($r['BillTo']) ?></td><td data-v="<?= h($r['TmwDate']) ?>"><?= h(bp_date($r['TmwDate'], false)) ?></td><?php $acc = (float)($accOf[trim((string)$r['OrderNumber'])] ?? 0); $tr = bp_tmw_revenue($r['TmwLH'], $r['TmwFsc'], $acc); $rev = ($tr !== null && $tr > 0) ? $tr : null; ?>
         <td class="num" data-v="<?= $tr !== null ? round($tr, 2) : '' ?>"<?= $tr !== null ? ' title="' . h('Line haul ' . bp_money($r['TmwLH']) . ' + fuel surcharge ' . bp_money($r['TmwFsc']) . ' + accessorials ' . bp_money($acc)) . '"' : '' ?>><?= $tr !== null ? h(bp_money($tr)) : '' ?></td>
