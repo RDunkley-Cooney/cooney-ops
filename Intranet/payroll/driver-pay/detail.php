@@ -161,7 +161,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <div class="dt-two<?= $jr ? '' : ' dt-one' ?>">
 <div class="fx-card"><div class="dt-h"><span>Pay lines: workbook against Paymate</span><button type="button" class="fs-xb dt-xb">Expand</button></div>
 <?php if (!$items): ?><p class="dim" style="margin:2px 0">None.</p><?php else: ?>
-<div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Pay code</th><th class="num">Workbook qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Paymate qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Difference</th><th>Status</th></tr>
+<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Pay code</th><th class="num">Workbook qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Paymate qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Difference</th><th>Status</th></tr>
     <tr class="bp-total"><td>Total</td><td></td><td></td><td class="num"><?= h(m($tw)) ?></td><td></td><td></td><td class="num"><?= h(m($tj)) ?></td><td class="num"><?= h(m($tw - $tj)) ?></td><td></td></tr></thead><tbody>
 <?php foreach ($items as $i): ?>
     <tr class="<?= ($i['Status'] === 'OK' || $nonCash($i['PayCode'])) ? '' : 'bad' ?>"><td><?= h(trim($i['PayCode'])) ?></td><td class="num"><?= q($i['WorkbookQty']) ?></td><td class="num"><?= h(m($i['WorkbookRate'])) ?></td><td class="num"><?= h(m($i['WorkbookAmount'])) ?></td><td class="num"><?= q($i['JournalQty']) ?></td><td class="num"><?= h(m($i['JournalRate'])) ?></td><td class="num"><?= h(m($i['JournalAmount'])) ?></td><td class="num"><?= $nonCash($i['PayCode']) ? '' : h(m($i['AmountDiff'])) ?></td><td><?= $nonCash($i['PayCode']) ? '<span class="dim" title="Set on Lists > Payroll > Codes: Paymate adds this to the earnings but it is not paid out, so it is left out of the total">Not paid out</span>' : h($i['Status']) ?></td></tr>
@@ -172,13 +172,13 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 </div>
 <?php if ($jr): ?>
 <div class="fx-card"><div class="dt-h"><span>Deductions (Paymate journal)</span><button type="button" class="fs-xb dt-xb">Expand</button></div>
-<div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Code</th><th class="num">Rate</th><th class="num">Amount</th></tr>
+<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Code</th><th class="num">Rate</th><th class="num">Amount</th></tr>
     <tr class="bp-total"><td>Total deductions</td><td></td><td class="num"><?= h(m($jr['TotalDeductions'])) ?></td></tr></thead><tbody>
 <?php foreach ($ded as $l): ?>
     <tr><td style="white-space:normal"><?= h(trim($l['Code'])) ?><?php if ((float)$l['Amount'] < 0 && ($w = dp_reimb_what((string)$l['Code'])) !== ''): ?> <span class="dim">&middot; <?= h($w) ?>, added to net pay</span><?php endif; ?></td><td class="num"><?= h(m($l['Rate'])) ?></td><td class="num"><?= h(m($l['Amount'])) ?></td></tr>
 <?php endforeach; ?>
-    <tr><td>Total payments</td><td></td><td class="num"><?= h(m($jr['TotalPayments'])) ?></td></tr>
-    <tr class="bp-total"><td>Net pay</td><td></td><td class="num"><?= h(m($jr['NetPay'])) ?></td></tr>
+    <tr class="keep"><td>Total payments</td><td></td><td class="num"><?= h(m($jr['TotalPayments'])) ?></td></tr>
+    <tr class="bp-total keep"><td>Net pay</td><td></td><td class="num"><?= h(m($jr['NetPay'])) ?></td></tr>
 </tbody></table></div>
 <p class="dt-note">Vacation accrued <?= h(m($jr['VacAccrued'])) ?>, paid <?= h(m($jr['VacPaid'])) ?>, owed <?= h(m($jr['VacOwed'])) ?>. EI hours <?= q($jr['EIHours']) ?>.</p>
 </div>
@@ -189,9 +189,9 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <?php elseif ($pc): $cu = BASE_URL . '/payroll/contracts/?c=' . $pc['cid']; ?>
 <div class="fx-card dt-con"><div class="dt-h"><span>Contract check: Local <?= h($pc['local']) ?> <small><?= $pc['assumed'] ? 'no local on the workbook, checked as a West driver &middot; ' : '' ?><?= $pc['journal'] ? '' : 'not in Paymate yet, so the workbook is checked &middot; ' ?><a href="<?= h($cu) ?>">Open the contract</a></small></span><?php if ($pc['lines']): ?><button type="button" class="fs-xb dt-xb">Expand</button><?php endif; ?></div>
 <?php if ($pc['early']): ?><p class="dt-note"><?= $pc['from'] !== '' ? 'The contract\'s rates start ' . h(date('D, M j, Y', strtotime($pc['from']))) . ', after this pay period, so it is not checked.' : 'The contract has no driver rates yet.' ?></p>
-<?php else: ?><div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Rule</th><th>Clause</th><th>Contract</th><th>Paid</th><th>Result</th><th>Note</th></tr></thead><tbody>
+<?php else: ?><div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Rule</th><th data-t="text">Clause</th><th>Contract</th><th>Paid</th><th>Result</th><th>Note</th></tr></thead><tbody>
 <?php foreach ($pc['lines'] as $l): ?>
-    <tr><td><?= h($l[0]) ?></td><td><a href="<?= h($cu . '&q=' . urlencode(preg_replace('/[^0-9.].*$/', '', $l[1]))) ?>"><?= h(preg_replace('/^([0-9.]+) [A-Z].*$/', '$1', $l[1])) ?></a></td><td><?= h($l[2]) ?></td><td class="wrap"><?= h($l[3]) ?></td><td><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="wrap"><?= h($l[5]) ?></td></tr>
+    <tr><td><?= h($l[0]) ?></td><td><a href="<?= h($cu . '&q=' . urlencode(preg_replace('/[^0-9.].*$/', '', $l[1]))) ?>"><?= h(preg_replace('/^([0-9.]+) [A-Z].*$/', '$1', $l[1])) ?></a></td><td><?= h($l[2]) ?></td><td class="wrap"><?= h($l[3]) ?></td><td data-s="<?= array_search($l[4], ['below', 'check', 'above', 'info', 'ok'], true) ?>"><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="wrap"><?= h($l[5]) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <p class="dt-note">Not checked, because the pay data doesn't show it: layovers, meals, drops and hooks, inspections, bereavement and safety shoes.</p><?php endif; ?>
@@ -199,9 +199,9 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <?php endif; ?>
 <?php if ($days): ?>
 <div class="fx-card dt-days"><div class="dt-h"><span>Daily rows from the workbook <small><?= count($days) ?> days</small></span><button type="button" class="fs-xb dt-xb">Expand</button></div>
-<div class="dt-sc"><table class="report-table bp-table"><thead><tr><th>Date</th><th class="num">Hours</th><th class="num">Training</th><th class="num">Stat</th><th class="num">CDN mi</th><th class="num">CDN loaded</th><th class="num">CDN empty</th><th class="num">US mi</th><th class="num">US loaded</th><th class="num">US empty</th><th class="num">B-train mi</th><th class="num">Unloads</th><th class="num">Border</th><th class="num">Wash</th><th class="num">Wkend &lt;6</th><th class="num">Wkend &gt;6</th><th>Note</th></tr></thead><tbody>
+<div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Date</th><th class="num">Hours</th><th class="num">Training</th><th class="num">Stat</th><th class="num">CDN mi</th><th class="num">CDN loaded</th><th class="num">CDN empty</th><th class="num">US mi</th><th class="num">US loaded</th><th class="num">US empty</th><th class="num">B-train mi</th><th class="num">Unloads</th><th class="num">Border</th><th class="num">Wash</th><th class="num">Wkend &lt;6</th><th class="num">Wkend &gt;6</th><th>Note</th></tr></thead><tbody>
 <?php foreach ($days as $d): ?>
-    <tr><td><?= h(date('D, M j', strtotime(d10($d['WorkDate'])))) ?></td><?php foreach (['Hours','TrainingHours','StatHours','CdnMiles','CdnLoadedMiles','CdnEmptyMiles','UsMiles','UsLoadedMiles','UsEmptyMiles','BTrainMiles','TankUnloads','BorderCrossings','TruckWash','WeekendUnder6','WeekendOver6'] as $c): ?><td class="num"><?= q($d[$c]) ?></td><?php endforeach; ?><td><?= h($d['Note']) ?></td></tr>
+    <tr><td data-s="<?= h(str_replace('-', '', d10($d['WorkDate']))) ?>"><?= h(date('D, M j', strtotime(d10($d['WorkDate'])))) ?></td><?php foreach (['Hours','TrainingHours','StatHours','CdnMiles','CdnLoadedMiles','CdnEmptyMiles','UsMiles','UsLoadedMiles','UsEmptyMiles','BTrainMiles','TankUnloads','BorderCrossings','TruckWash','WeekendUnder6','WeekendOver6'] as $c): ?><td class="num"><?= q($d[$c]) ?></td><?php endforeach; ?><td><?= h($d['Note']) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div></div>
 <?php endif; ?>
@@ -241,4 +241,5 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 </script>
 <?php endif; ?>
 <?php payroll_shell_end(); ?>
+<script src="<?= BASE_URL ?>/assets/table-sort.js?v=<?= (int)@filemtime(__DIR__ . '/../../assets/table-sort.js') ?>"></script>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>

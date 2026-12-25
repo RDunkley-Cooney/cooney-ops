@@ -55,9 +55,9 @@ $periodTable = function (array $list, string $first) use ($start) {
     $cols = []; $rows = [];
     foreach ($list as $r) { $cols[$r['Period']] = $r['Eff']; $k = $r['RateCode'] . '|' . $r['Title']; if (!isset($rows[$k])) $rows[$k] = ['t' => $r['Title'], 'cl' => $r['ClauseNo'], 'note' => '', 'v' => []]; $rows[$k]['v'][$r['Period']] = uc_amount($r['Amount'], $r['MilesFrom'] !== null ? 'each' : $r['Unit']); if ($r['Note']) $rows[$k]['note'] = $r['Note']; }
     $band = $list[0]['MilesFrom'] !== null;
-    echo '<table class="report-table uc-t"><thead><tr><th>' . h($first) . '</th>';
+    echo '<table class="report-table uc-t js-sort"><thead><tr><th>' . h($first) . '</th>';
     foreach ($cols as $p => $d) echo '<th class="n">' . h($p) . '<small>' . h($p === 'Previous' ? 'Before this contract' : $start($d)) . '</small></th>';
-    echo ($band ? '' : '<th>Clause</th>') . '<th>Note</th></tr></thead><tbody>';
+    echo ($band ? '' : '<th data-t="text">Clause</th>') . '<th>Note</th></tr></thead><tbody>';
     foreach ($rows as $r) { echo '<tr><td>' . h($r['t']) . '</td>'; foreach ($cols as $p => $d) echo '<td class="n">' . h($r['v'][$p] ?? '') . '</td>'; echo ($band ? '' : '<td>' . h($r['cl']) . '</td>') . '<td class="dim">' . h($r['note']) . '</td></tr>'; }
     echo '</tbody></table>';
 };
@@ -97,7 +97,7 @@ $periodTable = function (array $list, string $first) use ($start) {
 <?php elseif ($tab === 'docs'): ?>
 <div class="fx-card uc-main">
   <h3>Copies of the contract</h3>
-  <?php if (!$docs): ?><p class="uc-m">No PDF has been added yet.</p><?php else: ?><table class="report-table uc-t"><thead><tr><th>Document</th><th>File</th><th class="n">Size</th><th>Added</th><th>By</th><th></th></tr></thead><tbody><?php foreach ($docs as $d): ?><tr><td><a href="doc.php?id=<?= (int)$d['DocID'] ?>" download><?= h($d['Title']) ?></a><?= (int)$d['IsCurrent'] ? '' : ' <span class="dim">(retired)</span>' ?></td><td class="dim"><?= h($d['FileName']) ?></td><td class="n"><?= number_format($d['SizeBytes'] / 1024) ?> KB</td><td><?= h(uc_date($d['At'])) ?></td><td><?= h($d['UploadedBy']) ?></td><td><?php if ((int)$d['IsCurrent']): ?><form method="post" action="doc-save.php" onsubmit="return confirm('Retire this copy? It is kept, but no longer shown as current.');"><input type="hidden" name="c" value="<?= $cid ?>"><input type="hidden" name="do" value="retire"><input type="hidden" name="doc" value="<?= (int)$d['DocID'] ?>"><button class="uc-b l" type="submit">Retire</button></form><?php endif; ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+  <?php if (!$docs): ?><p class="uc-m">No PDF has been added yet.</p><?php else: ?><table class="report-table uc-t js-sort"><thead><tr><th>Document</th><th>File</th><th class="n">Size</th><th>Added</th><th>By</th><th></th></tr></thead><tbody><?php foreach ($docs as $d): ?><tr><td><a href="doc.php?id=<?= (int)$d['DocID'] ?>" download><?= h($d['Title']) ?></a><?= (int)$d['IsCurrent'] ? '' : ' <span class="dim">(retired)</span>' ?></td><td class="dim"><?= h($d['FileName']) ?></td><td class="n"><?= number_format($d['SizeBytes'] / 1024) ?> KB</td><td data-s="<?= h(str_replace('-', '', (string)$d['At'])) ?>"><?= h(uc_date($d['At'])) ?></td><td><?= h($d['UploadedBy']) ?></td><td><?php if ((int)$d['IsCurrent']): ?><form method="post" action="doc-save.php" onsubmit="return confirm('Retire this copy? It is kept, but no longer shown as current.');"><input type="hidden" name="c" value="<?= $cid ?>"><input type="hidden" name="do" value="retire"><input type="hidden" name="doc" value="<?= (int)$d['DocID'] ?>"><button class="uc-b l" type="submit">Retire</button></form><?php endif; ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
   <h3>Add a PDF</h3>
   <form class="uc-f" method="post" action="doc-save.php" enctype="multipart/form-data"><input type="hidden" name="c" value="<?= $cid ?>"><input type="hidden" name="do" value="upload">
     <label for="uf">File (PDF, 15 MB or less)</label><input id="uf" type="file" name="file" accept="application/pdf,.pdf" required>
@@ -110,12 +110,13 @@ $periodTable = function (array $list, string $first) use ($start) {
 <div class="fx-card uc-main">
   <?php if (!$list): ?><p class="uc-m">This contract has no rates here.</p><?php endif; ?>
   <?php if ($per): ?><h3>Hourly and mileage rates</h3><?php $periodTable($per, 'Rate'); endif; ?>
-  <?php if ($one): ?><h3><?= $tab === 'driver' ? 'Other pay rules' : 'Rates, fuel and deductions' ?></h3><table class="report-table uc-t"><thead><tr><th>Item</th><th class="n">Amount</th><th>Clause</th><th>Note</th></tr></thead><tbody><?php foreach ($one as $r): ?><tr><td><?= h($r['Title']) ?></td><td class="n"><?= h(uc_amount($r['Amount'], $r['Unit'])) ?></td><td><?= h($r['ClauseNo']) ?></td><td class="dim"><?= h($r['Note']) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+  <?php if ($one): ?><h3><?= $tab === 'driver' ? 'Other pay rules' : 'Rates, fuel and deductions' ?></h3><table class="report-table uc-t js-sort"><thead><tr><th>Item</th><th class="n">Amount</th><th data-t="text">Clause</th><th>Note</th></tr></thead><tbody><?php foreach ($one as $r): ?><tr><td><?= h($r['Title']) ?></td><td class="n"><?= h(uc_amount($r['Amount'], $r['Unit'])) ?></td><td><?= h($r['ClauseNo']) ?></td><td class="dim"><?= h($r['Note']) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
   <?php if ($band): ?><h3>Load rates, $ per tonne by distance</h3><?php $periodTable($band, 'Distance'); endif; ?>
 </div>
 <?php endif; ?>
 <?php endif; ?>
 <?php payroll_shell_end(); ?>
+<script src="<?= BASE_URL ?>/assets/table-sort.js?v=<?= (int)@filemtime(__DIR__ . '/../../assets/table-sort.js') ?>"></script>
 <script>
 (function () {
   var c = document.getElementById('ucC'); if (c) c.onchange = function () { location.href = '?c=' + c.value + '&t=<?= h($tab) ?>'; };

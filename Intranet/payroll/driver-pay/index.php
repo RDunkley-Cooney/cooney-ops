@@ -136,7 +136,7 @@ payroll_shell_head('Driver Pay', $ctl);
     <table id="tbl" class="report-table"><thead><tr>
       <th data-k="pe" id="thPe">Pay period</th><th data-k="name">Driver</th><th data-k="term">Terminal</th><th data-k="wb">Workbook</th><th data-k="div">Division</th><th data-k="emp">Employee #</th>
       <th data-k="wt" class="n">Workbook total</th><th data-k="jt" class="n">Paymate total</th><th data-k="diff" class="n">Difference</th>
-      <th data-k="ded" class="n">Deductions</th><th data-k="net" class="n">Net pay</th><th data-k="status">Status</th><?php if ($conAny): ?><th title="Pay against the union contract. Open the driver to see each rule">Contract</th><?php endif; ?><th data-k="revOk" title="Tick when you have checked this driver's pay">Reviewed</th><th data-k="note">Additions</th></tr></thead><tbody></tbody></table>
+      <th data-k="ded" class="n">Deductions</th><th data-k="net" class="n">Net pay</th><th data-k="status">Status</th><?php if ($conAny): ?><th data-k="conS" title="Pay against the union contract. Open the driver to see each rule">Contract</th><?php endif; ?><th data-k="revOk" title="Tick when you have checked this driver's pay">Reviewed</th><th data-k="note">Additions</th></tr></thead><tbody></tbody></table>
     <div class="empty-state" id="empty" style="display:none">No drivers match.</div>
   <?php endif; ?>
   </div></div>
@@ -166,6 +166,7 @@ payroll_shell_head('Driver Pay', $ctl);
   function href(r) { return 'detail.php?' + (r.sid ? 's=' + r.sid : 'j=' + r.jid); }
   var CON = <?= $conAny ? 'true' : 'false' ?>;
   function conBad(r) { return !!r.con && (r.con[1] + r.con[2]) > 0; }
+  ALL.forEach(function (r) { r.conS = r.con ? -(r.con[1] * 100 + r.con[2]) : null; });   // sorts the most to look at first, drivers with no contract last
   function conPill(r) { if (!r.con) return ''; var b = r.con[1], c = r.con[2]; return '<a class="dl" style="text-decoration:none" href="' + href(r) + '" title="Local ' + esc(r.con[0]) + ' contract"><span class="sp ' + (b ? 'bad' : c ? 'warn' : 'ok') + '">' + (b ? b + ' below' + (c ? ', ' + c + ' to look at' : '') : c ? c + ' to look at' : 'OK') + '</span></a>'; }
   function passes(r, skip) {
     var st = $('fSt').value, tm = $('fTm').value, dv = $('fDiv').value, wb = $('fWb').value, q = $('fQ').value.trim().toLowerCase();
@@ -173,6 +174,7 @@ payroll_shell_head('Driver Pay', $ctl);
     if (skip !== 'Tm' && tm && r.term !== tm) return false; if (skip !== 'Dv' && dv && r.div !== dv) return false; if (wb && r.wb !== wb) return false;
     return !q || (r.name + ' ' + r.emp + ' ' + r.tmw).toLowerCase().indexOf(q) >= 0;
   }
+  var SK = ['', 'n', 'wt', 'jt', 'd', 'look'], sumSort = {};   // tile headers: column -> what it sorts by; sumSort[tile] = [column, direction]
   var SUMS = { Tm: ['term', 'fTm'], Dv: ['div', 'fDiv'], St: ['status', 'fSt'] };
   function dol(v) { return '$' + Math.round(v).toLocaleString('en-CA'); }   // whole dollars: the tiles are narrow
   function summaries() {   // By terminal / division / status: the drivers that pass every filter except that one; click a row to filter by it (click again, or All, to clear)
@@ -180,7 +182,9 @@ payroll_shell_head('Driver Pay', $ctl);
       var f = SUMS[k][0], sel = $(SUMS[k][1]), g = {}, tot = { n: 0, wt: 0, jt: 0, look: 0 };
       function add(o, r) { o.n++; o.wt += r.wt || 0; o.jt += r.jt || 0; if (!isOk(r.status) && r.status !== 'Nothing to pay' && !r.revOk) o.look++; }
       ALL.forEach(function (r) { if (!passes(r, k)) return; var v = r[f] || '(none)'; add(g[v] || (g[v] = { n: 0, wt: 0, jt: 0, look: 0 }), r); add(tot, r); });
-      var keys = Object.keys(g).sort(function (a, b) { return g[b].n - g[a].n || a.localeCompare(b); }), cur = sel.value;
+      var keys = Object.keys(g).sort(function (a, b) { return g[b].n - g[a].n || a.localeCompare(b); }), cur = sel.value, ss = sumSort[k];
+      if (ss) keys.sort(function (a, b) { function v(o) { return ss[0] === 4 ? Math.round((o.wt - o.jt) * 100) : o[SK[ss[0]]]; } return (ss[0] === 0 ? a.localeCompare(b) : v(g[a]) - v(g[b])) * ss[1] || a.localeCompare(b); });
+      [].forEach.call($('dps' + k).tHead.rows[0].cells, function (th, i) { th.classList.toggle('sorted', !!ss && ss[0] === i); th.classList.toggle('desc', !!ss && ss[0] === i && ss[1] < 0); });
       function line(label, o, v, on, cls) { var d = Math.round((o.wt - o.jt) * 100) / 100;
         return '<tr data-v="' + esc(v) + '" class="' + (on ? 'on ' : '') + (cls || '') + '"><td title="' + esc(label) + '">' + esc(label) + '</td><td class="n">' + o.n + '</td><td class="n">' + dol(o.wt) + '</td><td class="n">' + dol(o.jt) + '</td><td class="n' + (Math.abs(d) >= 0.02 ? ' diff bad' : '') + '">' + money(d) + '</td><td class="n' + (o.look ? ' diff bad' : '') + '">' + (o.look || '') + '</td></tr>'; }
       var h = line(k === 'Tm' ? 'All terminals' : k === 'Dv' ? 'All divisions' : 'All statuses', tot, '', cur === '', 'dp-all');
@@ -200,6 +204,7 @@ payroll_shell_head('Driver Pay', $ctl);
     if (tr.classList.contains('dp-all') && v === '' || (v === '' && tr.querySelector('td') && /^All /.test(tr.querySelector('td').textContent))) { ['fTm', 'fDiv', 'fSt'].forEach(function (id) { $(id).value = ''; }); render(); return; }   // an All row lists everything again
     sel.value = (sel.value === v) ? '' : v; if (sel.value !== v && v !== '') sel.value = ''; render();
   }); });
+  Object.keys(SUMS).forEach(function (k) { [].forEach.call($('dps' + k).tHead.rows[0].cells, function (th, i) { th.style.cursor = 'pointer'; th.addEventListener('click', function () { var s = sumSort[k]; sumSort[k] = s && s[0] === i ? [i, -s[1]] : [i, i === 0 ? 1 : -1]; summaries(); }); }); });   // the All / Needs review rows stay on top
   function render() {
     var st = $('fSt').value, tm = $('fTm').value, dv = $('fDiv').value, wb = $('fWb').value, q = $('fQ').value.trim().toLowerCase();
     view = ALL.filter(function (r) {

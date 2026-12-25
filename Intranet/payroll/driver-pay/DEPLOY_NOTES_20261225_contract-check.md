@@ -4,10 +4,11 @@ Company driver pay against the union contract (dbo.UnionContractRate, sql/285-28
 ## Files (on lamp, /var/www/intranet)
 - New: `includes/pay-contract.php` (the rules)
 - Changed: `includes/page-notes.php`, `payroll/driver-pay/index.php` (Contract column, Contract check row under By status), `payroll/driver-pay/detail.php` (Contract check section), `payroll/contracts/index.php` (opens on a clause with ?q=24.1)
+- New: `assets/table-sort.js` (sortable headers for tables with class `js-sort`: the driver's pay page and the contract rate and document tables)
 
 ## Deploy
 1. Compare the live `payroll/driver-pay/index.php` and `detail.php` with the repo before replacing them. Keep the live copies as the backup.
-2. Drag the `includes` and `payroll` folders onto /var/www/intranet.
+2. Drag the `assets`, `includes` and `payroll` folders onto /var/www/intranet.
 3. Open Driver Pay, a pay period ending December 5, 2026 or later: West drivers have a Contract result.
 
 ## Good to know
