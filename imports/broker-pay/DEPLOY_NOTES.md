@@ -118,3 +118,11 @@ Checked on the September 26 workbook (22 units, 327 payment lines, net pay $110,
 
 Already-loaded pay periods have no costs. To fill them, delete the period and re-import (the query is at the bottom
 of 01b).
+
+## Union local (2026-12-25)
+`BrokerPaySettlement.UnionLocal` holds the number from the "Local 879" side note on each unit's sheet, for the contract checks on Broker Pay.
+1. SSMS: `04_BrokerPay_AddUnionLocal.sql`.
+2. SYSTEMS-PC: rename `C:\PS1\Import-BrokerPay.ps1` to `Import-BrokerPay_20261225.bak`, copy the new one in, Unblock-File.
+3. Copy the workbooks for the pay periods ending December 5 and 19, 2026 from `Processed\` back into `C:\Imports\BrokerPay` and run Task 23. They log as Duplicate (nothing loads twice) with "Union local saved for N unit(s)".
+4. Run script 04 again: WithLocal is filled in. A unit whose sheet has no number after Local stays empty and is named in the log.
+

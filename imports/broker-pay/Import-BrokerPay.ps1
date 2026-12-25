@@ -41,8 +41,9 @@
                  Weekend, Total) down to the first row with no order number.
                  Text typed in an amount cell ("Cancelled Dec 29",
                  "* Tripsheet not submitted") is kept as the line's Note.
-      The side notes in columns O onward (union local, repayment schedules)
-      are not imported.
+      union local "Local 879" in the side notes (columns O onward), saved
+                 as UnionLocal (2026-12-25, script 04). The other side notes
+                 (repayment schedules) are not imported.
 
     The file FAILS and nothing is saved when: a unit sheet has no pay period
     end date or no payments table, a formula has no saved value, or the
@@ -53,7 +54,8 @@
       - unit on the sheet <> sheet name; pay period differs between sheets
         or from the file name
     Duplicate: a unit + pay period already loaded is skipped (WARNING); the
-    others in the file still load. A re-dropped file loads nothing.
+    others in the file still load. A re-dropped file loads nothing, but fills
+    in the union local of settlements that have none (2026-12-25).
     Carried forward: a unit sheet identical to the unit's previous loaded
     settlement (same driver, totals, payment lines and fuel; a sheet payroll
     didn't clear) is loaded with a WARNING and reviewed on the intranet
@@ -337,6 +339,14 @@ function Get-WorkbookSheets {
 # sheet can't be read.
 # ----------------------------------------------------------------------------
 
+function Get-UnionLocal {
+    # "Local 879" in the side notes, column O onward: returns "879". $null when the note has no number ("Local  ") or isn't there.
+    param($Sheet)
+    $f = Find-Label $Sheet '(?i)^local\s*#?\s*\d{1,5}$' 1 0 15 0
+    if (-not $f) { return $null }
+    return (([string](Get-Cell $Sheet $f.Row $f.Col)) -replace '\D', '')
+}
+
 function Read-UnitSheet {
     param($Sheet, [string]$FileName)
 
@@ -386,6 +396,7 @@ function Read-UnitSheet {
         FuelYardPrice = $null; FuelRoadPrice = $null; DEFPrice = $null
         FuelYardCost = $null; FuelRoadCost = $null; DEFCost = $null
         PaymentLines = 0; PaymentLinesTotal = $null; SheetName = $name
+        UnionLocal = (Get-UnionLocal $Sheet)
     }
     $items = New-Object System.Collections.Generic.List[object]
     $lines = New-Object System.Collections.Generic.List[object]
@@ -932,6 +943,30 @@ function Convert-XlsToXlsx {
     }
 }
 
+function Save-UnionLocals {
+    # Fills BrokerPaySettlement.UnionLocal where it is still empty, for the units just loaded and for those already loaded, so
+    # dropping an older workbook in again adds its locals. Never overwrites one. A problem here is a WARNING, never a failed import.
+    param($Connection, $Units, [string]$FileName)
+    try {
+        $cmd = $Connection.CreateCommand()
+        $cmd.CommandText = "SELECT CASE WHEN COL_LENGTH('$SettlementTable', 'UnionLocal') IS NULL THEN 0 ELSE 1 END;"
+        if ([int]$cmd.ExecuteScalar() -ne 1) { Write-Log "  Union local not saved: run 04_BrokerPay_AddUnionLocal.sql first."; return }
+        $set = 0; $none = New-Object System.Collections.Generic.List[string]
+        foreach ($u in $Units) {
+            $s = $u.Settlement
+            if (-not $s.UnionLocal) { $none.Add($s.Unit); continue }
+            $cmd = $Connection.CreateCommand()
+            $cmd.CommandText = "UPDATE $SettlementTable SET UnionLocal = @L WHERE PayPeriodEnd = @P AND Unit = @U AND UnionLocal IS NULL;"
+            Add-SqlParam $cmd "@L" ([System.Data.SqlDbType]::VarChar) (Cut $s.UnionLocal 10) 10
+            Add-SqlParam $cmd "@P" ([System.Data.SqlDbType]::Date) $s.PayPeriodEnd
+            Add-SqlParam $cmd "@U" ([System.Data.SqlDbType]::VarChar) (Cut $s.Unit 10) 10
+            $set += [int]$cmd.ExecuteNonQuery()
+        }
+        Write-Log ("  Union local saved for {0} unit(s).{1}" -f $set, $(if ($none.Count -gt 0) { " No local on the sheet: " + ($none -join ', ') + "." } else { "" }))
+    }
+    catch { Write-Warning ("{0} -- union locals were not saved (the pay itself is not affected): {1}" -f $FileName, $_.Exception.Message) }
+}
+
 function Import-BrokerPayFile {
     # $StoredName: the name the file is filed under in Processed\ / Failed\
     # (yyyyMMdd_HHmmss_<name>), saved as SourceFile so it points at a real file.
@@ -1106,6 +1141,7 @@ SELECT CAST(SCOPE_IDENTITY() AS int);
                 throw
             }
         }
+        Save-UnionLocals -Connection $Connection -Units $wb.Units -FileName $fileName
         if ($loaded -eq 0 -and ($dupes + $(if ($SkipRepeats) { $repeats } else { 0 })) -gt 0) { $status = "Duplicate" }
     }
     catch {
