@@ -99,6 +99,9 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 .an-grid > .fx-card { flex: none !important; min-width: 0; display: flex; flex-direction: column; padding: 8px 10px; height: var(--an-h); box-sizing: border-box; overflow: hidden; }
 .an-grid.has-open > .fx-card:not(.open) { display: none; }
 .an-grid > .fx-card.open { grid-column: 1 / -1; height: max(420px, calc(100vh - 250px)); }
+.fx-fit > .an-grid { flex: 1 1 0; min-height: 0; margin-bottom: 3px; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }   /* the four tiles share the room down to the bottom of the menu */
+.fx-fit > .an-grid > .fx-card, .fx-fit > .an-grid > .fx-card.open { height: auto; min-height: 0; }
+.fx-fit > .an-grid.has-open { grid-template-rows: minmax(0, 1fr); }
 .an-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 700 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--navy, #0e1a2e); min-height: 26px; margin: 0 0 4px; }
 .an-h small { font-weight: 400; color: #5b6b7f; font-size: 11px; margin-left: 6px; }
 .fs-xb { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--line, #e1e6ef); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #2b5d8a); cursor: pointer; } .fs-xb:hover { background: #eef4fc; }
