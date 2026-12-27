@@ -3,7 +3,7 @@
 // Four tiles shown together: Pay periods (chart + table), Drivers, Pay codes, Differences. Filters (Year, Month, Pay period) sit in the header. Read only (report_ro).
 // Tables: view dbo.vDriverPayCheck (one row per driver per pay period), dbo.vDriverPayItemCheck (pay lines), dbo.DriverPayReview (sign-offs, sql/227; optional).
 $pageTitle = 'Driver Pay Analysis';
-$anBuild = 'build 1843';   // shown in any error so a stale copy on the server is obvious
+$anBuild = 'build 20261227';   // shown in any error so a stale copy on the server is obvious
 ini_set('max_execution_time', 120);
 require __DIR__ . '/../../includes/functions.php';
 require_page_access('payroll-driver-pay-analysis');
@@ -50,7 +50,7 @@ if ($err === '') try {
                      FROM #dpa C WHERE C.Status <> 'Nothing to pay' GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(C.EmpCode)), ''), LTRIM(RTRIM(ISNULL(C.DriverName, ''))))");
     }
     {
-        // one row per pay code and driver; the Pay codes tile adds them up, and a click on a code shows its drivers
+        // one row per pay code and pay sheet; the Pay codes tile adds them up, a click on a code shows its drivers and a click on a driver the pays
         // Lines reconciled: a driver whose totals agree and whose unpaired lines carry the same dollars on both sides (Payroll Ad on the workbook, BERMNT + PerDay in Paymate) is counted
         // under Paymate's codes on both sides, so neither code shows a difference that is not one. Same test as Driver Pay; codes marked "not paid out" are left as they are.
         $pdo->exec("IF OBJECT_ID('tempdb..#dpi') IS NOT NULL DROP TABLE #dpi");
@@ -58,25 +58,25 @@ if ($err === '') try {
                            ISNULL(NULLIF(LTRIM(RTRIM(C.EmpCode)), ''), LTRIM(RTRIM(ISNULL(C.DriverName, '')))) AS K, LTRIM(RTRIM(CASE WHEN ISNULL(C.DriverName, '') <> '' THEN C.DriverName ELSE C.EmployeeName END)) AS Name, LTRIM(RTRIM(ISNULL(C.EmpCode, ''))) AS Emp
                     INTO #dpi FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON C.SettlementID = I.SettlementID");
         $np = ''; try { $pdo->query("SELECT TOP 1 Code FROM dbo.PayrollCodeLink")->fetchAll(); $np = " AND NOT EXISTS (SELECT 1 FROM dbo.PayrollCodeLink PL WHERE PL.Kind = 'NotPaid' AND UPPER(LTRIM(RTRIM(PL.Code))) = UPPER(X.PayCode))"; } catch (Throwable $en) { }
-        $kd = $run("SELECT I.PayCode AS Code, I.K, MAX(I.Name) AS Name, MAX(I.Emp) AS Emp, COUNT(*) AS Lines, COUNT(DISTINCT I.PayPeriodEnd) AS Periods, SUM(ISNULL(I.Wb, 0)) AS Wb, SUM(ISNULL(I.Jn, 0)) AS Jn, SUM(ISNULL(I.Wb, 0) - ISNULL(I.Jn, 0)) AS Diff,
-                           SUM(CASE WHEN I.Status <> 'OK' AND I.Rec = 0 THEN 1 ELSE 0 END) AS NotOk, SUM(ISNULL(I.Qty, 0)) AS Qty, SUM(CASE WHEN ISNULL(I.Qty, 0) <> 0 THEN ISNULL(I.Wb, ISNULL(I.Jn, 0)) ELSE 0 END) AS QtyAmt, MAX(I.SettlementID) AS Sid
+        $kd = $run("SELECT I.PayCode AS Code, I.K, I.Name, I.Emp, I.SettlementID AS Sid, CONVERT(varchar(10), I.PayPeriodEnd, 23) AS P, ISNULL(I.Wb, 0) AS Wb, ISNULL(I.Jn, 0) AS Jn, ISNULL(I.Wb, 0) - ISNULL(I.Jn, 0) AS Diff,
+                           CASE WHEN I.Rec = 1 THEN 'Reconciled' ELSE I.Status END AS St, CASE WHEN I.Status <> 'OK' AND I.Rec = 0 THEN 1 ELSE 0 END AS NotOk, ISNULL(I.Qty, 0) AS Qty, CASE WHEN ISNULL(I.Qty, 0) <> 0 THEN ISNULL(I.Wb, ISNULL(I.Jn, 0)) ELSE 0 END AS QtyAmt
                     FROM (SELECT X.*, CASE WHEN X.Rec = 1 THEN X.JournalAmount ELSE X.WorkbookAmount END AS Wb, X.JournalAmount AS Jn, CASE WHEN X.Rec = 1 THEN X.JournalQty ELSE ISNULL(X.WorkbookQty, X.JournalQty) END AS Qty
                           FROM (SELECT X.*, CASE WHEN R.SettlementID IS NOT NULL AND X.Status <> 'OK'$np THEN 1 ELSE 0 END AS Rec
                                 FROM #dpi X LEFT JOIN (SELECT X.SettlementID FROM #dpi X WHERE X.SheetStatus = 'Total OK, lines differ' AND X.Status <> 'OK'$np
                                                        GROUP BY X.SettlementID HAVING ABS(SUM(ISNULL(X.WorkbookAmount, 0) - ISNULL(X.JournalAmount, 0))) < 0.02) R ON R.SettlementID = X.SettlementID) X) I
                     WHERE NOT (I.Rec = 1 AND I.Jn IS NULL)
-                    GROUP BY I.PayCode, I.K");
+                    ORDER BY I.PayPeriodEnd DESC, I.PayCode");
         // codes marked "Not paid out" (Lists > Payroll > Codes) are not pay: left out of the totals and differences, and the ones with the same description (TaxBenefit, TXBenefit) are one line
         require_once __DIR__ . '/../../includes/paycode-links.php'; $npC = dp_code_links($pdo)['notpaid']; $npD = [];
         if ($npC) try { foreach ($pdo->query("SELECT LTRIM(RTRIM(Code)) AS C, LTRIM(RTRIM(Description)) AS D FROM dbo.PayrollCodeDescription")->fetchAll(PDO::FETCH_ASSOC) as $r) $npD[dp_code_key($r['C'])] = (string)$r['D']; } catch (Throwable $ed) { }
         foreach ($kd as $r) {
             $ck = dp_code_key($r['Code']); $isNp = isset($npC[$ck]); $lab = $isNp && ($npD[$ck] ?? '') !== '' ? $npD[$ck] : $r['Code']; $code = (string)$r['Code'];
-            if ($isNp) { $ck = 'NP|' . dp_code_key($lab); $r['Diff'] = 0.0; $r['NotOk'] = 0; }
+            if ($isNp) { $ck = 'NP|' . dp_code_key($lab); $r['Diff'] = 0.0; $r['NotOk'] = 0; $r['St'] = 'Not paid out'; }
             $byK[$ck] ??= ['Code' => $lab, 'Codes' => [], 'Np' => $isNp, 'Lines' => 0, 'Wb' => 0.0, 'Jn' => 0.0, 'Diff' => 0.0, 'NotOk' => 0, 'D' => []];
-            foreach (['Lines', 'Wb', 'Jn', 'Diff', 'NotOk'] as $f) $byK[$ck][$f] += $r[$f];
-            $byK[$ck]['Codes'][$code] = $code; $dk = (string)$r['K'];
-            if (!isset($byK[$ck]['D'][$dk])) $byK[$ck]['D'][$dk] = $r;
-            else { foreach (['Lines', 'Periods', 'Wb', 'Jn', 'Diff', 'NotOk', 'Qty', 'QtyAmt'] as $f) $byK[$ck]['D'][$dk][$f] += $r[$f]; $byK[$ck]['D'][$dk]['Sid'] = max((int)$byK[$ck]['D'][$dk]['Sid'], (int)$r['Sid']); }
+            $dk = strtoupper((string)$r['K']); $byK[$ck]['Codes'][$code] = $code; $byK[$ck]['Lines']++;
+            $byK[$ck]['D'][$dk] ??= ['Name' => $r['Name'], 'Emp' => $r['Emp'], 'Wb' => 0.0, 'Jn' => 0.0, 'Diff' => 0.0, 'NotOk' => 0, 'Qty' => 0.0, 'QtyAmt' => 0.0, 'S' => []];
+            foreach (['Wb', 'Jn', 'Diff', 'NotOk'] as $f) { $byK[$ck][$f] += $r[$f]; $byK[$ck]['D'][$dk][$f] += $r[$f]; }
+            $byK[$ck]['D'][$dk]['Qty'] += $r['Qty']; $byK[$ck]['D'][$dk]['QtyAmt'] += $r['QtyAmt']; $byK[$ck]['D'][$dk]['S'][] = $r;
         }
         $byK = array_values($byK);
     }
@@ -228,31 +228,51 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 <div class="an-sc" id="anKDS" hidden><table class="report-table bp-table" id="anKD"><thead><tr>
     <th>Driver</th><th class="x">Emp #</th><th class="num" title="Pay periods with this code">Periods</th><th class="num" title="Hours, miles or count, from the workbook (from Paymate when the workbook has none)">Quantity</th><th class="num" title="Amount divided by quantity">Avg rate</th><th class="num" title="Workbook amount">Workbook</th><th class="num" title="Paymate amount">Paymate</th><th class="num" title="Difference">Diff</th><th class="num" title="Lines where the workbook and Paymate do not agree or one side is missing">Differ</th></tr>
 <tr class="bp-total" id="anKDT"></tr></thead><tbody></tbody></table></div>
-<?php   // the drivers of each code, ready for the click: [name, emp, periods, quantity, avg rate, workbook, Paymate, difference, lines that differ, pay detail id (one sheet only), Paymate code for the hover]
+<div class="an-sc" id="anKPS" hidden><table class="report-table bp-table" id="anKP"><thead><tr>
+    <th>Pay period ending</th><th class="num">Quantity</th><th class="num" title="Amount divided by quantity">Rate</th><th class="num" title="Workbook amount">Workbook</th><th class="num" title="Paymate amount">Paymate</th><th class="num" title="Difference">Diff</th><th>Status</th></tr>
+<tr class="bp-total" id="anKPT"></tr></thead><tbody></tbody></table></div>
+<?php   // the drivers of each code, ready for the click: [name, emp, periods, quantity, avg rate, workbook, Paymate, difference, lines that differ, Paymate code for the hover, the pays [pay detail id, period, quantity, amount for the rate, workbook, Paymate, status, differs]]
     $kq = fn($v) => abs((float)$v) < 0.005 ? '' : rtrim(rtrim(number_format((float)$v, 2), '0'), '.'); $kr = fn($r) => abs((float)$r['Qty']) < 0.005 ? '' : '$' . number_format((float)$r['QtyAmt'] / (float)$r['Qty'], 4);
     $kRow = fn($r, $np) => [$kq($r['Qty']), $kr($r), bp_money($r['Wb']), bp_money($r['Jn']), $np ? '' : bp_money(round((float)$r['Wb'] - (float)$r['Jn'], 2)), (int)$r['NotOk'] ?: ''];
+    $kSt = []; $kS = function ($v) use (&$kSt) { $v = (string)$v; if (!isset($kSt[$v])) $kSt[$v] = count($kSt); return $kSt[$v]; };   // each status text once
     $kj = []; foreach ($byK as $r) { $ds = array_values($r['D']); $np = !empty($r['Np']); usort($ds, fn($a, $b) => max((float)$b['Wb'], (float)$b['Jn']) <=> max((float)$a['Wb'], (float)$a['Jn']));
-        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')], $np), 'np' => $np ? implode(', ', $r['Codes']) : '', 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], $emp($x['Emp']), (int)$x['Periods']], $kRow($x, $np), [(int)$x['Periods'] === 1 && (int)$x['Lines'] === 1 ? (int)$x['Sid'] : 0, $empTip($x['Emp'])]), $ds)]; } ?>
+        $kj[] = ['c' => (string)$r['Code'], 't' => $kRow($r + ['Qty' => $sum($ds, 'Qty'), 'QtyAmt' => $sum($ds, 'QtyAmt')], $np), 'np' => $np ? implode(', ', $r['Codes']) : '', 'd' => array_map(fn($x) => array_merge([(string)$x['Name'], $emp($x['Emp']), count(array_unique(array_column($x['S'], 'P')))], $kRow($x, $np), [$empTip($x['Emp']), array_map(fn($y) => [(int)$y['Sid'], $y['P'], round((float)$y['Qty'], 2), round((float)$y['QtyAmt'], 2), round((float)$y['Wb'], 2), round((float)$y['Jn'], 2), $kS($y['St']), (int)$y['NotOk']], $x['S'])]), $ds)]; } ?>
 <script>
-(function () {   // click a pay code: the same tile shows its drivers for the periods chosen at the top
-  var K = <?= json_encode($kj, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>, U = <?= json_encode(BASE_URL . '/payroll/driver-pay/detail.php?s=', JSON_HEX_TAG) ?>, R = <?= json_encode($fp !== '' ? bp_date($fp) : $n . ($n === 1 ? ' pay period' : ' pay periods'), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-  var g = function (i) { return document.getElementById(i); }, T = g("anKT"), H = T.innerHTML, t = g("anKD");
+(function () {   // click a pay code: the same tile shows its drivers for the periods chosen at the top; a driver paid it on several pays then shows those pays
+  var K = <?= json_encode($kj, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>, U = <?= json_encode(BASE_URL . '/payroll/driver-pay/detail.php?s=', JSON_HEX_TAG) ?>, R = <?= json_encode($fp !== '' ? bp_date($fp) : $n . ($n === 1 ? ' pay period' : ' pay periods'), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+      P = <?= json_encode(array_combine($allP, array_map('bp_date', $allP)), JSON_HEX_TAG) ?>, S = <?= json_encode(array_keys($kSt), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+  var g = function (i) { return document.getElementById(i); }, T = g("anKT"), H = T.innerHTML, B = g("anKB"), BH = B.textContent, cur = -1, at = 0, inPays = false;
   function cell(tr, v, c) { var d = tr.insertCell(); d.textContent = v; if (c) d.className = c; return d; }
-  function back() { g("anKDS").hidden = true; g("anKS").hidden = false; g("anKB").hidden = true; T.innerHTML = H; }
+  function link(td, v, href, go, tip) { var a = document.createElement(href ? "a" : "button"); if (href) { a.href = href; a.className = "bp-link"; } else { a.type = "button"; a.className = "an-code"; a.addEventListener("click", go); } a.textContent = v; a.title = tip; td.textContent = ""; td.appendChild(a); td.setAttribute("data-v", v); return a; }
+  function money(v) { return (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function only(id) { ["anKS", "anKDS", "anKPS"].forEach(function (x) { g(x).hidden = x !== id; }); }
+  function start(t, tot) { t.tBodies[0].textContent = ""; tot.textContent = ""; Array.prototype.forEach.call(t.tHead.rows[0].cells, function (h) { h.classList.remove("s-asc", "s-desc"); }); }
+  function title(a, b) { T.textContent = a + " "; var m = document.createElement("small"); m.textContent = b; T.appendChild(m); }
+  function shown(t) { t.style.setProperty("--an-th", t.tHead.rows[0].cells[0].offsetHeight + "px"); }
+  function drivers() { var k = K[cur]; inPays = false; only("anKDS"); B.hidden = false; B.textContent = BH; title(k.c, k.d.length + (k.d.length === 1 ? " driver" : " drivers") + " \u00b7 " + R + (k.np ? " \u00b7 not paid out: " + k.np : "")); shown(g("anKD")); }
   function show(i) {
-    var k = K[i], tb = t.tBodies[0], tot = g("anKDT"); tb.textContent = ""; tot.textContent = "";
-    Array.prototype.forEach.call(t.tHead.rows[0].cells, function (h) { h.classList.remove("s-asc", "s-desc"); });
+    var k = K[i], t = g("anKD"), tot = g("anKDT"); cur = i; start(t, tot);
     cell(tot, "Total"); cell(tot, "", "x"); cell(tot, ""); k.t.forEach(function (v) { cell(tot, v, "num"); });
     k.d.forEach(function (r) {
-      var tr = tb.insertRow(), a, c = cell(tr, r[9] ? "" : r[0]); c.setAttribute("data-v", r[0]);
-      if (r[9]) { a = document.createElement("a"); a.className = "bp-link"; a.href = U + r[9]; a.textContent = r[0]; c.appendChild(a); }
-      cell(tr, r[1], "x").title = r[10]; cell(tr, r[2], "num"); for (var j = 3; j < 9; j++) cell(tr, r[j], "num" + ((j === 7 && Math.abs(parseFloat(r[j].replace(/[^0-9.]/g, ""))) >= 0.02) || (j === 8 && r[j]) ? " bad" : ""));
+      var tr = t.tBodies[0].insertRow(), s = r[10], off = s.filter(function (y) { return y[7]; }), one = s.length === 1, go = function () { pays(r); }, d;
+      link(cell(tr, ""), r[0], one ? U + s[0][0] : "", go, one ? "Open the pay detail" : "Show the " + s.length + " pays with this code");
+      cell(tr, r[1], "x").title = r[9]; cell(tr, r[2], "num"); for (var j = 3; j < 7; j++) cell(tr, r[j], "num");
+      for (j = 7; j < 9; j++) { d = cell(tr, r[j], "num"); if (off.length && r[j] !== "") { d.className += " bad"; link(d, r[j], off.length === 1 ? U + off[0][0] : "", go, off.length === 1 ? "Open the pay that differs: " + P[off[0][1]] : "Show the pays that differ").style.color = "inherit"; } }
     });
-    T.textContent = k.c + " "; var m = document.createElement("small"); m.textContent = k.d.length + (k.d.length === 1 ? " driver" : " drivers") + " \u00b7 " + R + (k.np ? " \u00b7 not paid out: " + k.np : ""); T.appendChild(m);
-    g("anKS").hidden = true; g("anKDS").hidden = false; g("anKB").hidden = false; g("anKDS").scrollTop = 0; t.style.setProperty("--an-th", t.tHead.rows[0].cells[0].offsetHeight + "px");
+    drivers(); g("anKDS").scrollTop = 0;
+  }
+  function pays(r) {
+    var k = K[cur], t = g("anKP"), tot = g("anKPT"), s = r[10].slice().sort(function (a, b) { return b[7] - a[7] || (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0); }); start(t, tot); at = g("anKDS").scrollTop;
+    cell(tot, "Total"); [r[3], r[4], r[5], r[6], r[7]].forEach(function (v) { cell(tot, v, "num"); }); cell(tot, "");
+    s.forEach(function (y) {
+      var tr = t.tBodies[0].insertRow(), d = Math.round((y[4] - y[5]) * 100) / 100, c = y[7] ? " bad" : "";
+      link(cell(tr, ""), P[y[1]] || y[1], U + y[0], null, "Open the pay detail").parentNode.setAttribute("data-v", y[1]);
+      cell(tr, y[2] ? y[2].toLocaleString("en-CA", { maximumFractionDigits: 2 }) : "", "num"); cell(tr, y[2] ? "$" + (y[3] / y[2]).toFixed(4) : "", "num"); cell(tr, money(y[4]), "num"); cell(tr, money(y[5]), "num"); cell(tr, k.np ? "" : money(d), "num" + c); cell(tr, S[y[6]], c.trim());
+    });
+    inPays = true; only("anKPS"); B.textContent = "\u2039 " + k.c; title(r[0], k.c + " \u00b7 " + s.length + " pays"); g("anKPS").scrollTop = 0; shown(t);
   }
   g("anK").addEventListener("click", function (e) { var b = e.target.closest(".an-code"); if (b) show(+b.getAttribute("data-k")); });
-  g("anKB").addEventListener("click", back);
+  B.addEventListener("click", function () { if (inPays) { drivers(); g("anKDS").scrollTop = at; } else { only("anKS"); B.hidden = true; T.innerHTML = H; } });
 })();
 </script>
 <?php endif; ?></div>
@@ -281,7 +301,7 @@ payroll_shell_head('Driver Pay Analysis', $ctl);
 Array.prototype.forEach.call(document.querySelectorAll(".an-sc table"), function (t) { var th = t.querySelector("thead th"); if (th) t.style.setProperty("--an-th", th.offsetHeight + "px"); });
 Array.prototype.forEach.call(document.querySelectorAll(".an-xb"), function (b) { b.addEventListener("click", function () { var c = b.closest(".fx-card"), on = c.classList.toggle("open"); b.textContent = on ? "Collapse" : "Expand"; c.parentNode.classList.toggle("has-open", on); }); });
 </script>
-<?php bp_sort_js(['anP', 'anD', 'anK', 'anKD', 'anX']); ?>
+<?php bp_sort_js(['anP', 'anD', 'anK', 'anKD', 'anKP', 'anX']); ?>
 <?php endif; ?>
 <?php payroll_shell_end(); ?>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
