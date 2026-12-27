@@ -52,10 +52,25 @@ try {
 $stat = $chk ? (string)$chk['Status'] : '';
 require_once __DIR__ . '/../../includes/paycode-links.php';   // pay codes linked on Lists > Payroll > Codes (sql/280)
 $lk = dp_code_links($pdo);
+// Lines assigned by hand to the Paymate code that paid them (dbo.DriverPayLineAssign, imports/driver-pay/07); null = the script has not been run. The view already counts them under that code.
+$asg = null; $asgN = []; $raw = $items;
+if ($chk && $sid && $jid) { try {
+    $st = $pdo->prepare("SELECT FromCode, ToCode, ToSide, AssignedBy, CONVERT(varchar(16), AssignedAt, 120) AS At FROM dbo.DriverPayLineAssign WHERE PayPeriodEnd = CAST(:p AS date) AND Workbook = :w AND EmpCode = :e");
+    $st->execute([':p' => d10($chk['PayPeriodEnd']), ':w' => $chk['Workbook'], ':e' => $chk['EmpCode']]); $asg = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) { $asg[dp_code_key($x['ToCode'])][] = $x; if ($x['ToSide'] === 'Deduction') $asgN[] = trim((string)$x['ToCode']); }
+} catch (Throwable $e8) { $asg = null; } }
 $items = dp_merge_items($items, $lk['same']);   // codes named differently on the workbook and Paymate that are the same pay: one line
 $nonCash = function ($c) use ($lk): bool { return isset($lk['notpaid'][dp_code_key($c)]); };   // a taxable benefit Paymate adds to the earnings that is not paid out: not part of the pay lines total
+// What a workbook-only line can be assigned to: Paymate earnings on this pay that do not agree yet, and minus deductions (Medical -$150.00 pays the driver)
+$asgTo = [];
+if ($asg !== null) {
+    foreach ($raw as $it) if ($it['JournalAmount'] !== null && in_array($it['Status'], ['Only in journal', 'Amount differs'], true) && !$nonCash($it['PayCode']) && !in_array(trim((string)$it['PayCode']), $asgN, true)) { $gap = round((float)$it['JournalAmount'] - (float)$it['WorkbookAmount'], 2); if ($gap > 0) $asgTo[] = ['Earning', trim((string)$it['PayCode']), $gap, $it['WorkbookAmount'] !== null]; }
+    $dm = []; foreach ($ded as $l) if ((float)$l['Amount'] < 0) { $dc = trim((string)$l['Code']); $dm[$dc] = ($dm[$dc] ?? 0) - (float)$l['Amount']; }
+    foreach ($dm as $dc => $da) if (!in_array((string)$dc, $asgN, true)) $asgTo[] = ['Deduction', (string)$dc, round($da, 2), false];
+}
 $ncN = 0; $ldN = 0; foreach ($items as $it) { if ($it['Status'] === 'OK') continue; if ($nonCash($it['PayCode'])) $ncN++; else $ldN++; }
 if ($chk && $stat === 'Total OK, lines differ') { $sw = 0.0; $sj = 0.0; foreach ($items as $it) { if ($it['Status'] === 'OK' || $nonCash($it['PayCode'])) continue; $sw += (float)$it['WorkbookAmount']; $sj += (float)$it['JournalAmount']; } if (abs($sw - $sj) < 0.02) $stat = 'OK, lines reconciled'; }
+if ($stat === 'OK, lines reconciled') $asgTo = [];   // one workbook line paid as two codes already adds up; assigning it to one of them would not
 // The workbook's Petty Cash column (receipts paid back, and the yearly safety allowance): which Paymate line paid them.
 require_once __DIR__ . '/../../includes/pay-reimburse.php';
 $reimb = $chk && (float)$chk['PettyCash'] > 0 ? dp_reimb_check((float)$chk['PettyCash'], (string)$chk['EmpCode'], d10($chk['PayPeriodEnd']), $jid > 0, dp_reimb_lines($pdo, trim((string)$chk['EmpCode']))) : null;
@@ -119,6 +134,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 .bp-nav { display: inline-flex; gap: 4px; align-items: center; }
 .bp-nav small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #5b6b7f; margin-right: 2px; white-space: nowrap; }
 .bp-nav a, .bp-nav span { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; font-size: 18px; line-height: 1; border: 1px solid #b8c4d4; background: #fff; color: #1d2b3a; text-decoration: none; border-radius: 5px; } .bp-nav span { opacity: .4; }
+.dp-as { font: inherit; font-size: 11px; font-weight: 600; width: 96px; padding: 0 2px; height: 20px; border: 1px solid var(--line, #e1e6ef); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #2b5d8a); } .dp-un { line-height: 14px; }
 .rv-box { display: inline-flex; align-items: center; gap: 6px; } .rv-box [hidden] { display: none !important; }
 .fs-xb { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--line, #e1e6ef); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #2b5d8a); cursor: pointer; } .fs-xb:hover { background: #eef4fc; }
 #dtStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:6px !important; background:none !important; border:0 !important; margin:0 !important; padding:0 !important; height:auto !important; min-height:0 !important;}
@@ -171,12 +187,13 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 </div>
 
 <div class="dt-two<?= $jr ? '' : ' dt-one' ?>">
-<div class="fx-card"><?php $nt = 'Earnings and Vac Paid only. Deductions and taxes exist only in Paymate.' . ($ncN ? ' A code marked Not paid out (Lists > Payroll > Codes, Treat as) is shown but left out of the total.' : ''); ?><div class="dt-h"><span>Pay lines: workbook against Paymate</span><small class="dt-hn" title="<?= h($nt) ?>"><?= h($nt) ?></small><button type="button" class="fs-xb dt-xb">Expand</button></div>
+<div class="fx-card"><?php $nt = 'Earnings and Vac Paid only. Deductions and taxes exist only in Paymate.' . ($ncN ? ' A code marked Not paid out (Lists > Payroll > Codes, Treat as) is shown but left out of the total.' : '') . ($asgN ? ' ' . implode(' and ', array_unique($asgN)) . ' is a deduction that pays the driver: a workbook line is assigned to it, so it is counted here on both sides.' : ''); ?><div class="dt-h"><span>Pay lines: workbook against Paymate</span><small class="dt-hn" title="<?= h($nt) ?>"><?= h($nt) ?></small><button type="button" class="fs-xb dt-xb">Expand</button></div>
 <?php if (!$items): ?><p class="dim" style="margin:2px 0">None.</p><?php else: ?>
 <div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Pay code</th><th class="num">Workbook qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Paymate qty</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Difference</th><th>Status</th></tr>
-    <tr class="bp-total"><td>Total</td><td></td><td></td><td class="num"><?= h(m($tw)) ?></td><td></td><td></td><td class="num"><?= h(m($tj)) ?></td><td class="num"><?= h(m($tw - $tj)) ?></td><td></td></tr></thead><tbody>
-<?php foreach ($items as $i): ?>
-    <tr class="<?= ($i['Status'] === 'OK' || $nonCash($i['PayCode'])) ? '' : 'bad' ?>"><td><?= h(trim($i['PayCode'])) ?></td><td class="num"><?= q($i['WorkbookQty']) ?></td><td class="num"><?= h(m($i['WorkbookRate'])) ?></td><td class="num"><?= h(m($i['WorkbookAmount'])) ?></td><td class="num"><?= q($i['JournalQty']) ?></td><td class="num"><?= h(m($i['JournalRate'])) ?></td><td class="num"><?= h(m($i['JournalAmount'])) ?></td><td class="num"><?= $nonCash($i['PayCode']) ? '' : h(m($i['AmountDiff'])) ?></td><td><?= $nonCash($i['PayCode']) ? '<span class="dim" title="Set on Lists > Payroll > Codes: Paymate adds this to the earnings but it is not paid out, so it is left out of the total">Not paid out</span>' : h($i['Status']) ?></td></tr>
+    <tr class="bp-total"><td>Total</td><td></td><td></td><td class="num"><?= h(m($tw)) ?></td><td></td><td></td><td class="num"><?= h(m($tj)) ?></td><td class="num"><?= h(m(round($tw - $tj, 2))) ?></td><td></td></tr></thead><tbody>
+<?php foreach ($items as $i): $ik = trim((string)$i['PayCode']); $ia = $asg[dp_code_key($ik)] ?? []; $can = $i['Status'] === 'Only on workbook' && !$nonCash($ik) && empty($i['_from']) && !$ia ? $asgTo : [];
+    if ($can) { $wa = round((float)$i['WorkbookAmount'], 2); usort($can, fn($a, $b) => abs($a[2] - $wa) <=> abs($b[2] - $wa)); } ?>
+    <tr class="<?= ($i['Status'] === 'OK' || $nonCash($i['PayCode'])) ? '' : 'bad' ?>"><td><?= h($ik) ?><?php foreach ($ia as $x): ?> <span class="dim" style="font-weight:400" title="Assigned by <?= h($x['AssignedBy']) ?>, <?= h(date('M j, Y, g:i A', strtotime($x['At']))) ?>">&middot; was <?= h(trim($x['FromCode'])) ?></span> <button type="button" class="fs-xb dp-un" data-f="<?= h(trim($x['FromCode'])) ?>" title="Put this line back under <?= h(trim($x['FromCode'])) ?>">Undo</button><?php endforeach; ?></td><td class="num"><?= q($i['WorkbookQty']) ?></td><td class="num"><?= h(m($i['WorkbookRate'])) ?></td><td class="num"><?= h(m($i['WorkbookAmount'])) ?></td><td class="num"><?= q($i['JournalQty']) ?></td><td class="num"><?= h(m($i['JournalRate'])) ?></td><td class="num"><?= h(m($i['JournalAmount'])) ?></td><td class="num"><?= $nonCash($i['PayCode']) ? '' : h(m($i['AmountDiff'])) ?></td><td><?= $nonCash($i['PayCode']) ? '<span class="dim" title="Set on Lists > Payroll > Codes: Paymate adds this to the earnings but it is not paid out, so it is left out of the total">Not paid out</span>' : h($i['Status']) ?><?php if ($can): ?> <select class="dp-as" data-f="<?= h($ik) ?>" aria-label="Assign <?= h($ik) ?> to a Paymate code" title="Choose the Paymate code that paid this line"><option value="">Assign to&hellip;</option><?php foreach ($can as $x): ?><option value="<?= h($x[0] . '|' . $x[1]) ?>"><?= h($x[1] . ' ' . m($x[2]) . ($x[3] ? ' still to match' : '') . ($x[0] === 'Deduction' ? ', paid as a deduction' : '') . (abs($x[2] - $wa) < 0.005 ? ' (same amount)' : '')) ?></option><?php endforeach; ?></select><?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
@@ -233,6 +250,20 @@ if ($hasCon || $days): ?><div class="dt-two dt-low<?= $hasCon && $days ? '' : ' 
     var st = c.closest(".fx-stack"); if (st) st.classList.toggle("has-open", on);
   }); });
   Array.prototype.forEach.call(document.querySelectorAll(".dt-sc table"), function (t) { var th = t.querySelector("thead th"); if (th) t.style.setProperty("--dt-th", th.offsetHeight + "px"); });
+})();
+</script>
+<script>
+(function () {   // Assign a workbook-only line to the Paymate code that paid it, or undo it; the page reloads with the checks worked out again
+  "use strict";
+  function send(el, body) {
+    var x = new XMLHttpRequest(); el.disabled = true; x.open("POST", "assign-save.php"); x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+    function fail(m) { alert(m || "Could not save."); el.disabled = false; if (el.tagName === "SELECT") el.value = ""; }
+    x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) { } if (j && j.success) location.reload(); else fail(j && j.error); };
+    x.onerror = function () { fail(); };
+    x.send("s=<?= (int)$sid ?>&from=" + encodeURIComponent(el.getAttribute("data-f")) + body);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".dp-as"), function (s) { s.addEventListener("change", function () { var i = s.value.indexOf("|"); if (i > 0) send(s, "&side=" + s.value.slice(0, i) + "&to=" + encodeURIComponent(s.value.slice(i + 1))); }); });
+  Array.prototype.forEach.call(document.querySelectorAll(".dp-un"), function (b) { b.addEventListener("click", function () { send(b, "&undo=1"); }); });
 })();
 </script>
 <script>
