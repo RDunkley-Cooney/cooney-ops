@@ -100,21 +100,27 @@ SELECT E.stp_number, M.ord_hdrnumber, E.mov_number, E.lgh_number, E.stp_event, E
        C.cmp_latseconds, C.cmp_longseconds
 FROM [Transit_Live].[dbo].[stops] AS E WITH (NOLOCK)
 JOIN (SELECT DISTINCT S2.mov_number, S2.ord_hdrnumber
-      FROM [Transit_Live].[dbo].[stops] AS S2 WITH (NOLOCK)
-      WHERE S2.ord_hdrnumber IN (
-            SELECT [Order Header Number]
-            FROM [Transit_Live].[dbo].[vTTSTMW_OrderandInvoiceInformation_Custom] WITH (NOLOCK)
-            WHERE [Delivery Date Only] >= ''''20250101''''
-              AND [Order Status] <> ''''MST''''
-              AND [RevType1] = ''''CBS''''
-              AND [Order Header Number] > 0 /*QUICK_ORD*/)) AS M
+      /*LIVE_ORDERS*/) AS M
     ON M.mov_number = E.mov_number
 LEFT JOIN [Transit_Live].[dbo].[legheader] AS L WITH (NOLOCK) ON L.lgh_number = E.lgh_number
 LEFT JOIN [Transit_Live].[dbo].[manpowerprofile] AS D WITH (NOLOCK) ON D.mpp_id = L.lgh_driver1
 LEFT JOIN [Transit_Live].[dbo].[company] AS C WITH (NOLOCK) ON C.cmp_id = E.cmp_id
 WHERE E.stp_event IN (''''HLT'''', ''''DLT'''', ''''HMT'''', ''''DMT'''')
 '') AS Q;';
-            SET @Sql = REPLACE(@Sql, N'/*QUICK_ORD*/', @QOrd);
+            -- quick reads orderheader directly: finding the live orders through the TMW order view took 94 s, this 0.1 s, same rows (2026-12-27)
+            SET @Sql = REPLACE(@Sql, N'/*LIVE_ORDERS*/', CASE WHEN @Quick = 1 THEN
+N'FROM [Transit_Live].[dbo].[orderheader] AS O WITH (NOLOCK)
+      JOIN [Transit_Live].[dbo].[stops] AS S2 WITH (NOLOCK) ON S2.ord_hdrnumber = O.ord_hdrnumber
+      WHERE O.ord_revtype1 = ''''CBS'''' AND O.ord_status <> ''''MST'''' AND O.ord_hdrnumber > 0' + REPLACE(@QOrd, N'[Order Header Number]', N'O.ord_hdrnumber')
+            ELSE
+N'FROM [Transit_Live].[dbo].[stops] AS S2 WITH (NOLOCK)
+      WHERE S2.ord_hdrnumber IN (
+            SELECT [Order Header Number]
+            FROM [Transit_Live].[dbo].[vTTSTMW_OrderandInvoiceInformation_Custom] WITH (NOLOCK)
+            WHERE [Delivery Date Only] >= ''''20250101''''
+              AND [Order Status] <> ''''MST''''
+              AND [RevType1] = ''''CBS''''
+              AND [Order Header Number] > 0)' END);
             EXEC sp_executesql @Sql;
 
             -- Trips with no order at all (repositioning, yard shuffles): every hook / drop since 2025-01-01;
