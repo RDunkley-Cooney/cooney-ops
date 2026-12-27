@@ -5,3 +5,5 @@ The import now also keeps a copy of each Paymate payroll journal PDF in dbo.Driv
 2. lamp: back up payroll and includes in /var/www/intranet (dated copies), then drag `payroll` and `includes` from Intranet_20261227g_paymate-pdf.zip onto /var/www/intranet.
 
 Check: SELECT COUNT(*) FROM dbo.DriverPayFile WHERE FileName LIKE '%.pdf';
+
+Follow-up: Intranet_20261227h_pdf-once.zip (payroll/driver-pay/detail.php only). The same PDF imported twice is listed once.

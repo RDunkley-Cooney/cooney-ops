@@ -28,8 +28,8 @@ try {
             if ((int)$st->fetchColumn() > 0) $wbUrl = BASE_URL . '/payroll/driver-pay/workbook.php?s=' . $sid;
         } catch (Throwable $e7) {}
         if (!empty(current_user()['IsAdmin'])) try {   // the Paymate PDF for this pay period, by date so it is there even when Paymate did not pay the driver. Every department is in it: administrators only (workbook.php checks too)
-            $st = $pdo->prepare("SELECT f.FileName FROM dbo.DriverPayFile f WHERE f.FileName LIKE '%.pdf' AND EXISTS (SELECT 1 FROM dbo.PayrollJournal j WHERE j.SourceFile = f.FileName AND j.PeriodEnd = CAST(:p AS date)) ORDER BY f.FileName");
-            $st->execute([':p' => $chk['PayPeriodEnd']]); $pdfs = $st->fetchAll(PDO::FETCH_COLUMN);
+            $st = $pdo->prepare("SELECT f.FileName, f.Sha256 FROM dbo.DriverPayFile f WHERE f.FileName LIKE '%.pdf' AND EXISTS (SELECT 1 FROM dbo.PayrollJournal j WHERE j.SourceFile = f.FileName AND j.PeriodEnd = CAST(:p AS date)) ORDER BY f.FileName");
+            $st->execute([':p' => $chk['PayPeriodEnd']]); foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r8) $pdfs[strtolower(trim((string)$r8['Sha256']))] = $pdfs[strtolower(trim((string)$r8['Sha256']))] ?? $r8['FileName']; $pdfs = array_values($pdfs);   // the same PDF imported twice is listed once
         } catch (Throwable $e8) {}
         $st = $pdo->prepare("SELECT PayCode, WorkbookQty, WorkbookRate, WorkbookAmount, JournalQty, JournalRate, JournalAmount, AmountDiff, Status FROM dbo.vDriverPayItemCheck WHERE " . ($sid ? 'SettlementID = :i' : 'JournalID = :i') . " ORDER BY PayCode");
         $st->execute([':i' => $sid ?: $jid]); $items = $st->fetchAll(PDO::FETCH_ASSOC);
