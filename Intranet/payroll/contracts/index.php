@@ -58,7 +58,7 @@ if (count($cons) > 1) {
 }
 payroll_shell_head('Union Contracts', $ctl);
 // the start date of a rate; a date the contract leaves open is marked until payroll confirms it
-$start = function (?string $d) use ($con) { if (!$d) return 'Start date not set'; $s = 'From ' . uc_date($d); return $con && !(int)$con['StartsConfirmed'] && $d === $con['Rat'] ? $s . ' (assumed)' : $s; };
+$start = function (?string $d) use ($con) { if (!$d) return 'Start date not set'; $s = 'From ' . uc_date($d); return $con && !(int)$con['StartsConfirmed'] && (!$con['Rat'] || $d === $con['Rat']) ? $s . ' (assumed)' : $s; };
 // One table for rates that change by period: a row per rate, a column per period
 $periodTable = function (array $list, string $first) use ($start) {
     $cols = []; $rows = [];
@@ -89,7 +89,7 @@ $periodTable = function (array $list, string $first) use ($start) {
   @media (max-width:900px){ .uc-two{grid-template-columns:1fr;} .uc-list{max-height:240px;} .uc-cl{grid-template-columns:1fr; gap:2px;} }
 </style>
 <?php if ($err): ?><div class="fx-card"><div class="load-error"><strong>Couldn't load the contracts.</strong><br><?= h($err) ?></div></div>
-<?php elseif (!$con): ?><div class="fx-card"><div class="empty-state">No contracts yet. Run sql/286 to add Local 879.</div></div>
+<?php elseif (!$con): ?><div class="fx-card"><div class="empty-state">No contracts yet. Run sql/286 (Local 879) and sql/289 (Locals 91 and 938).</div></div>
 <?php else: ?>
 <div class="fx-card uc-strip"><b>Local <?= h($con['LocalNo']) ?></b><span><?= h($con['UnionName']) ?></span><?php if ($con['Terminal']): ?><span><span class="dim">Terminal</span> <?= h($con['Terminal']) ?></span><?php endif; ?>
   <span><span class="dim">In effect</span> <?= h(uc_date($con['Eff'])) ?> to <?= h(uc_date($con['Ex'])) ?></span><?php if (isset($ext[$cid])): ?><span><span class="dim">Rates extended to</span> <?= h(uc_date($ext[$cid])) ?></span><?php endif; ?><span class="uc-pill<?= $con['Status'] === 'Signed' ? ' ok' : '' ?>"><?= h($con['Status']) ?><?= $con['Status'] === 'Voted in' ? ', signed copy to come' : '' ?></span><?php if ($con['Rat']): ?><span><span class="dim">Voted in</span> <?= h(uc_date($con['Rat'])) ?></span><?php endif; ?><?php if ($newer): ?><span>Previous contract. <a href="<?= h($self . '?c=' . (int)$newer['ContractID'] . '&t=' . $tab) ?>">Open the current one</a></span><?php endif; ?></div>

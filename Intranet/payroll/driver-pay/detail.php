@@ -208,7 +208,7 @@ if ($hasCon || $days): ?><div class="dt-two dt-low<?= $hasCon && $days ? '' : ' 
 <?php if ($pc['early']): ?><p class="dt-note"><?= $pc['from'] !== '' ? 'The contract\'s rates start ' . h(date('D, M j, Y', strtotime($pc['from']))) . ', after this pay period, so it is not checked.' : 'The contract has no driver rates yet.' ?></p>
 <?php else: ?><div class="dt-sc"><table class="report-table bp-table js-sort"><thead><tr><th>Rule</th><th data-t="text">Clause</th><th>Contract</th><th>Paid</th><th>Result</th><th>Note</th></tr></thead><tbody>
 <?php foreach ($pc['lines'] as $l): ?>
-    <tr><td><?= h($l[0]) ?></td><td><a href="<?= h($cu . '&q=' . urlencode(preg_replace('/[^0-9.].*$/', '', $l[1]))) ?>"><?= h(preg_replace('/^([0-9.]+) [A-Z].*$/', '$1', $l[1])) ?></a></td><td><?= h($l[2]) ?></td><td class="wrap"><?= h($l[3]) ?></td><td data-s="<?= array_search($l[4], ['below', 'check', 'above', 'info', 'ok'], true) ?>"><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="wrap"><?= h($l[5]) ?></td></tr>
+    <tr><td><?= h($l[0]) ?></td><td><a href="<?= h($cu . '&q=' . urlencode(preg_match('/^(?:[0-9.]+|[A-Z]-[0-9]+)/', $l[1], $pcM) ? $pcM[0] : '')) ?>"><?= h(preg_replace('/^([0-9.]+) [A-Z].*$/', '$1', $l[1])) ?></a></td><td><?= h($l[2]) ?></td><td class="wrap"><?= h($l[3]) ?></td><td data-s="<?= array_search($l[4], ['below', 'check', 'above', 'info', 'ok'], true) ?>"><span class="pc-p pc-<?= h($l[4]) ?>"><?= h(PC_LABEL[$l[4]]) ?></span></td><td class="wrap"><?= h($l[5]) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
