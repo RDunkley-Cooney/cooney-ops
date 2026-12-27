@@ -13,4 +13,5 @@ Do not run `Intranet/sql/254_Speed-Up-Fuel-Transactions.sql`: its index is not o
 Left alone on purpose: the payroll tables (small, already indexed), the other lightly used indexes (almost no cost),
 and `usp_FuelTransactionCount` (113 ms a run).
 
-Not an index problem, still open: `usp_RefreshOrderTrailerEvents` averages 96 s of the 102 s quick order refresh.
+Not an index problem: `usp_RefreshOrderTrailerEvents` averaged 96 s of the 102 s quick order refresh. Fixed the same day by
+`exports/orders-reporting/28_TrailerEvents_Quick_FasterOrders.sql` (Rob ran 39 and 28 on 2026-12-27).

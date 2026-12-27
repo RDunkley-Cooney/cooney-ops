@@ -8,7 +8,7 @@
     Changes only that part of the procedure as it is on the server, so anything else in the live copy, and its grants, stay as they are.
     If the part to change is not found exactly once, it stops and changes nothing. Full mode still uses the view, as before.
 
-    To undo: run db/live/DBA/procedures/dbo.usp_RefreshOrderTrailerEvents.sql (git version of 2026-12-21) with CREATE changed to ALTER.
+    To undo: run db/live/DBA/procedures/dbo.usp_RefreshOrderTrailerEvents.sql (its git version before 2026-12-27) with CREATE changed to ALTER.
 */
 USE [DBA];
 GO
