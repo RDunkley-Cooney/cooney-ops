@@ -1119,6 +1119,7 @@ Medical, TravAllow :: Medicals and travel paid back.
 Check (in red) :: No Paymate line matches the amount for that period, or only part of it was paid. Hover it, or open the driver, to see what was found, including a match in the next period.
 ## Open the workbook
 On a driver's page, click the workbook's name, or Open workbook on the Daily rows, to download the workbook that pay was imported from and open it in Excel. It is a copy: changing it changes nothing here or in payroll. A name that is not a link has no copy stored. The workbook holds every driver's pay, so do not pass it on.
+Paymate PDF opens the payroll journal for that pay period in a new tab; press Ctrl+F there and type the driver's last name. It is there even when Paymate has no pay for the driver. It holds every department's pay, so only administrators see the link.
 ## Contract check
 Drivers whose local has a contract on Payroll > Union Contracts are checked against the one whose rates applied at the time (Local 879: the 2023 to 2026 contract up to the pay period ending November 21, 2026, the new one after that). The section heading names the contract used. The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
 Below contract :: Paid less than the contract. The note gives the amount short.

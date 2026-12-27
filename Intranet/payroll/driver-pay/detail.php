@@ -7,7 +7,7 @@ require __DIR__ . '/../../includes/functions.php';
 require_page_access('payroll-driver-pay');
 $pdo = get_pdo();
 $sid = (int)($_GET['s'] ?? 0); $jid = (int)($_GET['j'] ?? 0);
-$err = ''; $wbUrl = ''; $chk = null; $set = null; $items = []; $days = []; $ded = []; $jr = null; $nav = ['prev' => null, 'next' => null]; $dnav = ['prev' => null, 'next' => null, 'pos' => 0, 'n' => 0];
+$err = ''; $wbUrl = ''; $pdfs = []; $chk = null; $set = null; $items = []; $days = []; $ded = []; $jr = null; $nav = ['prev' => null, 'next' => null]; $dnav = ['prev' => null, 'next' => null, 'pos' => 0, 'n' => 0];
 $self = BASE_URL . '/payroll/driver-pay/detail.php';
 function dp_key(array $r): string { return !empty($r['SettlementID']) ? 's=' . (int)$r['SettlementID'] : 'j=' . (int)$r['JournalID']; }
 try {
@@ -27,6 +27,10 @@ try {
             $st = $pdo->prepare("SELECT COUNT(*) FROM dbo.DriverPayFile WHERE FileName = :f"); $st->execute([':f' => $set['SourceFile']]);
             if ((int)$st->fetchColumn() > 0) $wbUrl = BASE_URL . '/payroll/driver-pay/workbook.php?s=' . $sid;
         } catch (Throwable $e7) {}
+        if (!empty(current_user()['IsAdmin'])) try {   // the Paymate PDF for this pay period, by date so it is there even when Paymate did not pay the driver. Every department is in it: administrators only (workbook.php checks too)
+            $st = $pdo->prepare("SELECT f.FileName FROM dbo.DriverPayFile f WHERE f.FileName LIKE '%.pdf' AND EXISTS (SELECT 1 FROM dbo.PayrollJournal j WHERE j.SourceFile = f.FileName AND j.PeriodEnd = CAST(:p AS date)) ORDER BY f.FileName");
+            $st->execute([':p' => $chk['PayPeriodEnd']]); $pdfs = $st->fetchAll(PDO::FETCH_COLUMN);
+        } catch (Throwable $e8) {}
         $st = $pdo->prepare("SELECT PayCode, WorkbookQty, WorkbookRate, WorkbookAmount, JournalQty, JournalRate, JournalAmount, AmountDiff, Status FROM dbo.vDriverPayItemCheck WHERE " . ($sid ? 'SettlementID = :i' : 'JournalID = :i') . " ORDER BY PayCode");
         $st->execute([':i' => $sid ?: $jid]); $items = $st->fetchAll(PDO::FETCH_ASSOC);
         if ($jid) {
@@ -184,6 +188,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 <div class="fx-card dt-info">
     <div class="dt-who"><b>Driver</b><span><?= h($name) ?> <em><?= h(trim($chk['EmpCode'] . ($chk['Dept'] ? ' · ' . $chk['Dept'] : ''))) ?></em></span></div>
     <div><b>Workbook</b><span style="font-weight:400"><?= h(trim($chk['Workbook'] . ' ' . ($chk['Division'] ? '(' . $chk['Division'] . ')' : ''))) ?><?= $set && !empty($set['SourceFile']) ? ' · ' . ($wbUrl !== '' ? '<a href="' . h($wbUrl) . '" download title="Open this workbook in Excel">' . h($set['SourceFile']) . '</a>' : h($set['SourceFile'])) : '' ?></span></div>
+    <?php if ($pdfs): ?><div><b>Paymate PDF</b><span style="font-weight:400"><?php foreach ($pdfs as $i => $f): ?><?= $i ? ' · ' : '' ?><a href="<?= h(BASE_URL . '/payroll/driver-pay/workbook.php?j=' . rawurlencode($f)) ?>" target="_blank" rel="noopener" title="Open the Paymate journal for this pay period in a new tab: <?= h($f) ?>"><?= h(preg_replace('/^(\d{8}_\d{6}_)+/', '', $f)) ?></a><?php endforeach; ?></span></div><?php endif; ?>
     <div><b>Pay period / paid</b><span><?= h(date('M j', strtotime($pe . ' -13 days'))) ?> - <?= h(date('M j, Y', strtotime($pe))) ?> <span style="font-weight:400;color:#5b6b7f">/ <?= h(date('M j', strtotime($chk['PayDate'] ?: $pe))) ?></span></span></div>
     <div><b>TMW / PNet</b><span><?= h(trim($chk['TMWDriverID'] . ' / ' . $chk['PNetDriverID'], ' /')) ?></span></div>
     <div><b>Status</b><span><span class="pill <?= $pcls ?>"><span class="pill-dot" aria-hidden="true"></span><?= h($stat) ?></span><?php if ($chk['LinesDiffer'] && $stat === 'Total OK, lines differ'): ?> <span class="dim" style="font-weight:400"><?= $ldN ?> line<?= $ldN === 1 ? '' : 's' ?> differ</span><?php endif; ?></span></div>
