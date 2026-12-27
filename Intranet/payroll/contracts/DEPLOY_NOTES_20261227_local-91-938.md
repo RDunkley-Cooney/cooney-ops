@@ -10,6 +10,8 @@ Adds the 2024 to 2028 agreement and the 2018 to 2023 one for Local 91 and Local 
 
 Deployed 2026-12-27: files, 292 and 293. Then 292 again with the confirmed dates.
 
+The 2018 PDFs went onto the current Local 91 contract by mistake: `Intranet/sql/294_Move-Contract-Documents.sql` moves them to the 2018 contracts and gives Local 938 its three. No grants.
+
 Files before scripts: with the old pay-contract.php these drivers would be checked against Local 879's holidays.
 
 ## Tested
