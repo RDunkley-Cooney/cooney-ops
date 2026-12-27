@@ -78,7 +78,7 @@ foreach ($rows as &$rw) {
 unset($rw);
 $yrs = array_values(array_unique(array_map(fn($p) => (int)substr($p['P'], 0, 4), $allPeriods ?? $periods)));
 $breadcrumb = '<a href="' . BASE_URL . '/payroll/">Payroll</a> / Driver Pay';
-$statuses = ['OK', 'OK, lines reconciled', 'Total OK, lines differ', 'Different', 'Not in journal', 'Not on workbook', 'No employee match', 'Nothing to pay'];
+$statuses = ['OK', 'OK, lines reconciled', 'Total OK, lines differ', 'Different', 'Not in journal', 'Not on workbook', 'No employee match', 'Vacation used for insurance', 'Nothing to pay'];
 ?>
 <?php
 $pageTitle = 'Driver Pay';
@@ -160,7 +160,7 @@ payroll_shell_head('Driver Pay', $ctl);
   uniq('div').forEach(function (v) { var o = document.createElement('option'); o.textContent = v; $('fDiv').appendChild(o); });
   uniq('term').forEach(function (v) { var o = document.createElement('option'); o.textContent = v; $('fTm').appendChild(o); });
   uniq('wb').forEach(function (v) { var o = document.createElement('option'); o.textContent = v; $('fWb').appendChild(o); });
-  function isOk(s) { return s === 'OK' || s === 'OK, lines reconciled'; }
+  function isOk(s) { return s === 'OK' || s === 'OK, lines reconciled' || s === 'Vacation used for insurance'; }
   function cls(s) { return isOk(s) ? 'ok' : (s === 'Nothing to pay' ? 'mute' : (s === 'Total OK, lines differ' || s === 'No employee match' ? 'warn' : 'bad')); }
   function icls(s) { return s === 'OK' ? '' : 'bad'; }
   function href(r) { return 'detail.php?' + (r.sid ? 's=' + r.sid : 'j=' + r.jid); }
@@ -223,11 +223,11 @@ payroll_shell_head('Driver Pay', $ctl);
     var h = '';
     view.forEach(function (r, i) {
       h += '<tr class="drv" data-i="' + i + '"><td class="nw">' + esc(r.pe) + '</td><td><a class="dl" href="' + href(r) + '">' + esc(r.name) + '</a></td><td>' + esc(r.term) + '</td><td>' + esc(r.wb) + '</td><td>' + esc(r.div) + '</td><td>' + esc(r.emp) + '</td><td class="n">' + money(r.wt) + '</td><td class="n">' + money(r.jt) + '</td>' +
-        '<td class="n diff' + (r.diff != null && Math.abs(r.diff) >= 0.02 ? ' bad' : '') + '">' + money(r.diff) + '</td><td class="n">' + money(r.ded) + '</td><td class="n">' + money(r.net) + '</td><td><span class="sp ' + cls(r.status) + '">' + esc(r.status) + '</span>' + (r.ld ? ' <span class="muted">(' + r.ld + ' line' + (r.ld > 1 ? 's' : '') + ')</span>' : '') + '</td>' + (CON ? '<td>' + conPill(r) + '</td>' : '') + '<td class="rv">' + (r.status === 'Nothing to pay' ? '' : '<label title="' + esc(r.revOk ? 'Reviewed by ' + r.rev : (r.rev ? 'Changed since ' + r.rev + ': check it again' : 'Tick when you have checked this pay')) + '"><input type="checkbox" class="rvb" data-k="' + esc(r.k) + '"' + (r.revOk ? ' checked' : '') + '>' + (r.rev && !r.revOk ? ' <span class="sp warn">changed</span>' : '') + '</label>') + '</td><td>' + esc(r.note) + (r.rb ? ' <span class="' + (r.rb.ok === false ? 'rbx' : 'muted') + '" title="' + esc(r.rb.text) + '">' + esc(r.rb.label) + ' ' + money(r.petty) + (r.rb.ok === false ? ': check' : (r.rb.codes ? ' (' + esc(r.rb.codes) + ')' : '')) + '</span>' : '') + '</td></tr>';
+        '<td class="n diff' + (r.diff != null && Math.abs(r.diff) >= 0.02 && r.status !== 'Vacation used for insurance' ? ' bad' : '') + '">' + money(r.diff) + '</td><td class="n">' + money(r.ded) + '</td><td class="n">' + money(r.net) + '</td><td><span class="sp ' + cls(r.status) + '">' + esc(r.status) + '</span>' + (r.ld && r.status !== 'Vacation used for insurance' ? ' <span class="muted">(' + r.ld + ' line' + (r.ld > 1 ? 's' : '') + ')</span>' : '') + '</td>' + (CON ? '<td>' + conPill(r) + '</td>' : '') + '<td class="rv">' + (r.status === 'Nothing to pay' ? '' : '<label title="' + esc(r.revOk ? 'Reviewed by ' + r.rev : (r.rev ? 'Changed since ' + r.rev + ': check it again' : 'Tick when you have checked this pay')) + '"><input type="checkbox" class="rvb" data-k="' + esc(r.k) + '"' + (r.revOk ? ' checked' : '') + '>' + (r.rev && !r.revOk ? ' <span class="sp warn">changed</span>' : '') + '</label>') + '</td><td>' + esc(r.note) + (r.rb ? ' <span class="' + (r.rb.ok === false ? 'rbx' : 'muted') + '" title="' + esc(r.rb.text) + '">' + esc(r.rb.label) + ' ' + money(r.petty) + (r.rb.ok === false ? ': check' : (r.rb.codes ? ' (' + esc(r.rb.codes) + ')' : '')) + '</span>' : '') + '</td></tr>';
       if (open[r.k]) {
         var it = ITEMS[r.k] || [];
         h += '<tr class="sub"><td colspan="' + (CON ? 15 : 14) + '">' + (it.length ? '<table class="items"><thead><tr><th>Pay code</th><th class="n">Workbook qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Paymate qty</th><th class="n">Rate</th><th class="n">Amount</th><th class="n">Diff</th><th>Status</th></tr></thead><tbody>' +
-          it.map(function (x) { return '<tr class="' + icls(x[8]) + '"><td>' + esc(x[0]) + '</td><td class="n">' + qty(x[1]) + '</td><td class="n">' + money(x[2]) + '</td><td class="n">' + money(x[3]) + '</td><td class="n">' + qty(x[4]) + '</td><td class="n">' + money(x[5]) + '</td><td class="n">' + money(x[6]) + '</td><td class="n">' + money(x[7]) + '</td><td>' + esc(x[8]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<span class="muted">No pay lines.</span>') + '</td></tr>';
+          it.map(function (x) { return '<tr class="' + (r.status === 'Vacation used for insurance' ? '' : icls(x[8])) + '"><td>' + esc(x[0]) + '</td><td class="n">' + qty(x[1]) + '</td><td class="n">' + money(x[2]) + '</td><td class="n">' + money(x[3]) + '</td><td class="n">' + qty(x[4]) + '</td><td class="n">' + money(x[5]) + '</td><td class="n">' + money(x[6]) + '</td><td class="n">' + money(x[7]) + '</td><td>' + esc(r.status === 'Vacation used for insurance' && x[8] !== 'OK' ? r.status : x[8]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<span class="muted">No pay lines.</span>') + '</td></tr>';
       }
     });
     $('tbl').tBodies[0].innerHTML = h;

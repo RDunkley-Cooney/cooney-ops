@@ -1,6 +1,6 @@
 /*
     02_DriverPay_Check_Views.sql   (2026-11-12)   Run on CnySQL1 in DBA after 01, 01a and 05. Safe to re-run.
-    2026-12-27: both views brought up to the live versions, plus lines assigned to a code (needs dbo.DriverPayLineAssign: run 07 first).
+    2026-12-27: both views brought up to the live versions, plus lines assigned to a code (needs dbo.DriverPayLineAssign: run 07b first).
     2026-11-12: names matched through dbo.vPayrollEmployeeName (script 05), so an employee can
     have several workbook spellings.
 
@@ -20,6 +20,7 @@
                                   Not in journal         on the workbook with pay, not paid
                                   Not on workbook        paid (TKEAST / TKWEST), not on a workbook
                                   No employee match      workbook name not in the cross-reference yet
+                                  Vacation used for insurance   no workbook pay; Vac Paid = Group Ins, net $0 (correct)
                                   Nothing to pay         on the workbook with $0 and not paid
 */
 USE [DBA];
@@ -126,6 +127,17 @@ D AS (
     SELECT SettlementID, COUNT(*) AS LinesDiffer
     FROM dbo.vDriverPayItemCheck WHERE Status <> 'OK'
     GROUP BY SettlementID
+),
+VI AS (                 -- 2026-12-27: vacation paid out only to cover group insurance: Vac Paid is all Paymate paid, Group Ins (the same amount) is all it took off, net pay $0
+    SELECT PL.JournalID
+    FROM dbo.PayrollJournalLine PL
+    WHERE PL.Side IN ('Earning', 'Deduction')
+    GROUP BY PL.JournalID
+    HAVING SUM(CASE WHEN PL.Side = 'Earning' AND PL.Code = 'Vac Paid' THEN ISNULL(PL.Amount, 0) ELSE 0 END) > 0
+       AND SUM(CASE WHEN PL.Side = 'Earning' AND PL.Code = 'Vac Paid' THEN ISNULL(PL.Amount, 0) ELSE 0 END)
+         = SUM(CASE WHEN PL.Side = 'Deduction' AND PL.Code = 'Group Ins' THEN ISNULL(PL.Amount, 0) ELSE 0 END)
+       AND SUM(CASE WHEN ISNULL(PL.Amount, 0) <> 0 AND NOT (PL.Side = 'Earning' AND PL.Code = 'Vac Paid')
+                     AND NOT (PL.Side = 'Deduction' AND PL.Code = 'Group Ins') THEN 1 ELSE 0 END) = 0
 )
 SELECT COALESCE(S.PayPeriodEnd, J.PeriodEnd) AS PayPeriodEnd,
        COALESCE(S.PayDate, J.PaymentDate) AS PayDate,
@@ -138,7 +150,8 @@ SELECT COALESCE(S.PayPeriodEnd, J.PeriodEnd) AS PayPeriodEnd,
        S.AdditionsNote, S.PettyCash,
        J.TotalDeductions, J.NetPay, J.VacOwed,
        ISNULL(D.LinesDiffer, 0) AS LinesDiffer,
-       CASE WHEN S.SettlementID IS NULL THEN 'Not on workbook'
+       CASE WHEN VI.JournalID IS NOT NULL AND ISNULL(S.TotalPay, 0) = 0 AND ISNULL(J.NetPay, 0) = 0 AND ISNULL(D.LinesDiffer, 0) <= 1 THEN 'Vacation used for insurance'
+            WHEN S.SettlementID IS NULL THEN 'Not on workbook'
             WHEN S.EmpCode IS NULL AND ISNULL(S.TotalPay, 0) = 0 THEN 'Nothing to pay'
             WHEN S.EmpCode IS NULL THEN 'No employee match'
             WHEN J.JournalID IS NULL AND ISNULL(S.TotalPay, 0) = 0 THEN 'Nothing to pay'
@@ -150,6 +163,7 @@ SELECT COALESCE(S.PayPeriodEnd, J.PeriodEnd) AS PayPeriodEnd,
 FROM S
 FULL OUTER JOIN J ON J.EmpCode = S.EmpCode AND J.PeriodEnd = S.PayPeriodEnd
 LEFT JOIN D ON D.SettlementID = S.SettlementID
+LEFT JOIN VI ON VI.JournalID = J.JournalID
 LEFT JOIN dbo.PayrollEmployeeXref XJ ON XJ.EmpCode = COALESCE(J.EmpCode, S.EmpCode);
 GO
 

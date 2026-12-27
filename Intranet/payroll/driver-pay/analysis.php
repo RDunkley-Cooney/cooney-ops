@@ -3,7 +3,7 @@
 // Four tiles shown together: Pay periods (chart + table), Drivers, Pay codes, Differences. Filters (Year, Month, Pay period) sit in the header. Read only (report_ro).
 // Tables: view dbo.vDriverPayCheck (one row per driver per pay period), dbo.vDriverPayItemCheck (pay lines), dbo.DriverPayReview (sign-offs, sql/227; optional).
 $pageTitle = 'Driver Pay Analysis';
-$anBuild = 'build 20261227b';   // shown in any error so a stale copy on the server is obvious
+$anBuild = 'build 20261227d';   // shown in any error so a stale copy on the server is obvious
 ini_set('max_execution_time', 120);
 require __DIR__ . '/../../includes/functions.php';
 require_page_access('payroll-driver-pay-analysis');
@@ -35,7 +35,7 @@ if ($err === '') try {
     // the drivers still to look at, flagged per row first (SQL Server cannot SUM an expression holding a subquery)
     // read the check view ONCE into a temp table (the per-driver "to look at" test is the slow part), then build all four tiles from it
     $pdo->exec("IF OBJECT_ID('tempdb..#dpa') IS NOT NULL DROP TABLE #dpa");
-    $stx = $pdo->prepare("SELECT C.*, CASE WHEN C.Status NOT IN ('OK', 'Nothing to pay') AND $open THEN 1 ELSE 0 END AS Tl INTO #dpa FROM dbo.vDriverPayCheck C $RANGE"); $stx->execute($bind); $stx->closeCursor();
+    $stx = $pdo->prepare("SELECT C.*, CASE WHEN C.Status NOT IN ('OK', 'Nothing to pay', 'Vacation used for insurance') AND $open THEN 1 ELSE 0 END AS Tl INTO #dpa FROM dbo.vDriverPayCheck C $RANGE"); $stx->execute($bind); $stx->closeCursor();
     $base = "#dpa";
     {
         $byP = $run("SELECT CONVERT(varchar(10), C.PayPeriodEnd, 23) AS P, SUM(CASE WHEN C.Status <> 'Nothing to pay' THEN 1 ELSE 0 END) AS Drivers, SUM(ISNULL(C.WorkbookTotal, 0)) AS Wb, SUM(ISNULL(C.JournalTotal, 0)) AS Jn,
@@ -61,7 +61,7 @@ if ($err === '') try {
                     INTO #dpi FROM dbo.vDriverPayItemCheck I JOIN #dpa C ON C.SettlementID = I.SettlementID");
         $np = ''; try { $pdo->query("SELECT TOP 1 Code FROM dbo.PayrollCodeLink")->fetchAll(); $np = " AND NOT EXISTS (SELECT 1 FROM dbo.PayrollCodeLink PL WHERE PL.Kind = 'NotPaid' AND UPPER(LTRIM(RTRIM(PL.Code))) = UPPER(X.PayCode))"; } catch (Throwable $en) { }
         $kd = $run("SELECT I.PayCode AS Code, I.K, I.Name, I.Emp, I.SettlementID AS Sid, CONVERT(varchar(10), I.PayPeriodEnd, 23) AS P, ISNULL(I.Wb, 0) AS Wb, ISNULL(I.Jn, 0) AS Jn, ISNULL(I.Wb, 0) - ISNULL(I.Jn, 0) AS Diff,
-                           CASE WHEN I.Rec = 1 THEN 'Reconciled' WHEN I.Status <> 'OK' AND I.Rv = 1 THEN I.Status + ' (reviewed)' ELSE I.Status END AS St, CASE WHEN I.Status <> 'OK' AND I.Rec = 0 AND I.Rv = 0 THEN 1 ELSE 0 END AS NotOk, ISNULL(I.Qty, 0) AS Qty, CASE WHEN ISNULL(I.Qty, 0) <> 0 THEN ISNULL(I.Wb, ISNULL(I.Jn, 0)) ELSE 0 END AS QtyAmt
+                           CASE WHEN I.Rec = 1 THEN 'Reconciled' WHEN I.Status <> 'OK' AND I.SheetStatus = 'Vacation used for insurance' THEN I.SheetStatus WHEN I.Status <> 'OK' AND I.Rv = 1 THEN I.Status + ' (reviewed)' ELSE I.Status END AS St, CASE WHEN I.Status <> 'OK' AND I.Rec = 0 AND I.Rv = 0 AND I.SheetStatus <> 'Vacation used for insurance' THEN 1 ELSE 0 END AS NotOk, ISNULL(I.Qty, 0) AS Qty, CASE WHEN ISNULL(I.Qty, 0) <> 0 THEN ISNULL(I.Wb, ISNULL(I.Jn, 0)) ELSE 0 END AS QtyAmt
                     FROM (SELECT X.*, CASE WHEN X.Rec = 1 THEN X.JournalAmount ELSE X.WorkbookAmount END AS Wb, X.JournalAmount AS Jn, CASE WHEN X.Rec = 1 THEN X.JournalQty ELSE ISNULL(X.WorkbookQty, X.JournalQty) END AS Qty
                           FROM (SELECT X.*, CASE WHEN R.SettlementID IS NOT NULL AND X.Status <> 'OK'$np THEN 1 ELSE 0 END AS Rec
                                 FROM #dpi X LEFT JOIN (SELECT X.SettlementID FROM #dpi X WHERE X.SheetStatus = 'Total OK, lines differ' AND X.Status <> 'OK'$np

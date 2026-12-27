@@ -1,5 +1,5 @@
 <?php
-// JSON POST endpoint for "Assign" on a Driver Pay pay line (dbo.DriverPayLineAssign, imports/driver-pay/07): the Paymate code that paid a workbook-only line.
+// JSON POST endpoint for "Assign" on a Driver Pay pay line (dbo.DriverPayLineAssign, imports/driver-pay/07b): the Paymate code that paid a workbook-only line.
 // POST: s (SettlementID), from (the workbook line's code), side + to (the Paymate code on this pay: an earning, or a minus deduction that pays the driver); undo=1 removes it.
 // The pay, the line and the Paymate code are looked up here, not taken from the browser. Writes through get_pdo_fuel() (fuel_editor).
 define('API_ENDPOINT', true);
@@ -36,5 +36,5 @@ try {
 } catch (Throwable $e) {
     if (isset($w) && $w->inTransaction()) $w->rollBack();
     error_log('payroll/driver-pay/assign-save.php: ' . $e->getMessage());
-    bad('Could not save: ' . (stripos($e->getMessage(), 'permission') !== false || stripos($e->getMessage(), 'Invalid object') !== false ? 'run imports/driver-pay/07_DriverPay_LineAssign_20261227.sql' : 'database error'), 500);
+    bad('Could not save: ' . (stripos($e->getMessage(), 'permission') !== false || stripos($e->getMessage(), 'Invalid object') !== false ? 'run imports/driver-pay/07b_DriverPay_Assign_VacInsurance_20261227.sql' : 'database error'), 500);
 }

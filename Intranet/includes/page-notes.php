@@ -1091,6 +1091,7 @@ Different :: the totals differ.
 Not in journal :: on the workbook with pay, but Paymate did not pay them.
 Not on workbook :: Paymate paid a TKEAST or TKWEST employee who is not on either workbook.
 No employee match :: the workbook name is not linked to a Paymate employee yet (fix it on Lists > Drivers: set the Pay book and Pay name).
+Vacation used for insurance :: the workbook has no pay, and Paymate paid out only vacation to cover the group insurance (the same amount, net pay $0). The pay is correct: it counts as OK and is not red. If anything else is on the pay it is flagged as before.
 Nothing to pay :: on the workbook with $0 and not in the journal.
 ## Assign a line to the right code
 On a driver's page, a pay line that is Only on workbook has an Assign to list. Pick the Paymate code that paid it: an earning that does not match yet, or a deduction that pays the driver (Medical -$150.00). The closest amount is first. The line then counts under that code here, on Driver Pay and on Driver Pay Analysis, for that pay only. It shows what it was, with Undo to put it back. The workbook and Paymate data are not changed, and the assignment stays if the workbook is loaded again. For a code that is always named differently, use Lists > Payroll > Codes (Treat as) instead.
