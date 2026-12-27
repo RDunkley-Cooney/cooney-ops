@@ -1117,6 +1117,7 @@ SafeAllow :: The yearly safety allowance. No receipt is being paid back.
 CASHRECAN :: Receipts paid back, such as taxis, grease and scale tickets.
 Medical, TravAllow :: Medicals and travel paid back.
 Check (in red) :: No Paymate line matches the amount for that period, or only part of it was paid. Hover it, or open the driver, to see what was found, including a match in the next period.
+A payroll adjustment typed in the Petty Cash column is different: when the sheet's total includes it, it is pay, so it counts as a Payroll Ad line on the workbook side and is matched to Paymate's.
 ## Open the workbook
 On a driver's page, click the workbook's name, or Open workbook on the Daily rows, to download the workbook that pay was imported from and open it in Excel. It is a copy: changing it changes nothing here or in payroll. A name that is not a link has no copy stored. The workbook holds every driver's pay, so do not pass it on.
 Paymate PDF opens the payroll journal for that pay period in a new tab; press Ctrl+F there and type the driver's last name. It is there even when Paymate has no pay for the driver. It holds every department's pay, so only administrators see the link.

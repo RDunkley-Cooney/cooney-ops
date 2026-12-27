@@ -36,12 +36,24 @@ WITH Pair AS (          -- workbook settlement <-> journal row for the same pers
     JOIN dbo.vPayrollEmployeeName X ON X.Workbook = S.Workbook AND X.WorkbookName = S.DriverName
     JOIN dbo.PayrollJournal J      ON J.EmpCode = X.EmpCode AND J.PeriodEnd = S.PayPeriodEnd
 ),
+T AS (              -- what the workbook's pay lines add up to
+    SELECT SettlementID, SUM(ISNULL(Amount, 0)) AS ItemTotal FROM dbo.DriverPayItem GROUP BY SettlementID
+),
+WI AS (
+    SELECT SettlementID, PayCode, Quantity, Rate, Amount FROM dbo.DriverPayItem
+    UNION ALL
+    -- 2026-12-27: a payroll adjustment typed in the Petty Cash column. It is pay, not a receipt, when the sheet's TOTAL includes it
+    -- (receipts are left out of the TOTAL and paid back outside the earnings), so it counts as a Payroll Ad line.
+    SELECT S.SettlementID, 'Payroll Ad', NULL, NULL, S.PettyCash
+    FROM dbo.DriverPaySettlement S LEFT JOIN T ON T.SettlementID = S.SettlementID
+    WHERE S.PettyCash > 0 AND ABS(S.TotalPay - ISNULL(T.ItemTotal, 0) - S.PettyCash) <= 0.02
+),
 W AS (
     -- 2026-12-27: a line assigned to another code on the Driver Pay detail page (dbo.DriverPayLineAssign) counts under that code
     SELECT P.SettlementID, P.JournalID, COALESCE(A.ToCode, I.PayCode) AS Code,
            SUM(I.Quantity) AS Qty, MAX(I.Rate) AS Rate, SUM(I.Amount) AS Amount,
            MAX(CASE WHEN A.ToCode IS NULL THEN 0 ELSE 1 END) AS Assigned
-    FROM Pair P JOIN dbo.DriverPayItem I ON I.SettlementID = P.SettlementID
+    FROM Pair P JOIN WI I ON I.SettlementID = P.SettlementID
     LEFT JOIN dbo.DriverPayLineAssign A ON A.PayPeriodEnd = P.PayPeriodEnd AND A.Workbook = P.Workbook AND A.EmpCode = P.EmpCode AND A.FromCode = I.PayCode
     GROUP BY P.SettlementID, P.JournalID, COALESCE(A.ToCode, I.PayCode)
     HAVING SUM(ISNULL(I.Amount, 0)) <> 0 OR SUM(ISNULL(I.Quantity, 0)) <> 0      -- $0 lines are not pay
