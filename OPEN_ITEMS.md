@@ -39,8 +39,8 @@ Update this file when something is finished or started. Newest first within each
   through what is left.
 
 ## Intranet
-- Union Contracts, Locals 91 and 938: files, then `sql/292`, `sql/293` to deploy (`Intranet/payroll/contracts/DEPLOY_NOTES_20261227_local-91-938.md`).
-  Waiting on Rob: the May start dates, a signed 2024 copy, and whether Local 931 falls under the same agreement.
+- Union Contracts, Locals 91 and 938: deployed 2026-12-27; `sql/292` to run once more (confirmed 2025 and 2026 start dates).
+  Waiting on Rob: a signed 2024 copy, whether Local 931 falls under the same agreement, and the 2027 raise date when it comes.
 - Customer Rates: deliveries targeted2563-2575 sent, not known which are uploaded. `sql/291_Add-Lane-Rate-Unit.sql`
   must be run (adds RateItem.RateUnit; the Per hour button needs it). `sql/290_Add-FCA-Share-Fuel-Program.sql` written,
   never run or tested. All of it was tested on stand-in data only; first real runs may show SQL errors

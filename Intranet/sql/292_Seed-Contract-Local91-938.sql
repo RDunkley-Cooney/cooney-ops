@@ -2,8 +2,9 @@
 -- Needs sql/285. Safe to run again: these two contracts' clauses and rates are replaced by the ones below (uploaded documents are kept). Local 879 is not touched.
 -- Source: the Word working copy Rob sent on 2026-12-27 ("2024 Cooney CA V9", unsigned). The wording is the contract's own; obvious typing errors were corrected, and clause 34.03 is printed as 35.03. The short names after A-1, L-1 are ours.
 -- The two locals differ only in the hourly rate: Local 938 is $1.00 an hour more. Schedule A also sets an hourly rate for Local 931 (Montreal, the same as 938); no contract is loaded for 931.
--- Start dates: the contract gives months only ("May-2026"). Letter of Understanding 1 names the payroll commencing March 31, 2024. The May dates below are the first Sunday of a pay period in May,
--- which is when the increases of 2020 to 2023 started. The page marks them as assumed until they are confirmed: compare them with the second list at the end, correct them if needed, set @StartsConfirmed = 1 and run this again.
+-- Start dates: the contract gives months only ("May-2026"). Letter of Understanding 1 names the payroll commencing March 31, 2024. 2025 and 2026 are the first pay periods Paymate paid the new rates
+-- (April 27, 2025 and May 24, 2026; Rob confirmed May 24 on 2026-12-27). 2027 and 2028 have not come yet: the first pay period starting in May is assumed, and their column headings say so.
+-- When a raise takes effect: correct its date, take "(start assumed)" off that period's name everywhere in this file, and run this again.
 -- Copy the changed PHP files first (DEPLOY_NOTES_20261227_local-91-938.md): with the old includes/pay-contract.php, Driver Pay would check these drivers against Local 879's holidays.
 USE [DBA];
 GO
@@ -11,11 +12,11 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 DECLARE @S24 date, @S25 date, @S26 date, @S27 date, @S28 date, @StartsConfirmed bit;
 SET @S24 = '2024-03-31';      -- Letter of Understanding 1
-SET @S25 = '2025-05-11';      -- assumed
-SET @S26 = '2026-05-10';      -- assumed
+SET @S25 = '2025-04-27';      -- first paid (Paymate)
+SET @S26 = '2026-05-24';      -- first paid (Paymate), confirmed by Rob
 SET @S27 = '2027-05-09';      -- assumed
 SET @S28 = '2028-05-07';      -- assumed
-SET @StartsConfirmed = 0;     -- 0 = the page marks the start dates as assumed
+SET @StartsConfirmed = 1;     -- 2027 and 2028 are marked in their period names
 DECLARE @c int, @c938 int, @n nchar(1);
 SET @n = NCHAR(10);
 BEGIN TRANSACTION;
@@ -332,16 +333,16 @@ INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, Ef
 INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE_US', N'Mileage, U.S. trips', N'May 2026', @S26, 0.6100, 'mile', NULL, NULL, N'A-1', N'From point of origin. May 2025 is printed as $0.57, less than the $0.58 Canadian rate', 13);
 INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'UNLOAD', N'Unloading', N'May 2026', @S26, 58.3500, 'each', NULL, NULL, N'A-1', N'Hourly after 2.5 hours', 14);
 INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'BORDER', N'Border crossing, round trip', N'May 2026', @S26, 30.5300, 'each', NULL, NULL, N'A-1', N'Hourly after a 2.5 hour delay', 15);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'HOUR', N'Hourly rate', N'May 2027', @S27, 31.1400, 'hour', NULL, NULL, N'A-1', N'Trips of 100 miles or less one way are paid hourly', 16);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE', N'Mileage, Canada', N'May 2027', @S27, 0.6100, 'mile', NULL, NULL, N'A-1', N'Trips over 100 miles one way', 17);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE_US', N'Mileage, U.S. trips', N'May 2027', @S27, 0.6200, 'mile', NULL, NULL, N'A-1', N'From point of origin. May 2025 is printed as $0.57, less than the $0.58 Canadian rate', 18);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'UNLOAD', N'Unloading', N'May 2027', @S27, 59.5200, 'each', NULL, NULL, N'A-1', N'Hourly after 2.5 hours', 19);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'BORDER', N'Border crossing, round trip', N'May 2027', @S27, 31.1400, 'each', NULL, NULL, N'A-1', N'Hourly after a 2.5 hour delay', 20);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'HOUR', N'Hourly rate', N'May 2028', @S28, 31.7700, 'hour', NULL, NULL, N'A-1', N'Trips of 100 miles or less one way are paid hourly', 21);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE', N'Mileage, Canada', N'May 2028', @S28, 0.6200, 'mile', NULL, NULL, N'A-1', N'Trips over 100 miles one way', 22);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE_US', N'Mileage, U.S. trips', N'May 2028', @S28, 0.6300, 'mile', NULL, NULL, N'A-1', N'From point of origin. May 2025 is printed as $0.57, less than the $0.58 Canadian rate', 23);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'UNLOAD', N'Unloading', N'May 2028', @S28, 60.7100, 'each', NULL, NULL, N'A-1', N'Hourly after 2.5 hours', 24);
-INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'BORDER', N'Border crossing, round trip', N'May 2028', @S28, 31.7700, 'each', NULL, NULL, N'A-1', N'Hourly after a 2.5 hour delay', 25);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'HOUR', N'Hourly rate', N'May 2027 (start assumed)', @S27, 31.1400, 'hour', NULL, NULL, N'A-1', N'Trips of 100 miles or less one way are paid hourly', 16);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE', N'Mileage, Canada', N'May 2027 (start assumed)', @S27, 0.6100, 'mile', NULL, NULL, N'A-1', N'Trips over 100 miles one way', 17);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE_US', N'Mileage, U.S. trips', N'May 2027 (start assumed)', @S27, 0.6200, 'mile', NULL, NULL, N'A-1', N'From point of origin. May 2025 is printed as $0.57, less than the $0.58 Canadian rate', 18);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'UNLOAD', N'Unloading', N'May 2027 (start assumed)', @S27, 59.5200, 'each', NULL, NULL, N'A-1', N'Hourly after 2.5 hours', 19);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'BORDER', N'Border crossing, round trip', N'May 2027 (start assumed)', @S27, 31.1400, 'each', NULL, NULL, N'A-1', N'Hourly after a 2.5 hour delay', 20);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'HOUR', N'Hourly rate', N'May 2028 (start assumed)', @S28, 31.7700, 'hour', NULL, NULL, N'A-1', N'Trips of 100 miles or less one way are paid hourly', 21);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE', N'Mileage, Canada', N'May 2028 (start assumed)', @S28, 0.6200, 'mile', NULL, NULL, N'A-1', N'Trips over 100 miles one way', 22);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'MILE_US', N'Mileage, U.S. trips', N'May 2028 (start assumed)', @S28, 0.6300, 'mile', NULL, NULL, N'A-1', N'From point of origin. May 2025 is printed as $0.57, less than the $0.58 Canadian rate', 23);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'UNLOAD', N'Unloading', N'May 2028 (start assumed)', @S28, 60.7100, 'each', NULL, NULL, N'A-1', N'Hourly after 2.5 hours', 24);
+INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'BORDER', N'Border crossing, round trip', N'May 2028 (start assumed)', @S28, 31.7700, 'each', NULL, NULL, N'A-1', N'Hourly after a 2.5 hour delay', 25);
 INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'LEAD', N'Lead hand, on top of the hourly rate', N'', @S24, 1.0000, 'hour', NULL, NULL, N'56.02', NULL, 26);
 INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'OT_AFTER', N'Overtime after', N'', @S24, 60.0000, 'hours a week', NULL, NULL, N'23.01', N'Less the holiday hours paid that week. Not for a combination of miles and flat rates', 27);
 INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, EffectiveDate, Amount, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder) VALUES (@c, 'Driver', 'OT_FACTOR', N'Overtime rate', N'', @S24, 1.5000, 'x hourly', NULL, NULL, N'23.01', NULL, 28);
@@ -378,7 +379,7 @@ INSERT INTO dbo.UnionContractRate (ContractID, Part, RateCode, Title, Period, Ef
 SELECT @c938, Part, RateCode, Title, Period, EffectiveDate, CASE WHEN RateCode = 'HOUR' THEN Amount + 1.00 ELSE Amount END, Unit, MilesFrom, MilesTo, ClauseNo, Note, SortOrder FROM dbo.UnionContractRate WHERE ContractID = @c;
 COMMIT TRANSACTION;
 GO
--- Check 1: Local 91 and Local 938 each have 219 clause rows and 54 rates. The hourly rate in May 2026: 30.53 and 31.53
+-- Check 1: hourly raises should start on 2025-04-27 and 2026-05-24. Local 91 and Local 938 each have 219 clause rows and 54 rates. The hourly rate in May 2026: 30.53 and 31.53
 SELECT c.LocalNo, c.Status, c.EffectiveDate, c.ExpiryDate,
        (SELECT COUNT(*) FROM dbo.UnionContractClause x WHERE x.ContractID = c.ContractID) AS ClauseRows,
        (SELECT COUNT(*) FROM dbo.UnionContractRate r WHERE r.ContractID = c.ContractID) AS Rates,
