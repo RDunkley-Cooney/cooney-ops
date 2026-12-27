@@ -5,6 +5,8 @@
  * Only the wording counts: a new clause number, capitals, punctuation, line breaks and a changed reference to another clause number are not changes.
  */
 require_once __DIR__ . '/../../includes/functions.php';
+// Loaded by index.php, which has already called require_page_access(); this covers a direct request for the file. Not require_page_access() again: that would log the visit twice.
+if (!user_can_access_page('payroll-contracts')) { http_response_code(403); exit('Not permitted'); }
 
 /** The words of a clause: [as printed, as compared, starts a new line]. Punctuation on its own stays with the word before it. */
 function ucd_words(string $body): array {
