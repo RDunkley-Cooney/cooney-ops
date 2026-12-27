@@ -1077,6 +1077,20 @@ Workbook total is what the payroll workbook calculated; Paymate total is what th
 - The chart heading shrinks or expands the chart. Differences leaves out drivers that are reconciled or marked Reviewed.
 > This is payroll data. Limit it to the people who need it in Manage Permissions.
 
+=== payroll-pay-explanations | Pay Explanations | Company driver pays that do not match Paymate, and why
+## What this shows
+Every company driver pay where the payroll workbook and Paymate are not the same, for the periods chosen at the top. Still open lists the ones with no reason yet; Explained lists the ones with a reason, who gave it and when. Pays that agree are not listed.
+## Where the reasons come from
+Reviewed :: Someone checked the pay and typed the reason, with Mark reviewed on the driver's page or the tick on Driver Pay. If a re-import changes either total, the pay goes back to Still open.
+Assigned :: A workbook line was assigned to the Paymate code that paid it.
+Vacation used for insurance :: Automatic. The workbook has no pay, and Paymate paid out only vacation to cover the group insurance.
+Same money, other codes :: Automatic. The totals agree and the lines that do not pair up carry the same dollars on both sides.
+No reason given :: Marked reviewed before reasons were kept. Open the pay, type the reason and click Save reason.
+## Using it
+- Click a driver to open the pay. Click a heading to sort. Show narrows Explained to one kind of reason, and the search box looks in both lists.
+- Print prints both lists as filtered. Excel saves them as a file that opens in Excel.
+> This is payroll data. Only administrators can open it until others are given it in Manage Permissions. A new user can open it until they are restricted.
+
 === payroll-driver-pay | Driver Pay | Company driver pay: payroll workbooks against what Paymate paid
 ## What this shows
 One row per driver for the pay period you pick (latest first). Workbook total is what the payroll workbook calculated, Paymate total is what the payroll journal paid, and Difference is workbook minus Paymate. The bar counts the drivers shown, how many are OK, how many differ, and the two totals. Click a row to see its pay lines side by side (hours, miles, stat, overtime, vacation, bonus and so on, under Paymate's pay codes); click a name for the full pay detail, laid out like a Broker Pay unit page: a strip with arrows for the driver's previous and next pay period and for the other drivers in the same period, then the key figures, Pay lines (workbook against Paymate), Deductions with net pay from the Paymate journal, and the workbook's Daily rows. Click a section heading to shrink or expand it (remembered). Filters (the same as Broker Pay where they apply): Year, Month, Pay period (or All periods), Terminal (the driver's terminal from Driver Assets), Division, Workbook, Status (default Needs review: everything except OK and Nothing to pay) and a driver or employee # search. Choosing a Year or Month shows every pay period in it.
@@ -1096,7 +1110,7 @@ Nothing to pay :: on the workbook with $0 and not in the journal.
 ## Assign a line to the right code
 On a driver's page, a pay line that is Only on workbook has an Assign to list. Pick the Paymate code that paid it: an earning that does not match yet, or a deduction that pays the driver (Medical -$150.00). The closest amount is first. The line then counts under that code here, on Driver Pay and on Driver Pay Analysis, for that pay only. It shows what it was, with Undo to put it back. The workbook and Paymate data are not changed, and the assignment stays if the workbook is loaded again. For a code that is always named differently, use Lists > Payroll > Codes (Treat as) instead.
 ## Reviewed
-Tick the box on a row once you have checked that driver's pay. The tick keeps who and when (hover it), counts in the Reviewed tile, and takes the row off the Needs review list. If a re-import changes either total, the tick is dropped and the row shows 'changed' so it gets checked again. Status > Reviewed lists the ticked rows.
+Tick the box on a row once you have checked that driver's pay. When the pay does not match Paymate you are asked why it is correct; the reason shows on Payroll > Pay Explanations. The tick keeps who and when (hover it), counts in the Reviewed tile, and takes the row off the Needs review list. If a re-import changes either total, the tick is dropped and the row shows 'changed' so it gets checked again. Status > Reviewed lists the ticked rows.
 ## Safety allowance and reimbursements
 Drivers turn in receipts and are paid back on their pay; no petty cash is given out. The workbook's Petty Cash column holds these amounts, and also the yearly safety allowance, which is a payment and not a reimbursement. Paymate pays them as a minus deduction, so they are added to net pay but are not in the Workbook or Paymate totals. On a driver's page, the Deductions table says what each one is. The workbook's own note shows at the top only when it says more than the pay lines do, for example what a receipt was for.
 SafeAllow :: The yearly safety allowance. No receipt is being paid back.

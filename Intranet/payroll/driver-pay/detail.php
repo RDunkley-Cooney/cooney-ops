@@ -86,8 +86,10 @@ $pc = null; $pcErr = '';
 if ($chk && $sid) { try { $pcAll = pay_contract_checks($pdo, d10($chk['PayPeriodEnd']), d10($chk['PayPeriodEnd']), $sid); $pc = $pcAll[$sid] ?? null; } catch (Throwable $ep) { $pcErr = safe_err($ep); } }
 // Sign-off (dbo.DriverPayReview, sql/227): counts only while both totals are what they were when it was ticked.
 $rvKey = $chk ? ($sid ? 's' . $sid : 'j' . $jid) : ''; $rv = null; $rvOk = false; $rvErr = false;
-if ($chk) { try { $st = $pdo->prepare("SELECT WorkbookTotal, JournalTotal, ReviewedBy, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview WHERE ReviewKey = :k"); $st->execute([':k' => $rvKey]); $rv = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+if ($chk) { try { $st = $pdo->prepare("SELECT *, CONVERT(varchar(16), ReviewedAt, 120) AS At FROM dbo.DriverPayReview WHERE ReviewKey = :k"); $st->execute([':k' => $rvKey]); $rv = $st->fetch(PDO::FETCH_ASSOC) ?: null;
     if ($rv) $rvOk = abs((float)$rv['WorkbookTotal'] - (float)$chk['WorkbookTotal']) < 0.005 && abs((float)$rv['JournalTotal'] - (float)$chk['JournalTotal']) < 0.005; } catch (Throwable $er) { $rvErr = true; } }
+require_once __DIR__ . '/../../includes/pay-explain.php';   // a pay that does not match needs a reason when it is marked reviewed (sql/289); it shows on Payroll > Pay Explanations
+$rvNeed = $chk && dp_needs_reason((string)$chk['Status'], dp_line_gap($raw, $lk['notpaid'])); $rvNote = $rv ? trim((string)($rv['Note'] ?? '')) : '';
 function m($v) { return $v === null || $v === '' ? '' : ((float)$v < 0 ? '-$' : '$') . number_format(abs((float)$v), 2); }
 function q($v) { return $v === null || $v === '' ? '' : rtrim(rtrim(number_format((float)$v, 2), '0'), '.'); }
 function d10($v) { return $v ? substr((string)$v, 0, 10) : ''; }
@@ -110,6 +112,7 @@ ob_start(); ?>
         <?php if ($rvErr): ?><span class="dim" title="Run sql/227_Create-DriverPayReview.sql">Review not set up yet</span>
         <?php else: ?>
         <span id="rvState" class="pill <?= $rvOk ? 'pill-success' : ($rv ? 'pill-nodata' : '') ?>" <?= $rv ? '' : 'hidden' ?>><span class="pill-dot" aria-hidden="true"></span><span id="rvTxt"><?= $rv ? ($rvOk ? 'Reviewed by ' : 'Changed since ') . h($rv['ReviewedBy']) . ', ' . h(date('M j, g:i A', strtotime($rv['At']))) : '' ?></span></span>
+        <?php if ($rvNeed): ?><input type="text" id="rvWhy" class="rv-why" maxlength="200" value="<?= h($rvNote) ?>" placeholder="Reason it is correct" title="Why this pay is correct. It shows on Payroll > Pay Explanations." aria-label="Reason" <?= $rvOk && $rvNote !== '' ? 'hidden' : '' ?>><button type="button" class="fs-xb" id="rvAdd" <?= $rvOk && $rvNote === '' ? '' : 'hidden' ?>>Save reason</button><?php endif; ?>
         <button type="button" class="fs-xb" id="rvOn" <?= $rvOk ? 'hidden' : '' ?>><?= $rv ? 'Review again' : 'Mark reviewed' ?></button>
         <?php if ($dnav['next']): ?><button type="button" class="fs-xb" id="rvNext" <?= $rvOk ? 'hidden' : '' ?> title="Mark reviewed and go to the next driver">Mark reviewed &amp; next &rsaquo;</button><?php endif; ?>
         <button type="button" class="fs-xb" id="rvOff" <?= $rvOk ? '' : 'hidden' ?>>Undo</button>
@@ -136,6 +139,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
 .bp-nav small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #5b6b7f; margin-right: 2px; white-space: nowrap; }
 .bp-nav a, .bp-nav span { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; font-size: 18px; line-height: 1; border: 1px solid #b8c4d4; background: #fff; color: #1d2b3a; text-decoration: none; border-radius: 5px; } .bp-nav span { opacity: .4; }
 .dp-as { font: inherit; font-size: 11px; font-weight: 600; width: 96px; padding: 0 2px; height: 20px; border: 1px solid var(--line, #e1e6ef); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #2b5d8a); } .dp-un { line-height: 14px; }
+.dbx-ctl .rv-why { font: inherit; font-size: 12px !important; width: 190px; height: 26px !important; box-sizing: border-box; padding: 2px 8px !important; border: 1px solid #c9d1de !important; border-radius: 6px !important; background: #fff !important; } .rv-why.need { border-color: #b3261e !important; box-shadow: 0 0 0 2px #fbe3e1; }
 .rv-box { display: inline-flex; align-items: center; gap: 6px; } .rv-box [hidden] { display: none !important; }
 .fs-xb { font: inherit; font-size: 11px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--line, #e1e6ef); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #2b5d8a); cursor: pointer; } .fs-xb:hover { background: #eef4fc; }
 #dtStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:6px !important; background:none !important; border:0 !important; margin:0 !important; padding:0 !important; height:auto !important; min-height:0 !important;}
@@ -183,6 +187,7 @@ payroll_shell_head('Driver Pay' . ($name !== '' ? ': ' . $name : ' Detail'), $ct
     <div><b>Pay period / paid</b><span><?= h(date('M j', strtotime($pe . ' -13 days'))) ?> - <?= h(date('M j, Y', strtotime($pe))) ?> <span style="font-weight:400;color:#5b6b7f">/ <?= h(date('M j', strtotime($chk['PayDate'] ?: $pe))) ?></span></span></div>
     <div><b>TMW / PNet</b><span><?= h(trim($chk['TMWDriverID'] . ' / ' . $chk['PNetDriverID'], ' /')) ?></span></div>
     <div><b>Status</b><span><span class="pill <?= $pcls ?>"><span class="pill-dot" aria-hidden="true"></span><?= h($stat) ?></span><?php if ($chk['LinesDiffer'] && $stat === 'Total OK, lines differ'): ?> <span class="dim" style="font-weight:400"><?= $ldN ?> line<?= $ldN === 1 ? '' : 's' ?> differ</span><?php endif; ?></span></div>
+    <?php if ($rvOk && $rvNote !== ''): ?><div id="rvSaid"><b>Reason</b><span style="font-weight:400;white-space:normal"><?= h($rvNote) ?></span></div><?php endif; ?>
     <?php if ($wbNote !== '' || $topNote !== ''): ?><div style="flex-basis:100%"><span class="dt-note" style="font-weight:400">
         <?php if ($wbNote !== ''): ?>Workbook note: <b><?= h($wbNote) ?></b><?= $topNote !== '' ? ' &middot; ' : '' ?><?php endif; ?><?php if ($topNote !== ''): ?><span style="font-size:12px;<?= $reimb['ok'] === false ? 'color:#b3261e;font-weight:700' : 'font-weight:400' ?>"><?= h($topNote) ?></span><?php endif; ?></span></div><?php endif; ?>
 </div>
@@ -273,18 +278,22 @@ if ($hasCon || $days): ?><div class="dt-two dt-low<?= $hasCon && $days ? '' : ' 
   var box = document.getElementById("rvBox"); if (!box) return;
   var on = document.getElementById("rvOn"), nx = document.getElementById("rvNext"), off = document.getElementById("rvOff"), st = document.getElementById("rvState"), tx = document.getElementById("rvTxt");
   if (!on || !off) return;
+  var why = document.getElementById("rvWhy"), add = document.getElementById("rvAdd");
   function send(checked, then) {
+    var t = why ? why.value.trim() : ""; if (checked && why && !t) { why.hidden = false; why.classList.add("need"); why.placeholder = "Type the reason first"; why.focus(); return; }
     var x = new XMLHttpRequest(); x.open("POST", "review-save.php"); x.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
     x.onload = function () {
       var j = null; try { j = JSON.parse(x.responseText); } catch (e) { }
       if (!j || !j.success) { alert((j && j.error) || "Could not save."); return; }
-      if (then) { then(); return; }
+      if (then) { then(); return; } if (why) { location.reload(); return; }
       if (checked) { tx.textContent = "Reviewed by " + j.rev.by + ", " + j.rev.at; st.className = "pill pill-success"; st.hidden = false; on.hidden = true; if (nx) nx.hidden = true; off.hidden = false; }
       else { st.hidden = true; on.hidden = false; on.textContent = "Mark reviewed"; if (nx) nx.hidden = false; off.hidden = true; }
     };
     x.onerror = function () { alert("Could not save."); };
-    x.send("key=" + encodeURIComponent(box.dataset.key) + "&checked=" + (checked ? 1 : 0));
+    x.send("key=" + encodeURIComponent(box.dataset.key) + "&checked=" + (checked ? 1 : 0) + "&note=" + encodeURIComponent(t));
   }
+  if (why) { why.addEventListener("input", function () { why.classList.remove("need"); }); why.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); send(true); } }); }
+  if (add) add.addEventListener("click", function () { send(true); });
   on.addEventListener("click", function () { send(true); });
   off.addEventListener("click", function () { send(false); });
   if (nx) nx.addEventListener("click", function () { send(true, function () { location.href = "detail.php?" + box.dataset.next; }); });
