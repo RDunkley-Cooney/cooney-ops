@@ -9,7 +9,7 @@
 const PC_LABEL = ['ok' => 'OK', 'below' => 'Below contract', 'above' => 'Above contract', 'check' => 'Look at', 'info' => 'Info'];
 // Employee numbers that signed in at the Local 879 ratification vote on November 8, 2026: each is owed the $500 signing bonus once (28.1).
 const PC_VOTED = ['879' => ['1401', '1531', 'GOW001', '1446', '1514', '1363', '1544']];
-// The Local 91 agreement also covers Local 938 (sql/289). Its holidays, overtime, pension and safety allowance differ from Local 879's.
+// The Local 91 agreement also covers Local 938 (sql/292). Its holidays, overtime, pension and safety allowance differ from Local 879's.
 const PC_LOCAL91 = ['91', '938'];
 // A lead hand (ticked on Lists > Drivers, sql/287, or LH beside the rate on the East workbook) is paid this much an hour over the contract rate. Local 879: Rob, 2026-12-25 (not in the contract). Locals 91 and 938: 56.02.
 const PC_LEAD = ['879' => 1.00, '91' => 1.00, '938' => 1.00];

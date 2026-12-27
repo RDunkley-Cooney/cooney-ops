@@ -1153,6 +1153,7 @@ Local 879's agreement for September 1, 2023 to August 31, 2026 is here for the c
 Rates extended to :: The contract ended, but its rates carried on until the next contract's rates started. For Local 879 the 2023 to 2026 rates apply up to November 21, 2026.
 ## Locals 91 and 938
 One agreement covers both: it is signed with Local 91, and clause 2.01 also names Local 938. Each local is listed with its own copy, because Local 938's hourly rate is $1.00 more. Schedule A holds the pay rates. It also gives a rate for Local 931 (Montreal), which has no contract here yet.
+The agreement before it, January 29, 2018 to December 31, 2023 (Cooney Bulk Sales Limited), is here too, signed, with its four letters of understanding. Its rates are the ones paid: from May 1, 2022 the 5% memo, and from May 14, 2023 the letter that raised Local 91 to $27.00 an hour. Both are at the end of its Letters.
 ## Start dates
 Assumed :: The contract does not give an exact start date for a rate, so the page shows the date we are using until payroll confirms it.
 Broker years :: The contract does not date Year 1, 2 and 3 for the brokers. For Local 879, Year 1 starts November 22, 2026, and Years 2 and 3 start with the company driver increases on June 1.

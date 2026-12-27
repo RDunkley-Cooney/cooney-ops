@@ -1,5 +1,5 @@
--- Union Contracts: the previous Teamsters Local 91 and Local 938 agreement (Cooney Bulk Sales Limited), January 29, 2018 to December 31, 2023. One agreement for both locals; each gets its own copy, as in sql/289.
--- Needs sql/285. Run sql/289 (the 2024 contract) first. Safe to run again: these two contracts' clauses and rates are replaced by the ones below (uploaded documents are kept).
+-- Union Contracts: the previous Teamsters Local 91 and Local 938 agreement (Cooney Bulk Sales Limited), January 29, 2018 to December 31, 2023. One agreement for both locals; each gets its own copy, as in sql/292.
+-- Needs sql/285. Run sql/292 (the 2024 contract) first. Safe to run again: these two contracts' clauses and rates are replaced by the ones below (uploaded documents are kept).
 -- Source: the scans Rob sent on 2026-12-27: the signed contract (42 pages), Letters of Understanding 2 to 4, the 5% memo of April 25, 2022 and the May 2023 letter to Local 91 (that copy has no union signature).
 -- The wording was read from the scan, compared with the 2024 text word by word, and every difference was looked at on the page. The short names after A-1, B-1, L-1 are ours.
 -- Rates: the tank division, as paid: Letter 3 from March 24, 2019, the 5% memo from May 1, 2022, the May 2023 letter for Local 91's hourly rate from May 14, 2023. The first Schedule A and the flat bed rates are in the clauses only.
