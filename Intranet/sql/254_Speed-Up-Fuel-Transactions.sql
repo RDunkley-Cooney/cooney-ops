@@ -1,3 +1,4 @@
+-- NOT NEEDED (2026-12-27): do not run. Its index was never added on the server and IX_FuelTransaction_Date already serves date look-ups. See imports/fuel-yard/39_FuelIndexTidy.sql.
 -- Fuel Transactions page: times the queries it runs, adds one index for its date filter, then times them again. Re-runnable.
 -- Run in SSMS against DBA with "Include Actual Execution Plan" OFF (it only slows the timing). Read the Messages tab: the CPU / elapsed time lines.
 -- The index only helps if dbo.vFuelTransaction reads dbo.FuelTransaction directly; step 1 shows the view so that can be checked.
