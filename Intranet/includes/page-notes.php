@@ -1097,16 +1097,20 @@ Check (in red) :: No Paymate line matches the amount for that period, or only pa
 ## Open the workbook
 On a driver's page, click the workbook's name, or Open workbook on the Daily rows, to download the workbook that pay was imported from and open it in Excel. It is a copy: changing it changes nothing here or in payroll. A name that is not a link has no copy stored. The workbook holds every driver's pay, so do not pass it on.
 ## Contract check
-Drivers whose local has a contract on Payroll > Union Contracts are checked against the one whose rates applied at the time (Local 879: the 2023 to 2026 contract up to the pay period ending November 21, 2026, the new one after that). The section heading names the contract used. The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
+Drivers whose local has a contract on Payroll > Union Contracts are checked against the one whose rates applied at the time (Local 879: the 2023 to 2026 contract up to the pay period ending November 21, 2026, the new one after that; Locals 91 and 938: the 2024 to 2028 contract). Local 931 has no contract here yet, so its drivers are not checked. The section heading names the contract used. The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
 Below contract :: Paid less than the contract. The note gives the amount short.
 Above contract :: Paid more than the contract, for example a personal rate, or holiday hours counted toward the 60 hours for overtime. Not a mistake by itself.
 Look at :: The pay data cannot settle it, so a person has to: a day under six hours, hours worked on a holiday, or a weekend holiday kept on another day.
-Lead hand :: Set in the Lead column on Lists > Drivers (press Pay info). Checked against $1.00 an hour more than the contract's hourly rate, for every pay period shown.
+Lead hand :: Set in the Lead column on Lists > Drivers (press Pay info), or LH beside the rate on the East workbook. Checked against $1.00 an hour more than the contract's hourly rate, for every pay period shown.
 Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
+Overtime, Locals 91 and 938 :: The holiday hours paid in a week come off its 60 (23.01). A driver paid miles and flat rates such as unloading has no overtime. With miles and no flat rates, a shortage shows as Look at, because the driving time is an estimate.
+Holidays, Locals 91 and 938 :: Ten full days (35.01), no half days. Truth and Reconciliation Day is kept on Family Day in February.
 Hours on one day :: More than 24 hours on one date. Usually several days from another period entered as one, but it can be a mistake, so open the workbook to see. These hours are left out of that week's overtime.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
-Paramedical :: $500.00 due each June 1 and December 1 (40.1), shown on the pays in the four weeks after. It and the signing bonus are both plain $500.00 lines: the workbook's note tells them apart, or else the one paid nearest the due date is taken as paramedical.
-Safety shoes :: Up to $150.00 toward a pair after one year of employment. Paid as SafeAllow, or as a receipt: an amount in the workbook's Petty Cash column with boots or shoes in its description. When none was paid this period, the note gives the last time it was.
+Company pension, Locals 91 and 938 :: Up to 3% for a driver hired before August 1, 2007. Hired later: 1%, then 2% after four years (39.01).
+Paramedical :: Local 879 only. $500.00 due each June 1 and December 1 (40.1), shown on the pays in the four weeks after. It and the signing bonus are both plain $500.00 lines: the workbook's note tells them apart, or else the one paid nearest the due date is taken as paramedical.
+Safety allowance, Locals 91 and 938 :: $200.00 each June to full-time employees (42.02). Looked for on the pays from mid June to mid July.
+Safety shoes :: Local 879 only. Up to $150.00 toward a pair after one year of employment. Paid as SafeAllow, or as a receipt: an amount in the workbook's Petty Cash column with boots or shoes in its description. When none was paid this period, the note gives the last time it was.
 > Not checked: layovers, meals, drops and hooks, inspections and bereavement. The pay data does not show them.
 ## Good to know
 Imported by Task 27 (ImportDriverPay) from the two driver pay workbooks and the Paymate payroll journal PDF, every two weeks. Earnings and Vac Paid only are compared; deductions and taxes exist only in Paymate. This is payroll data: keep it to the people who need it.
@@ -1122,6 +1126,8 @@ Not counted :: A clause that only has a new number, and differences in capitals,
 ## Previous contracts
 Local 879's agreement for September 1, 2023 to August 31, 2026 is here for the company drivers. The copy we have holds no broker terms. Its article numbers differ from the current one: overtime is 25.1 there and 24.1 now.
 Rates extended to :: The contract ended, but its rates carried on until the next contract's rates started. For Local 879 the 2023 to 2026 rates apply up to November 21, 2026.
+## Locals 91 and 938
+One agreement covers both: it is signed with Local 91, and clause 2.01 also names Local 938. Each local is listed with its own copy, because Local 938's hourly rate is $1.00 more. Schedule A holds the pay rates. It also gives a rate for Local 931 (Montreal), which has no contract here yet.
 ## Start dates
 Assumed :: The contract does not give an exact start date for a rate, so the page shows the date we are using until payroll confirms it.
 Broker years :: The contract does not date Year 1, 2 and 3 for the brokers. For Local 879, Year 1 starts November 22, 2026, and Years 2 and 3 start with the company driver increases on June 1.
