@@ -56,7 +56,7 @@ try {
     $r = $one("SELECT TOP (1) CONVERT(varchar(10), PayPeriodEnd, 23) AS P FROM dbo.vDriverPayCheck GROUP BY PayPeriodEnd ORDER BY PayPeriodEnd DESC"); $dp['P'] = (string)($r[0]['P'] ?? '');
     if ($dp['P'] !== '') {
         $r = $one("SELECT MAX(CONVERT(varchar(10), PayDate, 23)) AS PD, SUM(CASE WHEN Status <> 'Nothing to pay' THEN 1 ELSE 0 END) AS Dr, SUM(ISNULL(WorkbookTotal, 0)) AS Wb, SUM(ISNULL(JournalTotal, 0)) AS Jn,
-                   SUM(CASE WHEN Status NOT IN ('OK', 'Nothing to pay') THEN 1 ELSE 0 END) AS Look FROM dbo.vDriverPayCheck WHERE PayPeriodEnd = :p", [':p' => $dp['P']]);
+                   SUM(CASE WHEN Status NOT IN ('OK', 'Nothing to pay', 'Vacation used for insurance') THEN 1 ELSE 0 END) AS Look FROM dbo.vDriverPayCheck WHERE PayPeriodEnd = :p", [':p' => $dp['P']]);
         $dp = ['P' => $dp['P'], 'PD' => (string)($r[0]['PD'] ?? ''), 'Dr' => (int)($r[0]['Dr'] ?? 0), 'Wb' => (float)($r[0]['Wb'] ?? 0), 'Jn' => (float)($r[0]['Jn'] ?? 0), 'Look' => (int)($r[0]['Look'] ?? 0), 'ok' => true];
     }
 } catch (Throwable $e) { $errs[] = 'Driver Pay: ' . safe_err($e); }
@@ -67,7 +67,7 @@ if ($dp['ok'] && $dp['Dr'] > 0) $hs['Drivers matching Paymate'] = [max(0, $dp['D
 // ---- 5. Driver Pay Analysis: this year to date ----
 $da = ['P' => 0, 'Wb' => 0.0, 'Jn' => 0.0, 'Look' => 0, 'Dr' => 0];
 try {
-    $r = $one("SELECT COUNT(DISTINCT PayPeriodEnd) AS P, SUM(ISNULL(WorkbookTotal, 0)) AS Wb, SUM(ISNULL(JournalTotal, 0)) AS Jn, SUM(CASE WHEN Status NOT IN ('OK', 'Nothing to pay') THEN 1 ELSE 0 END) AS Look,
+    $r = $one("SELECT COUNT(DISTINCT PayPeriodEnd) AS P, SUM(ISNULL(WorkbookTotal, 0)) AS Wb, SUM(ISNULL(JournalTotal, 0)) AS Jn, SUM(CASE WHEN Status NOT IN ('OK', 'Nothing to pay', 'Vacation used for insurance') THEN 1 ELSE 0 END) AS Look,
                       COUNT(DISTINCT CASE WHEN Status <> 'Nothing to pay' THEN DriverName END) AS Dr FROM dbo.vDriverPayCheck WHERE YEAR(PayPeriodEnd) = :y", [':y' => (int)$yr]);
     $da = ['P' => (int)($r[0]['P'] ?? 0), 'Wb' => (float)($r[0]['Wb'] ?? 0), 'Jn' => (float)($r[0]['Jn'] ?? 0), 'Look' => (int)($r[0]['Look'] ?? 0), 'Dr' => (int)($r[0]['Dr'] ?? 0)];
 } catch (Throwable $e) { $errs[] = 'Driver Pay Analysis: ' . safe_err($e); }
