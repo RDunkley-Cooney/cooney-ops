@@ -1066,10 +1066,30 @@ Pick a payroll code (or type one), add a description and order, and press Add re
 
 === payroll-driver-pay-analysis | Driver Pay Analysis | Company driver pay totals and trends
 ## What this shows
-Four tabs over the company driver pay periods you pick in the Pay period box (Year and Month, then a single period, with arrows to step through them; the year starts as the current one): Pay periods (a chart and table of workbook against Paymate totals), Drivers, Pay codes, and Differences.
+Four tiles over the company driver pay periods you pick in the Pay period box (Year and Month, then a single period, with arrows to step through them; the year starts as the current one): Pay periods (a chart and table of workbook against Paymate totals), Drivers, Pay codes, and Differences.
 ## How to read it
-Workbook total is what the payroll workbook calculated; Paymate total is what the payroll journal paid; Difference is workbook minus Paymate, and under 2 cents counts as OK. Differences counts drivers whose pay differs, is missing from the journal or workbook, or has no employee match. Click a column heading to sort; click a pay period to open it in Driver Pay, or a driver on the Differences tab for the full pay detail. The chart heading shrinks or expands the chart. Differences leaves out drivers that are reconciled or marked Reviewed.
+Workbook total is what the payroll workbook calculated; Paymate total is what the payroll journal paid; Difference is workbook minus Paymate, and under 2 cents counts as OK. Differences counts drivers whose pay differs, is missing from the journal or workbook, or has no employee match. Click a column heading to sort; click a pay period to open it in Driver Pay, or a driver on the Differences tile for the full pay detail.
+- Click a pay code to see it broken down by driver for the periods chosen at the top: pay periods, quantity (hours, miles or count), average rate, workbook and Paymate amounts. Click a driver to open the pay, or, when the code is on several pays, to list those pays (the ones that differ first), each opening its pay detail. A red difference opens the pay that is off. The button at the top of the tile goes back one step.
+- Pay codes: when a driver's totals agree and only the codes differ (the workbook has one Payroll Ad line, Paymate has BERMNT and PerDay for the same money), the amounts are counted under Paymate's codes and show no difference. The pay detail still shows each line as it was entered.
+- Codes marked Not paid out on Lists > Payroll > Codes (taxable benefits) are left out of the Pay codes total and show no difference. The ones with the same description there are one line (TaxBenefit and TXBenefit: Taxable Benefit); hover it for the codes.
+- Diff shows only what has no reason yet. A pay marked Reviewed on its pay detail, or read as Vacation used for insurance, is explained: Diff says explained (hover it for the amount), it is not red, and it is left out of the Difference totals and Differ. The Workbook and Paymate columns still show what each one has.
+- Emp # is Paymate's employee code. Where that code is not a number, the Emp # from the driver list shows instead; hover it for Paymate's code.
+- The chart heading shrinks or expands the chart. Differences leaves out drivers that are reconciled or marked Reviewed.
 > This is payroll data. Limit it to the people who need it in Manage Permissions.
+
+=== payroll-pay-explanations | Pay Explanations | Company driver pays that do not match Paymate, and why
+## What this shows
+Every company driver pay where the payroll workbook and Paymate are not the same, for the periods chosen at the top. Still open lists the ones with no reason yet; Explained lists the ones with a reason, who gave it and when. Pays that agree are not listed.
+## Where the reasons come from
+Reviewed :: Someone checked the pay and typed the reason, with Mark reviewed on the driver's page or the tick on Driver Pay. If a re-import changes either total, the pay goes back to Still open.
+Assigned :: A workbook line was assigned to the Paymate code that paid it.
+Vacation used for insurance :: Automatic. The workbook has no pay, and Paymate paid out only vacation to cover the group insurance.
+Same money, other codes :: Automatic. The totals agree and the lines that do not pair up carry the same dollars on both sides.
+No reason given :: Marked reviewed before reasons were kept. Open the pay, type the reason and click Save reason.
+## Using it
+- Click a driver to open the pay. Click a heading to sort. Show narrows Explained to one kind of reason, and the search box looks in both lists.
+- Print prints both lists as filtered. Excel saves them as a file that opens in Excel.
+> This is payroll data. Only administrators can open it until others are given it in Manage Permissions. A new user can open it until they are restricted.
 
 === payroll-driver-pay | Driver Pay | Company driver pay: payroll workbooks against what Paymate paid
 ## What this shows
@@ -1085,17 +1105,22 @@ Different :: the totals differ.
 Not in journal :: on the workbook with pay, but Paymate did not pay them.
 Not on workbook :: Paymate paid a TKEAST or TKWEST employee who is not on either workbook.
 No employee match :: the workbook name is not linked to a Paymate employee yet (fix it on Lists > Drivers: set the Pay book and Pay name).
+Vacation used for insurance :: the workbook has no pay, and Paymate paid out only vacation to cover the group insurance (the same amount, net pay $0). The pay is correct: it counts as OK and is not red. If anything else is on the pay it is flagged as before.
 Nothing to pay :: on the workbook with $0 and not in the journal.
+## Assign a line to the right code
+On a driver's page, a pay line that is Only on workbook has an Assign to list. Pick the Paymate code that paid it: an earning that does not match yet, or a deduction that pays the driver (Medical -$150.00). The closest amount is first. The line then counts under that code here, on Driver Pay and on Driver Pay Analysis, for that pay only. It shows what it was, with Undo to put it back. The workbook and Paymate data are not changed, and the assignment stays if the workbook is loaded again. For a code that is always named differently, use Lists > Payroll > Codes (Treat as) instead.
 ## Reviewed
-Tick the box on a row once you have checked that driver's pay. The tick keeps who and when (hover it), counts in the Reviewed tile, and takes the row off the Needs review list. If a re-import changes either total, the tick is dropped and the row shows 'changed' so it gets checked again. Status > Reviewed lists the ticked rows.
+Tick the box on a row once you have checked that driver's pay. When the pay does not match Paymate you are asked why it is correct; the reason shows on Payroll > Pay Explanations. The tick keeps who and when (hover it), counts in the Reviewed tile, and takes the row off the Needs review list. If a re-import changes either total, the tick is dropped and the row shows 'changed' so it gets checked again. Status > Reviewed lists the ticked rows.
 ## Safety allowance and reimbursements
 Drivers turn in receipts and are paid back on their pay; no petty cash is given out. The workbook's Petty Cash column holds these amounts, and also the yearly safety allowance, which is a payment and not a reimbursement. Paymate pays them as a minus deduction, so they are added to net pay but are not in the Workbook or Paymate totals. On a driver's page, the Deductions table says what each one is. The workbook's own note shows at the top only when it says more than the pay lines do, for example what a receipt was for.
 SafeAllow :: The yearly safety allowance. No receipt is being paid back.
 CASHRECAN :: Receipts paid back, such as taxis, grease and scale tickets.
 Medical, TravAllow :: Medicals and travel paid back.
 Check (in red) :: No Paymate line matches the amount for that period, or only part of it was paid. Hover it, or open the driver, to see what was found, including a match in the next period.
+A payroll adjustment typed in the Petty Cash column is different: when the sheet's total includes it, it is pay, so it counts as a Payroll Ad line on the workbook side and is matched to Paymate's.
 ## Open the workbook
 On a driver's page, click the workbook's name, or Open workbook on the Daily rows, to download the workbook that pay was imported from and open it in Excel. It is a copy: changing it changes nothing here or in payroll. A name that is not a link has no copy stored. The workbook holds every driver's pay, so do not pass it on.
+Paymate PDF opens the payroll journal for that pay period in a new tab; press Ctrl+F there and type the driver's last name. It is there even when Paymate has no pay for the driver. It holds every department's pay, so only administrators see the link.
 ## Contract check
 Drivers whose local has a contract on Payroll > Union Contracts are checked against the one whose rates applied at the time (Local 879: the 2023 to 2026 contract up to the pay period ending November 21, 2026, the new one after that; Locals 91 and 938: the 2024 to 2028 contract). Local 931 has no contract here yet, so its drivers are not checked. The section heading names the contract used. The Contract column shows how many rules are below the contract or to look at, and the driver's page lists every rule with its clause, what the contract says and what was paid. West drivers with no local on the workbook are checked as Local 879.
 Below contract :: Paid less than the contract. The note gives the amount short.
@@ -1170,13 +1195,14 @@ Orders with more than one paid line across the pay periods. An order paid on a l
 
 === payroll-broker-analysis | Broker Pay Analysis | Totals and trends across the broker pay periods
 ## What this page does
-Adds up the imported owner-operator pay settlements over a range of pay periods so you can see how pay is trending and where it goes. Choose From and To pay periods at the top (the default is every pay period); every tab follows that range. Click any column heading to sort; the Total row stays at the bottom.
-## Tabs
+Adds up the imported owner-operator pay settlements over a range of pay periods so you can see how pay is trending and where it goes. Choose the year, month or one pay period at the top (it opens on this year); everything follows that range. Overview shows four tiles on one screen. Click any column heading to sort (not in Deductions); the Total row stays at the top.
+> Expand opens one tile over the whole screen and shows its extra columns (gross, hourly, bonus, weekend, averages, fuel litres, company and so on).
+## Tiles
 Pay periods :: A chart of earnings and net pay for each pay period (hover a bar for the figures) and a table with units, loads, gross, hourly, bonus, weekend, earnings, deductions, net pay, average per unit and per load, deductions as a share of earnings, fuel and DEF litres, and the number of payment lines to review (not in TMW, paid twice or on a different tractor). A confirmed duplicate still counts there. Click a pay period to open it on Broker Pay.
 Units :: Each unit over the range: pay periods paid, loads, earnings and its share of all earnings, deductions, net pay and the averages per pay period and per load.
 Customers :: Payment lines found in TMW, grouped by the TMW Bill To: orders, gross paid, TMW revenue, Pay % of Rev and the revenue left after pay. Revenue is line haul + fuel surcharge + accessorials; Pay % of Rev is the gross paid divided by that revenue. Extra pay with no order is not included.
-Deductions :: Every deduction taken from the pay sheets, one line per category with how often, the amount, HST, total and share of all deductions. Click a category to open the items inside it (Expand all opens every category). Different spellings of the same item are grouped, and hovering an item shows how each was keyed.
-Charge checks :: Were the owner-operator charges taken correctly on every pay sheet? In the filter header, each charge has two boxes: the words that pick the deduction out of the pay sheet, and the amount or rate you expect (Percent of and Show are beside them; click Check to run it). Checks union dues, insurance (as a percent of earnings) and O/O insurance. Hover a stat tile (Union dues, Insurance or O/O insurance expected) to see which deductions the words picked up; if it says nothing matched, change the words to match how the pay sheet names that deduction. Union dues and O/O insurance are checked as a dollar amount and insurance as a percent of total earnings (or of gross, your choice). Type the amount or rate you expect, or leave it blank and the one most pay sheets in the range use is taken as correct (shown at the top). A charge is flagged when it is Missing (the unit is charged it on other pay periods), Never charged (not once in the range), or at a different amount or rate, with the dollar difference. The deductions are found by the words in the boxes (the Matched deductions line shows what was picked up: if it says nothing matched, change the words to match how the sheet names it). The By unit table counts the exceptions for each unit; Show switches the list between exceptions and every pay sheet.
+Deductions :: Every deduction taken from the pay sheets, one line per category with how often, the amount, HST, total and share of all deductions. Click a category to open the items inside it (Show all items opens every category). Different spellings of the same item are grouped, and hovering an item shows how each was keyed.
+Charge checks :: Were the owner-operator charges taken correctly on every pay sheet? Choose Charge checks at the top. In the row of boxes, each charge has two: the words that pick the deduction out of the pay sheet, and the amount or rate you expect (Percent of and Show are beside them; click Check to run it). Checks union dues, insurance (as a percent of earnings) and O/O insurance. Hover a tile at the top (Union dues, Insurance or O/O insurance) to see which deductions the words picked up. Union dues and O/O insurance are checked as a dollar amount and insurance as a percent of total earnings (or of gross, your choice). Type the amount or rate you expect, or leave it blank and the one most pay sheets in the range use is taken as correct (shown at the top). A charge is flagged when it is Missing (the unit is charged it on other pay periods), Never charged (not once in the range), or at a different amount or rate, with the dollar difference. The deductions are found by the words in the boxes (if a tile says nothing matched, change the words to match how the pay sheet names that deduction). The By unit table counts the exceptions for each unit; Show switches the list between exceptions and every pay sheet.
 ## Notes
 Pay data: restrict this page in Manage Permissions along with Payroll and Broker Pay.
 

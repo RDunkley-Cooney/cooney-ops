@@ -41,14 +41,14 @@ try {
     $fast = false;   // read the two views once into temp tables (the correlated test below would otherwise re-read the item view for every driver)
     try {
         $pdo->exec("IF OBJECT_ID('tempdb..#pc') IS NOT NULL DROP TABLE #pc; IF OBJECT_ID('tempdb..#pi') IS NOT NULL DROP TABLE #pi;
-            SELECT C.PayPeriodEnd, C.Status, C.SettlementID, C.JournalID, C.WorkbookTotal, C.JournalTotal INTO #pc FROM dbo.vDriverPayCheck C WHERE C.Status NOT IN ('OK', 'Nothing to pay');
+            SELECT C.PayPeriodEnd, C.Status, C.SettlementID, C.JournalID, C.WorkbookTotal, C.JournalTotal INTO #pc FROM dbo.vDriverPayCheck C WHERE C.Status NOT IN ('OK', 'Nothing to pay', 'Vacation used for insurance');
             SELECT I.SettlementID, I.JournalID, SUM(ISNULL(I.WorkbookAmount, 0) - ISNULL(I.JournalAmount, 0)) AS D INTO #pi FROM dbo.vDriverPayItemCheck I WHERE I.Status <> 'OK' GROUP BY I.SettlementID, I.JournalID;");
         $recon2 = str_replace("(SELECT SUM(ISNULL(I.WorkbookAmount, 0) - ISNULL(I.JournalAmount, 0)) FROM dbo.vDriverPayItemCheck I WHERE I.Status <> 'OK' AND", "(SELECT SUM(I.D) FROM #pi I WHERE", $recon);
         $df = []; foreach ($pdo->query("SELECT CONVERT(varchar(10), C.PayPeriodEnd, 23) AS P, COUNT(*) AS N FROM #pc C WHERE 1 = 1 AND $recon2 AND $revd GROUP BY C.PayPeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $x) $df[$x['P']] = (int)$x['N'];
         $fast = true;
     } catch (Throwable $e3) { $df = []; }
     foreach ($fast ? [] : ["AND $recon AND $revd", "AND $recon", ""] as $xtra) {
-        try { $df = []; foreach ($pdo->query("SELECT CONVERT(varchar(10), C.PayPeriodEnd, 23) AS P, COUNT(*) AS N FROM dbo.vDriverPayCheck C WHERE C.Status NOT IN ('OK', 'Nothing to pay') $xtra GROUP BY C.PayPeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $x) $df[$x['P']] = (int)$x['N']; break; } catch (Throwable $e2) {}
+        try { $df = []; foreach ($pdo->query("SELECT CONVERT(varchar(10), C.PayPeriodEnd, 23) AS P, COUNT(*) AS N FROM dbo.vDriverPayCheck C WHERE C.Status NOT IN ('OK', 'Nothing to pay', 'Vacation used for insurance') $xtra GROUP BY C.PayPeriodEnd")->fetchAll(PDO::FETCH_ASSOC) as $x) $df[$x['P']] = (int)$x['N']; break; } catch (Throwable $e2) {}
     }
     $all = array_unique(array_merge(array_keys($wb), array_keys($jn))); sort($all);
     if ($all) {   // expected periods: every 14 days from the first imported one, up to the last whose pay date has passed

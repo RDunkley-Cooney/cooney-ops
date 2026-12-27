@@ -1391,13 +1391,14 @@ function Write-PayCheck {
 function Save-WorkbookFiles {
     # 2026-12-25: a copy of each loaded workbook goes in dbo.DriverPayFile (script 06), so the Intranet can open it. Covers every
     # workbook in DriverPaySettlement with no copy yet that is still in Processed\, older ones too. A problem here never fails the import.
+    # 2026-12-27: the Paymate journal PDFs (PayrollJournal.SourceFile) are stored the same way.
     param($Connection, [string]$Folder)
     try {
         $cmd = $Connection.CreateCommand()
         $cmd.CommandText = "SELECT CASE WHEN OBJECT_ID('dbo.DriverPayFile') IS NULL THEN 0 ELSE 1 END;"
         if ([int]$cmd.ExecuteScalar() -eq 0) { Write-Log "Workbook copies: dbo.DriverPayFile is not there (run script 06); skipped."; return }
         $cmd = $Connection.CreateCommand()
-        $cmd.CommandText = "SELECT DISTINCT s.SourceFile FROM dbo.DriverPaySettlement s WHERE s.SourceFile IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.DriverPayFile f WHERE f.FileName = s.SourceFile);"
+        $cmd.CommandText = "SELECT s.SourceFile FROM (SELECT SourceFile FROM dbo.DriverPaySettlement UNION SELECT SourceFile FROM dbo.PayrollJournal WHERE SourceFile LIKE '%.pdf') s WHERE s.SourceFile IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.DriverPayFile f WHERE f.FileName = s.SourceFile);"
         $names = New-Object System.Collections.Generic.List[string]
         $rd = $cmd.ExecuteReader()
         try { while ($rd.Read()) { $names.Add(([string]$rd.GetValue(0)).Trim()) } } finally { $rd.Close() }
@@ -1429,7 +1430,7 @@ function Save-WorkbookFiles {
         }
         catch { Write-Warning ("Workbook copy of {0} was not stored: {1}" -f $n, $_.Exception.Message) }
     }
-    Write-Log ("Workbook copies: {0} stored for the Intranet, {1} not in {2}." -f $stored, $missing, $Folder)
+    Write-Log ("Workbook and PDF copies: {0} stored for the Intranet, {1} not in {2}." -f $stored, $missing, $Folder)
 }
 
 function Get-FileKind {
