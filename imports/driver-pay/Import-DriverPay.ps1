@@ -127,6 +127,7 @@ $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
 $MaxReadRows = 1000        # DRI "Drivers" is ~650 rows
 $MaxReadCols = 90          # WEST wk1 runs to column CB
+$LabelPattern = '(?i)^(correct(ed|ion)s?|adjust(ed|ments?)|revis(ed|ions?))\b[^,]*$'   # WEST summary column A: a label, not a driver (names have a comma)
 $Tolerance   = 0.02
 
 # Workbook column -> Paymate code, used when dbo.DriverPayCodeMap is empty / unreadable.
@@ -703,6 +704,11 @@ function Read-WestWorkbook {
         $name = Get-CellString $sms $r 1
         if (-not $name) { continue }
         if ($name -match '(?i)^total') { break }
+        if ($name -match $LabelPattern) {           # 2026-12-28: "Corrected" typed in the name column is a label, not a driver
+            $lp = $(if ($col.Total) { Get-CellNumber $sms $r $col.Total } else { $null })
+            Write-Warning ("{0} -- summary row {1}: '{2}' is a label, not a driver, so it was not loaded. Its total is {3}: check that this pay is on a driver's own row." -f $FileName, $r, $name, (Format-Money $lp))
+            continue
+        }
         $key = Get-NormName $name
         $a = $w1.Rows[$key]; $b = $w2.Rows[$key]
         if (-not $a) { Write-Warning ("{0} -- {1}: on summary but not on wk1 (no rates or daily rows)." -f $FileName, $name) }
