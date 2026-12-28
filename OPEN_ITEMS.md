@@ -41,7 +41,7 @@ Update this file when something is finished or started. Newest first within each
 ## Intranet
 - Union Contracts, Locals 91 and 938: deployed 2026-12-27 (files, `sql/292` to `294`). Zip 20261228a (holiday hours entered as Hours) copied 2026-12-28.
 - Drivers, hire date for vacation (Vac. Hire): live 2026-12-28 (`sql/295`, zip 20261228c). Rob enters the dates of the drivers who moved divisions.
-- Driver Pay, "Corrected" row on the West pay of April 26, 2025 (a label, not a driver): run `imports/driver-pay/09_...sql`, then the new Import-DriverPay.ps1 (compare the live one first). See DEPLOY_NOTES_20261228_corrected-row.md.
+- Driver Pay, "Corrected" row on the West pay of April 26, 2025 (a label, not a driver): script 09 run 2026-12-28; still to do: the new Import-DriverPay.ps1 (compare the live one first). See DEPLOY_NOTES_20261228_corrected-row.md.
   Waiting on Rob: a signed 2024 copy, whether Local 931 falls under the same agreement, and the 2027 raise date when it comes.
 - Customer Rates: deliveries targeted2563-2575 sent, not known which are uploaded. `sql/291_Add-Lane-Rate-Unit.sql`
   must be run (adds RateItem.RateUnit; the Per hour button needs it). `sql/290_Add-FCA-Share-Fuel-Program.sql` written,
