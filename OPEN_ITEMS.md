@@ -42,6 +42,12 @@ Update this file when something is finished or started. Newest first within each
 - Union Contracts, Locals 91 and 938: deployed 2026-12-27 (files, `sql/292` to `294`). Zip 20261228a (holiday hours entered as Hours) copied 2026-12-28.
 - Drivers, hire date for vacation (Vac. Hire): live 2026-12-28 (`sql/295`, zip 20261228c). Rob enters the dates of the drivers who moved divisions.
 - Driver Pay, "Corrected" row on the West pay of April 26, 2025: done 2026-12-28 (script 09; new Import-DriverPay.ps1 in C:\PS1, live copy matched the repo first). First real run of the new import not seen yet.
+- **On hold until Rob has spoken to payroll (2026-12-28):** Canada Day 2025 pay, East, period ending July 5, 2025.
+  - HAMELINK, CHRIS (Local 91): no holiday hours; 11 sick hours paid ($326.04) with no date on the workbook. Sick day = July 1: wrong code only
+    (mark reviewed). Any other day: 11 holiday hours ($326.04) owed. No Stat line in the pays of June 7 to August 2, 2025.
+  - DOWD, ARTHUR: 11.5 hours worked, no holiday hours. Ask why (under 90 days, lay-off over 30 days?). Their contract section was not looked at yet.
+- Locals 91 and 938, waiting for Rob: does Local 931 fall under the agreement; is the May 2025 U.S. mileage of $0.57 a typo; signed 2024 contract;
+  the October 24, 2026 pay lines to look at.
   Waiting on Rob: a signed 2024 copy, whether Local 931 falls under the same agreement, and the 2027 raise date when it comes.
 - Customer Rates: deliveries targeted2563-2575 sent, not known which are uploaded. `sql/291_Add-Lane-Rate-Unit.sql`
   must be run (adds RateItem.RateUnit; the Per hour button needs it). `sql/290_Add-FCA-Share-Fuel-Program.sql` written,
