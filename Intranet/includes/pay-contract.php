@@ -208,9 +208,9 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
     $min = (float)$amt('CALLIN'); $sh = []; foreach ($days as $d => $x) if ($min > 0 && $x[0] > 0 && $x[0] < $min - 0.001 && $x[1] == 0.0) $sh[] = pc_q($x[0]) . ' h on ' . pc_d($d);
     if ($sh) $add('Call-in minimum', $cl('CALLIN'), pc_q($min) . ' hours a day', implode(', ', $sh), 'check', 'Fine if the driver chose to go home, or was finishing a shift from the day before');
     // 6. Vacation % by years of service
+    $vh = ($s['vac'] ?? '') !== '' ? $s['vac'] : $hire;   // the vacation hire date wins, for vacation and the company pension (Rob, 2026-12-28); everything else goes by the normal one
     if ($jr && ($base = (float)$jr['TotalPayments'] - (float)$jr['VacPaid']) > 0 && $amt('VAC_0') !== null) {
         $p = (float)$jr['VacAccrued'] / $base * 100; $paid = number_format($p, 1) . '%';
-        $vh = ($s['vac'] ?? '') !== '' ? $s['vac'] : $hire;   // the vacation hire date wins; everything else goes by the normal one
         if ($vh === '') { $near = false; foreach (['VAC_0', 'VAC_5', 'VAC_8', 'VAC_15'] as $c) if (abs($p - (float)$amt($c)) < 0.15) $near = true;
             $add('Vacation pay', $cl('VAC_0') . ' to ' . $cl('VAC_15'), implode(', ', array_map(function ($c) use ($amt) { return pc_q((float)$amt($c)); }, ['VAC_0', 'VAC_5', 'VAC_8'])) . ' or ' . pc_q((float)$amt('VAC_15')) . '%', $paid, $near ? 'info' : 'check', $hireErr ? 'The hire dates could not be read' : 'Add a hire date on Lists > Drivers to check it'); }
         else {
@@ -221,7 +221,7 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
     }
     // 7. Company pension: up to a % of gross. Locals 91 and 938: by hire date and years
     $pc = 'PENSION'; $pn = '';
-    if ($l91) { if ($hire === '') { $pc = 'PENSION_PRE'; $pn = 'The most any driver gets. Add a hire date on Lists > Drivers to check it'; } elseif ($hire < '2007-08-01') $pc = 'PENSION_PRE'; elseif ((new DateTime($hire))->diff(new DateTime($pe))->y < 4) $pc = 'PENSION_NEW'; }
+    if ($l91) { if ($vh !== $hire) $pn = 'By the vacation hire date, ' . date('M j, Y', strtotime($vh)); if ($vh === '') { $pc = 'PENSION_PRE'; $pn = 'The most any driver gets. Add a hire date on Lists > Drivers to check it'; } elseif ($vh < '2007-08-01') $pc = 'PENSION_PRE'; elseif ((new DateTime($vh))->diff(new DateTime($pe))->y < 4) $pc = 'PENSION_NEW'; }
     if ($pen && $jr && (float)$jr['TotalPayments'] > 0 && ($w = $amt($pc)) !== null) { $p = $pen / (float)$jr['TotalPayments'] * 100; $add('Company pension', $cl($pc), 'Up to ' . pc_q($w) . '%', number_format($p, 1) . '%', $p > $w + 0.1 ? 'above' : 'ok', $pn); }
     // 8. Paramedical ($500 due June 1 and December 1) and the signing bonus ($500 once). Both are plain $500 lines, so the workbook's note tells them apart, else the pay date nearest the due date is the paramedical one.
     $left = $bon !== null ? ($bon[$emp] ?? []) : []; $on = function (string $d) { return date('M j, Y', strtotime($d)); }; $paidOn = function (string $d) { return date('Y-m-d', strtotime("$d +" . PC_PAID_AFTER . ' days')); };

@@ -1,5 +1,5 @@
-/* 295: hire date for vacation on the driver list (Lists > Drivers), used by the contract check on Payroll > Driver Pay.
-   A driver who moved from another division keeps the earlier hire date for vacation (Rob, 2026-12-28). Blank = the normal Hire Date is used.
+/* 295: hire date for vacation (and the company pension) on the driver list (Lists > Drivers), used by the contract check on Payroll > Driver Pay.
+   A driver who moved from another division keeps the earlier hire date for vacation and the pension (Rob, 2026-12-28). Blank = the normal Hire Date is used.
    Adds dbo.DriverAssetInfo.VacationHireDate and refreshes dbo.vDriverAssetInfo, which selects every column of the table.
    Run it before copying the Intranet files. Safe to re-run: it never changes a date. */
 USE [DBA];

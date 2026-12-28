@@ -40,7 +40,7 @@ Update this file when something is finished or started. Newest first within each
 
 ## Intranet
 - Union Contracts, Locals 91 and 938: deployed 2026-12-27 (files, `sql/292` to `294`). Zip 20261228a (holiday hours entered as Hours) copied 2026-12-28.
-- Drivers, hire date for vacation (Vac. Hire): `sql/295`, then zip 20261228b. Rob then enters the dates of the drivers who moved divisions.
+- Drivers, hire date for vacation (Vac. Hire): `sql/295`, then zip 20261228c. Rob then enters the dates of the drivers who moved divisions.
   Waiting on Rob: a signed 2024 copy, whether Local 931 falls under the same agreement, and the 2027 raise date when it comes.
 - Customer Rates: deliveries targeted2563-2575 sent, not known which are uploaded. `sql/291_Add-Lane-Rate-Unit.sql`
   must be run (adds RateItem.RateUnit; the Per hour button needs it). `sql/290_Add-FCA-Share-Fuel-Program.sql` written,
