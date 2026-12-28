@@ -1129,6 +1129,7 @@ Look at :: The pay data cannot settle it, so a person has to: a day under six ho
 Lead hand :: Set in the Lead column on Lists > Drivers (press Pay info), or LH beside the rate on the East workbook. Checked against $1.00 an hour more than the contract's hourly rate, for every pay period shown.
 Overtime :: Hours worked over 60 in a week, Sunday to Saturday. Holiday hours not worked are left out, as the contract says hours worked. 50 miles count as one hour, as on the workbook.
 Overtime, Locals 91 and 938 :: The holiday hours paid in a week come off its 60 (23.01). A driver paid miles and flat rates such as unloading has no overtime. With miles and no flat rates, a shortage shows as Look at, because the driving time is an estimate.
+Holiday pay :: Holiday hours that payroll entered in Paymate under Hours instead of Stat count as holiday pay, when the workbook shows the same hours as Stat. The note says so.
 Holidays, Locals 91 and 938 :: Ten full days (35.01), no half days. Truth and Reconciliation Day is kept on Family Day in February.
 Hours on one day :: More than 24 hours on one date. Usually several days from another period entered as one, but it can be a mistake, so open the workbook to see. These hours are left out of that week's overtime.
 Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.

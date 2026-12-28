@@ -25,3 +25,7 @@ Page and Highlight changes on stand-in data (SQLite); the check's rules on the O
 
 ## Undo
 `DELETE` the four contracts' rows from UnionContractRate, UnionContractClause and UnionContract (any uploaded document first), and put the backup folders back.
+
+## Holiday hours entered under Hours (2026-12-28)
+BOUCHER, period ending January 4, 2025: 33 holiday hours, on the workbook as Stat, in Paymate as Hours, so the check read 0 hours of holiday pay ("Below contract"). They now count as holiday pay when Paymate's Hours are exactly the workbook's worked hours plus the missing Stat hours, and the note says so. Applies to Local 879 as well.
+lamp: back up `includes`, then drag `includes` from Intranet_20261228a_holiday-hours.zip onto /var/www/intranet (pay-contract.php, page-notes.php). No SQL.

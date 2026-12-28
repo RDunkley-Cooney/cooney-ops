@@ -57,7 +57,7 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
         $rates[(int)$r['ContractID']][trim($r['RateCode'])][] = ['eff' => (string)$r['E'], 'amt' => (float)$r['Amount'], 'cl' => trim((string)$r['ClauseNo'])];
     // West workbook drivers with no local typed beside their name are Local 879 (every West driver is)
     $w = $sid ? "S.SettlementID = CAST(:s AS int)" : "S.PayPeriodEnd BETWEEN CAST(:f AS date) AND CAST(:t AS date)"; $b = $sid ? [':s' => $sid] : [':f' => $from, ':t' => $to];
-    $st = $pdo->prepare("SELECT S.SettlementID, LTRIM(RTRIM(S.UnionLocal)) AS L, S.Workbook, S.RateNote, CONVERT(varchar(10), S.PayPeriodEnd, 23) AS PE, S.StatHours, C.JournalID, LTRIM(RTRIM(C.EmpCode)) AS Emp, LTRIM(RTRIM(C.TMWDriverID)) AS Tmw
+    $st = $pdo->prepare("SELECT S.SettlementID, LTRIM(RTRIM(S.UnionLocal)) AS L, S.Workbook, S.RateNote, CONVERT(varchar(10), S.PayPeriodEnd, 23) AS PE, S.Hours AS WbHours, S.StatHours, C.JournalID, LTRIM(RTRIM(C.EmpCode)) AS Emp, LTRIM(RTRIM(C.TMWDriverID)) AS Tmw
         FROM dbo.DriverPaySettlement S JOIN dbo.vDriverPayCheck C ON C.SettlementID = S.SettlementID WHERE $w"); $st->execute($b);
     $sets = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $s) {
@@ -155,12 +155,16 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
     foreach ($hol as $d => $x) { $hd += $x[1]; if (date('N', strtotime($d)) >= 6) $wk = true; $nm[] = $x[0] . ' (' . pc_d($d) . ')'; }
     // a holiday just outside the period, on a weekend, could have been moved into it
     foreach (pc_holidays(date('Y-m-d', strtotime("$ps -3 days")), date('Y-m-d', strtotime("$pe +3 days")), $s['local']) as $d => $x) if (!isset($hol[$d]) && date('N', strtotime($d)) >= 6) $wk = true;
-    [$sq, $sa] = $sum('Stat'); $due = $hd * $per; $fresh = $hire !== '' && $hol && strtotime(array_keys($hol)[0]) - strtotime($hire) < 90 * 86400;
+    [$sq, $sa] = $sum('Stat');
+    // Holiday hours keyed in Paymate under Hours (BOUCHER, Jan 4, 2025: 33): the Hours line is exactly the workbook's worked hours plus the holiday hours Paymate's Stat line lacks
+    $miss = round((float)($s['StatHours'] ?? 0) - $sq, 2); $keyed = $miss > 0.01 && $hq > 0 && abs($hq - (float)($s['WbHours'] ?? 0) - $miss) < 0.015; if ($keyed) { $sq += $miss; $sa += $miss * $hr; }
+    $due = $hd * $per; $fresh = $hire !== '' && $hol && strtotime(array_keys($hol)[0]) - strtotime($hire) < 90 * 86400;
     if ($per > 0 && ($due > 0 || $sq > 0)) {
         $res = 'ok'; $note = $nm ? implode(', ', $nm) : '';
         if ($fresh) { $res = $sq > 0 ? 'above' : 'ok'; $note = 'Hired ' . pc_d($hire) . ': holiday pay starts after 90 calendar days'; }
         elseif (abs($sq - $due) > 0.01) { $res = $wk || !$hol ? 'check' : ($sq < $due ? 'below' : 'above'); $note = ($hol ? $note : 'No contract holiday falls in this period') . ($wk ? '. A weekend holiday can be kept on another day' : ''); }
         if ($l91 && $res === 'below' && $sq == 0.0 && $hq == 0.0 && !$days) { $res = 'check'; $note .= '. No work this period: not owed after a lay-off of more than 30 days'; }
+        if ($keyed) $note .= ($note !== '' ? '. ' : '') . pc_q($miss) . ' of these hours are entered as Hours in Paymate, not Stat';
         $add('Holiday pay', $cl('STAT_HOURS'), $hol ? pc_q($due) . ' hours' : 'None', pc_q($sq) . ' hours', $res, $note);
         if ($sq > 0) { $sr = $sa / $sq; if (abs($sr - $hr) > 0.006) $add('Holiday pay rate', $cl('STAT_HOURS'), pc_r($hr) . ' an hour', pc_r($sr), $sr < $hr ? 'below' : 'above', "The driver's hourly rate this period"); }
     }
