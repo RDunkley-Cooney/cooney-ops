@@ -67,6 +67,8 @@ $leaveOf = [];
 try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, LeaveReason AS R FROM dbo.DriverAssetInfo WHERE LeaveReason IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC) as $lv) $leaveOf[(string)$lv['E']] = (string)$lv['R']; } catch (Throwable $el) { /* sql/181 not run yet */ }
 $leadOf = []; $leadOk = true;   // lead hands (sql/287), used by the contract check on Payroll > Driver Pay
 try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E FROM dbo.DriverAssetInfo WHERE LeadHand = 1")->fetchAll(PDO::FETCH_ASSOC) as $lv) $leadOf[(string)$lv['E']] = 1; } catch (Throwable $el) { $leadOk = false; }
+$vacOf = []; $vacOk = true;   // hire date for vacation (sql/295), when it differs from Hire Date; used by the contract check on Payroll > Driver Pay
+try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), VacationHireDate, 23) AS D FROM dbo.DriverAssetInfo WHERE VacationHireDate IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC) as $lv) $vacOf[(string)$lv['E']] = (string)$lv['D']; } catch (Throwable $el) { $vacOk = false; }
 $terminated = 0;
 foreach ($rows as $r) { if ($r['Emp_Status'] !== 'Active') $terminated++; }
 
@@ -87,9 +89,9 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
 #drTable { table-layout: fixed; width: 100%; min-width: 0; }
 #drTable th, #drTable td { padding: 3px 0 !important; overflow: hidden; }
 #drTable td input, #drTable td select { width: calc(100% - 2px) !important; margin: 0 1px !important; }
-/* Pay info: the Pay book / Pay name / Dept / Lead / Other pay names columns (PNet ID and the pay columns, 23-28; the Pay info button is in the filter bar) stay folded away until a Pay info button is pressed */
-#drTable:not(.pay-open) th:nth-child(n+23):nth-child(-n+28), #drTable:not(.pay-open) td:nth-child(n+23):nth-child(-n+28) { display: none; }
-#drTable:not(.pay-open) col:nth-child(n+23):nth-child(-n+28) { display: none; }
+/* Pay info: the Pay book / Pay name / Dept / Lead / Other pay names columns (PNet ID and the pay columns, 24-29; the Pay info button is in the filter bar) stay folded away until a Pay info button is pressed */
+#drTable:not(.pay-open) th:nth-child(n+24):nth-child(-n+29), #drTable:not(.pay-open) td:nth-child(n+24):nth-child(-n+29) { display: none; }
+#drTable:not(.pay-open) col:nth-child(n+24):nth-child(-n+29) { display: none; }
 #drTable.pay-open { min-width: 2200px; }
 .pay-tgl { font-size: 11px; padding: 1px 5px; cursor: pointer; border: 1px solid #9bb0cc; background: #eef3fa; color: #1f3d6b; border-radius: 3px; white-space: nowrap; }
 #drTable thead th { font-size: 11px; cursor: pointer; user-select: none; white-space: nowrap; text-overflow: ellipsis; }
@@ -125,10 +127,10 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
 <div class="lx-scroll">
 <?php if (!empty($tmwErr)): ?><div style="background:#fdecea;color:#b23a2e;padding:6px 10px;font-size:12px">Last TMW move could not be loaded: <?= h($tmwErr) ?></div><?php endif; ?>
 <table class="report-table fp-table" id="drTable">
-<colgroup><col style="width:2.37%"><col style="width:3.65%"><col style="width:2.53%"><col style="width:5.48%"><col style="width:2.33%"><col style="width:2.33%"><col style="width:3.45%"><col style="width:3.25%"><col style="width:2.64%"><col style="width:3.25%"><col style="width:5.17%"><col style="width:6.71%"><col style="width:4.46%"><col style="width:1.83%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.4%"><col style="width:1.93%"><col style="width:4.6%"><col style="width:4.26%"><col style="width:3.45%"><col style="width:3.04%"><col style="width:2.84%"><col style="width:6.29%"><col style="width:3.65%"><col style="width:2.6%"><col style="width:6.92%"><col style="width:2.2%"></colgroup>
+<colgroup><col style="width:2.37%"><col style="width:3.65%"><col style="width:2.53%"><col style="width:5.48%"><col style="width:2.33%"><col style="width:2.33%"><col style="width:3.45%"><col style="width:3.25%"><col style="width:2.64%"><col style="width:3.25%"><col style="width:5.17%"><col style="width:6.71%"><col style="width:4.46%"><col style="width:1.83%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.46%"><col style="width:4.4%"><col style="width:1.93%"><col style="width:4.6%"><col style="width:4.26%"><col style="width:3.45%"><col style="width:3.04%"><col style="width:2.84%"><col style="width:6.29%"><col style="width:3.65%"><col style="width:2.6%"><col style="width:6.92%"><col style="width:2.2%"></colgroup>
 <thead><tr>
     <th>Emp #</th><th>Terminal</th><th>Truck</th><th>Driver</th><th>ID</th><th>USA</th><th>BID</th><th>Works</th><th>Drives</th><th>Type</th>
-    <th>Phone</th><th>Email</th><th>Birthdate</th><th>Age</th><th>Hire Date</th><th>Seniority</th><th>Last Day</th><th title="Why the driver left (feeds the Recruiting page): Terminated, Resigned, Retired or Other">Left because</th><th>Years</th><th title="Latest completed stop on a TMW order for this driver (last 3 years)">Last TMW move</th><th>Comments</th><th>Notices</th><th title="PeopleNet driver ID (the ID the driver signs in to the ELD with)">PNet ID</th><th title="Which payroll workbook pays this driver (DRI or WEST)">Pay book</th><th title="The driver's name exactly as on that payroll workbook">Pay name</th><th title="TKEAST or TKWEST = company driver on Company Driver Pay; BROKERS = independent contractor">Dept</th><th title="Lead hand: paid $1.00 an hour over the union contract rate (used by the contract check on Payroll > Driver Pay)">Lead</th><th title="Other spellings of this driver's name on the payroll workbooks">Other pay names</th><th></th>
+    <th>Phone</th><th>Email</th><th>Birthdate</th><th>Age</th><th>Hire Date</th><th title="Hire date for vacation: for a driver who moved from another division and keeps the earlier date. Leave blank to use Hire Date">Vac. Hire</th><th>Seniority</th><th>Last Day</th><th title="Why the driver left (feeds the Recruiting page): Terminated, Resigned, Retired or Other">Left because</th><th>Years</th><th title="Latest completed stop on a TMW order for this driver (last 3 years)">Last TMW move</th><th>Comments</th><th>Notices</th><th title="PeopleNet driver ID (the ID the driver signs in to the ELD with)">PNet ID</th><th title="Which payroll workbook pays this driver (DRI or WEST)">Pay book</th><th title="The driver's name exactly as on that payroll workbook">Pay name</th><th title="TKEAST or TKWEST = company driver on Company Driver Pay; BROKERS = independent contractor">Dept</th><th title="Lead hand: paid $1.00 an hour over the union contract rate (used by the contract check on Payroll > Driver Pay)">Lead</th><th title="Other spellings of this driver's name on the payroll workbooks">Other pay names</th><th></th>
 </tr></thead>
 <tbody id="drBody">
 <?php foreach ($rows as $r):
@@ -152,6 +154,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
     <td><input type="date" class="f-birthdate" value="<?= h((string)$r['Birthdate']) ?>"></td>
     <td class="ro age"><?= h((string)$r['Age']) ?></td>
     <td><input type="date" class="f-hiredate" value="<?= h((string)$r['HireDate']) ?>"></td>
+    <td><input type="date" class="f-vachire" value="<?= h($vacOf[trim((string)$r['Emp'])] ?? '') ?>"<?= $vacOk ? '' : ' disabled title="Run sql/295 to turn this on"' ?>></td>
     <td><input type="date" class="f-seniority" value="<?= h((string)$r['Seniority']) ?>"></td>
     <td><input type="date" class="f-lastday" value="<?= h((string)$r['LastDay']) ?>"></td>
     <td><?= dr_select('f-leavereason', $LEAVE, (string)($leaveOf[trim((string)$r['Emp'])] ?? '')) ?></td>
@@ -183,7 +186,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
   var SAVE = <?= json_encode(BASE_URL . '/lists/driver-assets/save.php') ?>;
   var tbody = document.getElementById("drBody");
   var search = document.getElementById("drSearch");
-  var FIELDS = ["terminal","truck","driver","id","usa","bid","works","type","leadhand","phone","email","birthdate","hiredate","seniority","lastday","leavereason","comments","notices","pnet"];
+  var FIELDS = ["terminal","truck","driver","id","usa","bid","works","type","leadhand","phone","email","birthdate","hiredate","vachire","seniority","lastday","leavereason","comments","notices","pnet"];
 
   function q(tr, k) { return tr.querySelector(".f-" + k); }
 
@@ -284,7 +287,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
   function fitCols() {
     var t = document.getElementById("drTable"), open = t.classList.contains("pay-open");
     var cols = t.querySelectorAll("colgroup col"), sum = 0, i, w;
-    for (i = 0; i < cols.length; i++) { if (!cols[i].dataset.w) cols[i].dataset.w = parseFloat(cols[i].style.width) || 0; if (open || i < 22 || i > 27) sum += +cols[i].dataset.w; }
+    for (i = 0; i < cols.length; i++) { if (!cols[i].dataset.w) cols[i].dataset.w = parseFloat(cols[i].style.width) || 0; if (open || i < 23 || i > 28) sum += +cols[i].dataset.w; }
     for (i = 0; i < cols.length; i++) { w = +cols[i].dataset.w; cols[i].style.width = (open ? w : w * 100 / sum) + "%"; }
     lockCols();
   }
@@ -473,7 +476,7 @@ lists_head('Drivers', '<button type="button" id="addRowBtn" class="fp-primary">+
       sel("works", LISTS.works) + '<td class="ro"></td>' + sel("type", LISTS.type) +
       inp("phone", 100, 'maxlength="30"') + inp("email", 150, 'maxlength="150"') +
       '<td><input type="date" class="f-birthdate"></td><td class="ro age"></td>' +
-      '<td><input type="date" class="f-hiredate"></td><td><input type="date" class="f-seniority"></td><td><input type="date" class="f-lastday"></td>' + sel("leavereason", LEAVE) + '<td class="ro yrs"></td><td class="ro mv"></td>' +
+      '<td><input type="date" class="f-hiredate"></td><td><input type="date" class="f-vachire"></td><td><input type="date" class="f-seniority"></td><td><input type="date" class="f-lastday"></td>' + sel("leavereason", LEAVE) + '<td class="ro yrs"></td><td class="ro mv"></td>' +
       inp("comments", 220, 'maxlength="1000"') + inp("notices", 220, 'maxlength="1000"') + inp("pnet", 70, 'maxlength="10"') + '<td class="ro"></td><td class="ro"></td><td class="ro"></td>' + sel("leadhand", ["Yes"]) + '<td class="ro"></td>' +
       '<td class="ctr"><button type="button" class="dr-del" title="Remove this new row" style="border:0;background:none;color:#b23a2e;cursor:pointer;font-size:15px;line-height:1">&#10005;</button></td>' +
       '';

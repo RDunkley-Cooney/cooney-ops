@@ -702,6 +702,7 @@ The login log has one row per login and one per logoff. They are paired into ses
 ## How it works
 One row per driver. Emp # is the permanent identifier and can't be changed once saved. Truck is the unit number (matches Vehicle Assets). Terminal is the driver's home terminal, which the On-Time Delivery report uses for its Home Terminal filter.
 - Emp #, Terminal, Truck and Driver stay in view when you scroll to the right.
+Vac. Hire :: The hire date that counts for vacation, for a driver who moved from another division and keeps the earlier date. Leave it blank when it is the same as Hire Date. The vacation check on Payroll > Driver Pay uses it; Years, probation, pension and the rest go by Hire Date.
 Lead :: Under Pay info. Yes marks a lead hand, who is paid $1.00 an hour over the union contract rate. The contract check on Payroll > Driver Pay uses it. The Lead hands tile lists them.
 ## Driver IDs: one place
 Emp # :: The employee number. It identifies the driver here and is not the ID used on orders or GPS.
@@ -1132,7 +1133,7 @@ Overtime, Locals 91 and 938 :: The holiday hours paid in a week come off its 60 
 Holiday pay :: Holiday hours that payroll entered in Paymate under Hours instead of Stat count as holiday pay, when the workbook shows the same hours as Stat. The note says so.
 Holidays, Locals 91 and 938 :: Ten full days (35.01), no half days. Truth and Reconciliation Day is kept on Family Day in February.
 Hours on one day :: More than 24 hours on one date. Usually several days from another period entered as one, but it can be a mistake, so open the workbook to see. These hours are left out of that week's overtime.
-Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers. With no hire date it cannot be checked.
+Vacation pay :: The accrued % against the years since the hire date on Lists > Drivers, or since Vac. Hire when that is filled in. With no date it cannot be checked.
 Company pension, Locals 91 and 938 :: Up to 3% for a driver hired before August 1, 2007. Hired later: 1%, then 2% after four years (39.01).
 Paramedical :: Local 879 only. $500.00 due each June 1 and December 1 (40.1), shown on the pays in the four weeks after. It and the signing bonus are both plain $500.00 lines: the workbook's note tells them apart, or else the one paid nearest the due date is taken as paramedical.
 Safety allowance, Locals 91 and 938 :: $200.00 each June to full-time employees (42.02). Looked for on the pays from mid June to mid July.

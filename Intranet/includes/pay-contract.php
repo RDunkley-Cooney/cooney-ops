@@ -84,6 +84,9 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
     $hire = []; $hireErr = false;   // Lists > Drivers: hire date (or seniority), for the vacation %, probation and holiday pay
     try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), ISNULL([Hire Date], Seniority), 23) AS H, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.vDriverAssetInfo")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $e = strtoupper((string)$r['E']); if ($e !== '' && $r['H'] && (!isset($hire[$e]) || !$r['L'])) $hire[$e] = (string)$r['H']; } } catch (Throwable $e) { $hireErr = true; }
+    $vac = [];   // hire date for vacation (sql/295), for a driver who moved from another division and keeps the earlier date
+    try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), VacationHireDate, 23) AS V, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.DriverAssetInfo WHERE VacationHireDate IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $e = strtoupper((string)$r['E']); if ($e !== '' && (!isset($vac[$e]) || !$r['L'])) $vac[$e] = (string)$r['V']; } } catch (Throwable $e) { /* sql/295 not run yet */ }
     $lh = [];   // lead hands on Lists > Drivers, by Emp #: their last day ('' while they work here)
     try { foreach ($pdo->query("SELECT LTRIM(RTRIM([Emp #])) AS E, CONVERT(varchar(10), [Last Day], 23) AS L FROM dbo.DriverAssetInfo WHERE LeadHand = 1")->fetchAll(PDO::FETCH_ASSOC) as $r) if ((string)$r['E'] !== '') $lh[strtoupper((string)$r['E'])] = (string)$r['L']; } catch (Throwable $e) { /* sql/287 not run yet */ }
     $bon = null;   // $500 earnings lines since May 2025 (the first half-year payment date in the pay we hold is June 1, 2025): the signing bonus, or a half-year paramedical payment. One line of $1,000 counts as two.
@@ -108,6 +111,7 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
         $ps = date('Y-m-d', strtotime($s['PE'] . ' -13 days'));
         foreach ([$emp, strtoupper((string)$s['Tmw'])] as $k) if (isset($lh[$k]) && ($lh[$k] === '' || $lh[$k] >= $ps)) $s['lead'] = true;
         if (in_array($s['local'], PC_LOCAL91, true) && preg_match('/\bLH\b/i', (string)$s['RateNote'])) $s['lead'] = true;
+        $s['vac'] = $vac[$emp] ?? $vac[strtoupper((string)$s['Tmw'])] ?? '';
         if ($first === '' || $s['PE'] < $first) $res['early'] = true;
         else $res['lines'] = pc_lines($R, $s, $ps, $days[$id] ?? [], $pay[$jid ?: 's' . $id] ?? [], $jr[$jid] ?? null, $co[$jid] ?? null, $hire[$emp] ?? $hire[strtoupper((string)$s['Tmw'])] ?? '', $hireErr, $bon, $shoe === null ? null : ($shoe[$emp] ?? []));
         $res['n'] = array_count_values(array_column($res['lines'], 4));
@@ -206,12 +210,13 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
     // 6. Vacation % by years of service
     if ($jr && ($base = (float)$jr['TotalPayments'] - (float)$jr['VacPaid']) > 0 && $amt('VAC_0') !== null) {
         $p = (float)$jr['VacAccrued'] / $base * 100; $paid = number_format($p, 1) . '%';
-        if ($hire === '') { $near = false; foreach (['VAC_0', 'VAC_5', 'VAC_8', 'VAC_15'] as $c) if (abs($p - (float)$amt($c)) < 0.15) $near = true;
+        $vh = ($s['vac'] ?? '') !== '' ? $s['vac'] : $hire;   // the vacation hire date wins; everything else goes by the normal one
+        if ($vh === '') { $near = false; foreach (['VAC_0', 'VAC_5', 'VAC_8', 'VAC_15'] as $c) if (abs($p - (float)$amt($c)) < 0.15) $near = true;
             $add('Vacation pay', $cl('VAC_0') . ' to ' . $cl('VAC_15'), implode(', ', array_map(function ($c) use ($amt) { return pc_q((float)$amt($c)); }, ['VAC_0', 'VAC_5', 'VAC_8'])) . ' or ' . pc_q((float)$amt('VAC_15')) . '%', $paid, $near ? 'info' : 'check', $hireErr ? 'The hire dates could not be read' : 'Add a hire date on Lists > Drivers to check it'); }
         else {
-            $yr = (new DateTime($hire))->diff(new DateTime($pe))->y; $c = $yr >= 15 ? 'VAC_15' : ($yr >= 8 ? 'VAC_8' : ($yr >= 5 ? 'VAC_5' : 'VAC_0')); $w = (float)$amt($c); $dif = $p - $w;
-            $yrs = (new DateTime($hire))->diff(new DateTime($ps))->y !== $yr && in_array($yr, [5, 8, 15], true);
-            $add('Vacation pay', $cl($c), pc_q($w) . '%', $paid, abs($dif) < 0.15 ? 'ok' : ($yrs ? 'check' : ($dif < 0 ? 'below' : 'above')), $yr . ($yr === 1 ? ' year' : ' years') . ' of service (hired ' . date('M j, Y', strtotime($hire)) . ')' . ($yrs ? ', reached in this period' : '') . (abs($dif) < 0.15 || $yrs ? '' : '. ' . pc_m(abs($dif) / 100 * $base) . ($dif < 0 ? ' short' : ' more')));
+            $yr = (new DateTime($vh))->diff(new DateTime($pe))->y; $c = $yr >= 15 ? 'VAC_15' : ($yr >= 8 ? 'VAC_8' : ($yr >= 5 ? 'VAC_5' : 'VAC_0')); $w = (float)$amt($c); $dif = $p - $w;
+            $yrs = (new DateTime($vh))->diff(new DateTime($ps))->y !== $yr && in_array($yr, [5, 8, 15], true);
+            $add('Vacation pay', $cl($c), pc_q($w) . '%', $paid, abs($dif) < 0.15 ? 'ok' : ($yrs ? 'check' : ($dif < 0 ? 'below' : 'above')), $yr . ($yr === 1 ? ' year' : ' years') . ' of service (' . ($vh === $hire ? 'hired ' : 'vacation hire date ') . date('M j, Y', strtotime($vh)) . ')' . ($yrs ? ', reached in this period' : '') . (abs($dif) < 0.15 || $yrs ? '' : '. ' . pc_m(abs($dif) / 100 * $base) . ($dif < 0 ? ' short' : ' more')));
         }
     }
     // 7. Company pension: up to a % of gross. Locals 91 and 938: by hire date and years

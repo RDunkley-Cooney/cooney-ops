@@ -75,7 +75,8 @@ if ($vals['Terminal'] !== null) {
 }
 
 // date fields: yyyy-mm-dd from <input type=date>
-$dates = ['birthdate' => 'Birthdate', 'hiredate' => 'Hire Date', 'seniority' => 'Seniority', 'lastday' => 'Last Day'];
+$dates = ['birthdate' => 'Birthdate', 'hiredate' => 'Hire Date', 'vachire' => 'VacationHireDate', 'seniority' => 'Seniority', 'lastday' => 'Last Day'];
+if (!isset($_POST['vachire'])) unset($dates['vachire']);   // a page opened before sql/295: leave the stored date alone
 foreach ($dates as $k => $col) {
     $v = trim((string)($_POST[$k] ?? ''));
     if ($v === '') { $vals[$col] = null; continue; }
@@ -117,6 +118,10 @@ try {
         $lead = strcasecmp(trim((string)$_POST['leadhand']), 'Yes') === 0;
         if ($pdo->query("SELECT COL_LENGTH('dbo.DriverAssetInfo', 'LeadHand')")->fetchColumn()) $vals['LeadHand'] = $lead ? '1' : '0';
         elseif ($lead) bad('The lead hand flag is not set up yet (run sql/287)');
+    }
+    if (array_key_exists('VacationHireDate', $vals) && !$pdo->query("SELECT COL_LENGTH('dbo.DriverAssetInfo', 'VacationHireDate')")->fetchColumn()) {   // hire date for vacation (sql/295)
+        if ($vals['VacationHireDate'] !== null) bad('The vacation hire date is not set up yet (run sql/295)');
+        unset($vals['VacationHireDate']);
     }
     $cols = array_keys($vals);
 
