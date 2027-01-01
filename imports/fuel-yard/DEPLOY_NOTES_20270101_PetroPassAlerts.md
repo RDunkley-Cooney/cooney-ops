@@ -27,3 +27,7 @@
 Log: "Petro-Canada card alerts: 1 row(s), 1 new, 0 already loaded." and "card 0239, 2026-12-29 10:00: Truck 870 was at the pump."
 
     SELECT AuthDateTime, CardLast4, HolderName, ErrorCode, Litres, MerchantAmount, GpsResult, GpsText, LastUsedAt FROM DBA.dbo.vFuelCardAuthorization WHERE Status = 'Alert';
+
+## Progress (2027-01-01)
+Script 40, the new Import-FuelYard.ps1 and zip 20270101b are in; the Dec 29 alert loaded, but showed without its GPS result: being looked at.
+Zip 20270101c: a Clear button on each line of the red bar (people with Fraud Charges), and less space above it on Fuel Reporting. Needs 20270101b.

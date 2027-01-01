@@ -482,7 +482,7 @@ The refused swipes from Ultramar's authorization report and Petro-Canada's Decli
 - For PetroPass, Filled up since? looks at the purchases loaded from its daily reports, so a fill from today may not show yet.
 - Ultramar to and PetroPass to are the days of the newest swipes loaded. A refusal after that isn't here yet.
 ## Good to know
-A red bar on Fuel Reporting shows the cards declined in the last 7 days to everyone who may open this page. It goes away by itself after 7 days.
+A red bar on Fuel Reporting shows the cards declined in the last 7 days to everyone who may open this page. It goes away by itself after 7 days. Clear on a line of the bar does the same as Clear here (only if you may open Fraud Charges).
 
 === fuel-fraud | Fraud Charges | Mark fraudulent fuel charges so they drop out of all reporting
 ## What this is

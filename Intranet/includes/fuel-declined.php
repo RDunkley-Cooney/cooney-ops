@@ -49,7 +49,8 @@ function fuel_declined_cards(array $rows): array
     return array_values($out);
 }
 
-/** The red bar: cards declined, or flagged by Petro-Canada, in the last $days days. Nothing for people without the page, when there are none, or when it cannot be read. */
+/** The red bar: cards declined, or flagged by Petro-Canada, in the last $days days. Nothing for people without the page, when there are none, or when it cannot be read.
+    Each line has a Clear button (fuel/declined/clear.php) for people who have the Fraud Charges page, as on the Declined Fuel Cards page. */
 function fuel_declined_banner(int $days = 7): void
 {
     try {
@@ -61,13 +62,21 @@ function fuel_declined_banner(int $days = 7): void
     $n = $na = 0; foreach ($cards as $c) { if ($c['Alert']) $na += $c['Swipes']; else $n += $c['Swipes']; }
     $head = []; if ($n) $head[] = 'Fuel card declined: ' . $n . ' swipe' . ($n === 1 ? '' : 's'); if ($na) $head[] = ($n ? 'Petro-Canada' : 'Fuel card: Petro-Canada') . ' flagged ' . $na . ' purchase' . ($na === 1 ? '' : 's');
     $url = BASE_URL . '/fuel/declined/';
-    echo '<style>.fd-bar{display:block; background:#b3261e; color:#fff !important; border-radius:10px; padding:12px 18px; margin:0 0 16px; text-decoration:none !important; box-shadow:0 2px 8px rgba(120,20,15,.3); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;} .fd-bar:hover{background:#9c1f18;} .fd-bar:focus-visible{outline:3px solid #f2b8b5; outline-offset:2px;}
-.fd-h{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; font-size:18px; font-weight:700;} .fd-h small{margin-left:auto; font-size:13px; font-weight:600; text-decoration:underline;} .fd-l{list-style:none; margin:6px 0 0; padding:0; font-size:14px; line-height:1.55;} .fd-l b{font-weight:700;}</style>';
-    echo '<a class="fd-bar" href="' . h($url) . '"><span class="fd-h"><span>&#9888; ' . h(implode('; ', $head)) . ' in the last ' . $days . ' days</span><small>See all</small></span><ul class="fd-l">';
+    echo '<style>.fd-bar{background:#b3261e; color:#fff; border-radius:10px; padding:12px 18px; margin:0 0 16px; box-shadow:0 2px 8px rgba(120,20,15,.3); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;} .fd-bar a{color:#fff;} .fd-bar a:focus-visible,.fd-bar button:focus-visible{outline:3px solid #f2b8b5; outline-offset:2px;}
+.fd-clr{font:600 12px/18px inherit; font-family:inherit; font-size:12px; line-height:18px; padding:0 9px; margin-left:8px; border:1px solid rgba(255,255,255,.75); border-radius:6px; background:transparent; color:#fff; cursor:pointer;} .fd-clr:hover{background:#fff; color:#b3261e;}
+.fd-h{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; font-size:18px; font-weight:700;} .fd-h a{text-decoration:none;} .fd-h a.fd-all{margin-left:auto; font-size:13px; font-weight:600; text-decoration:underline;} .fd-l{list-style:none; margin:6px 0 0; padding:0; font-size:14px; line-height:1.55;} .fd-l b{font-weight:700;}</style>';
+    $canClear = user_can_access_page('fuel-fraud');
+    echo '<div class="fd-bar"><div class="fd-h"><a href="' . h($url) . '">&#9888; ' . h(implode('; ', $head)) . ' in the last ' . $days . ' days</a><a class="fd-all" href="' . h($url) . '">See all</a></div><ul class="fd-l">';
     foreach (array_slice($cards, 0, 5) as $c) {
         echo '<li><b>' . h($c['Supplier'] . ' ' . $c['Card']) . '</b>' . ($c['Holder'] !== '' ? ' (' . h($c['Holder']) . ')' : '') . ': <b>' . h($c['Reason']) . '</b>' . ($c['Bought'] !== '' ? ', ' . h($c['Bought']) : '') . ($c['Swipes'] > 1 ? ', ' . $c['Swipes'] . ' times, last' : ',')
-            . ' ' . h(date('D, M j, g:i A', $c['LastTs'])) . ($c['Trucks'] ? ', unit keyed ' . h(implode(', ', $c['Trucks'])) : '') . ', ' . h(implode('; ', $c['Places'])) . ($c['Alert'] ? ' &middot; flagged by Petro-Canada' . ($c['Gps'] !== '' ? ': <b>' . h($c['Gps']) . '</b>' : ', check with the driver') : ($c['Worked'] ? ' &middot; has worked since' : ' &middot; <b>no fill since</b>')) . '</li>';
+            . ' ' . h(date('D, M j, g:i A', $c['LastTs'])) . ($c['Trucks'] ? ', unit keyed ' . h(implode(', ', $c['Trucks'])) : '') . ', ' . h(implode('; ', $c['Places'])) . ($c['Alert'] ? ' &middot; flagged by Petro-Canada' . ($c['Gps'] !== '' ? ': <b>' . h($c['Gps']) . '</b>' : ', check with the driver') : ($c['Worked'] ? ' &middot; has worked since' : ' &middot; <b>no fill since</b>'))
+            . ($canClear ? ' <button type="button" class="fd-clr" data-id="' . $c['NewestID'] . '" data-card="' . h($c['Supplier'] . ' ' . $c['Card']) . '" title="Looked into it: nothing wrong. Takes it off this bar">Clear</button>' : '') . '</li>';
     }
     if (count($cards) > 5) echo '<li>and ' . (count($cards) - 5) . ' more</li>';
-    echo '</ul></a>';
+    echo '</ul></div>';
+    if ($canClear) echo '<script>(function () { Array.prototype.forEach.call(document.querySelectorAll(".fd-clr"), function (b) { b.addEventListener("click", function () {
+  var n = prompt("Clear " + b.getAttribute("data-card") + ": looked into it, nothing wrong. Note (optional), for example: asked the driver", ""); if (n === null) return;
+  b.disabled = true; var x = new XMLHttpRequest(); x.open("POST", ' . json_encode($url . 'clear.php') . '); x.setRequestHeader("Content-Type", "application/json");
+  x.onload = function () { var r = {}; try { r = JSON.parse(x.responseText); } catch (e) {} if (r.success) location.reload(); else { b.disabled = false; alert(r.error || "Could not save"); } };
+  x.onerror = function () { b.disabled = false; alert("Could not reach the server"); }; x.send(JSON.stringify({action: "clear", id: +b.getAttribute("data-id"), note: n})); }); }); })();</script>';
 }

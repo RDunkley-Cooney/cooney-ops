@@ -39,7 +39,7 @@ $orderedFuelPageKeys = array_column($orderedFuelPages, 'PageKey');
   }
   .topbar-home{ color:#fff; text-decoration:none; font-weight:600; letter-spacing:.01em; }
   .topbar .breadcrumb{ color:#C7D2DB; font-size:13px; }
-  .wrap{max-width:1320px; margin:0 auto; padding:40px 24px 30px;}
+  .wrap{max-width:1320px; margin:0 auto; padding:14px 24px 30px;}
   h1{
     font-family:'Iowan Old Style','Georgia',serif; font-size:32px; font-weight:700;
     margin:0 0 6px; color:var(--navy);
