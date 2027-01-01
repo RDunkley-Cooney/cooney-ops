@@ -121,7 +121,7 @@ $orderedCsPageKeys = array_column($orderedCsPages, 'PageKey');
         <div class="card-icon failures" style="background:#c1443f;">&#9888;</div>
         <div>
           <p class="card-title">Error Reports</p>
-          <p class="card-desc">Orders with $0 revenue, 0 billed miles, or weight under 5 MT, for Yesterday, This Week, This Month, or This Year.</p>
+          <p class="card-desc">Orders with $0 revenue, 0 billed miles, or weight under 5 MT, for Yesterday, This Week, This Month, Last Month, or This Year.</p>
         </div>
         <div class="card-arrow">&rarr;</div>
       </a>

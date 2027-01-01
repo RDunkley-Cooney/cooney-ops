@@ -130,6 +130,7 @@ require_page_access('cs-errors');
       <button data-range="yesterday" class="active">Yesterday</button>
       <button data-range="thisweek">This Week</button>
       <button data-range="thismonth">This Month</button>
+      <button data-range="lastmonth">Last Month</button>
       <button data-range="thisyear">This Year</button>
     </div>
   </header>
@@ -185,6 +186,12 @@ function getThisMonthRange(){
   const firstOfMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
   return { start: firstOfMonth.toISOString().slice(0, 10), end: today.toISOString().slice(0, 10) };
 }
+function getLastMonthRange(){
+  const today = new Date();
+  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
+  const last = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0));
+  return { start: first.toISOString().slice(0, 10), end: last.toISOString().slice(0, 10) };
+}
 function getThisYearRange(){
   const today = new Date();
   const firstOfYear = new Date(Date.UTC(today.getUTCFullYear(), 0, 1));
@@ -194,6 +201,7 @@ function getRangeFor(preset){
   if (preset === 'yesterday') { const d = getDateStrOffset(1); return { start: d, end: d }; }
   if (preset === 'thisweek') return getThisWeekRange();
   if (preset === 'thismonth') return getThisMonthRange();
+  if (preset === 'lastmonth') return getLastMonthRange();
   return getThisYearRange();
 }
 
@@ -302,7 +310,8 @@ async function load(){
       Fuel: Number(r['Fuel Surcharge']) || 0,
       DateStr: new Date(r['Delivery Date Only']).toISOString().slice(0, 10),
     }));
-    const baselineCutoff = getDateStrOffset(60);
+    // 60 days, or back to the 1st of last month when that is a day further (e.g. on Jan 31), so Last Month is always complete
+    const baselineCutoff = [getDateStrOffset(60), getLastMonthRange().start].sort()[0];
     baselineRows = allRows.filter(r => r.DateStr >= baselineCutoff);
     orderAnomalies = computeOrderAnomalies(baselineRows);
     render();
