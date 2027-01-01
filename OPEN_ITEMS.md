@@ -48,6 +48,7 @@ Update this file when something is finished or started. Newest first within each
   - HAMELINK, CHRIS (Local 91): no holiday hours; 11 sick hours paid ($326.04) with no date on the workbook. Sick day = July 1: wrong code only
     (mark reviewed). Any other day: 11 holiday hours ($326.04) owed. No Stat line in the pays of June 7 to August 2, 2025.
   - DOWD, ARTHUR: settled by Rob, 2026-12-28: part time, so no holiday pay. The contract's holiday clause (35.01) has no part-time exception; But the October 24, 2026 East workbook gives Dowd 11 holiday hours for Thanksgiving, so payroll should confirm which is right. The 33.25 hours on one day in that same pay are Dowd's, noted "Sept 21-29" on the sheet: several days entered as one.
+- Driver Pay contract check, pay for earlier days (zip 20261228d, `includes` only): to copy to lamp.
 - Locals 91 and 938, waiting for Rob: does Local 931 fall under the agreement; is the May 2025 U.S. mileage of $0.57 a typo; signed 2024 contract;
   the October 24, 2026 pay lines to look at.
   Waiting on Rob: a signed 2024 copy, whether Local 931 falls under the same agreement, and the 2027 raise date when it comes.

@@ -68,8 +68,8 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
     }
     if (!$sets) return [];
     $ids = implode(',', array_keys($sets)); $jids = array_filter(array_map(function ($s) { return (int)$s['JournalID']; }, $sets));
-    $days = []; foreach ($pdo->query("SELECT SettlementID, CONVERT(varchar(10), WorkDate, 23) AS D, Hours, TrainingHours, CdnMiles, UsMiles, BTrainMiles FROM dbo.DriverPayDay WHERE SettlementID IN ($ids) ORDER BY WorkDate")->fetchAll(PDO::FETCH_ASSOC) as $r)
-        $days[(int)$r['SettlementID']][$r['D']] = [(float)$r['Hours'] + (float)$r['TrainingHours'], (float)$r['CdnMiles'] + (float)$r['UsMiles'] + (float)$r['BTrainMiles']];
+    $days = []; foreach ($pdo->query("SELECT SettlementID, CONVERT(varchar(10), WorkDate, 23) AS D, Hours, TrainingHours, CdnMiles, UsMiles, BTrainMiles, Note FROM dbo.DriverPayDay WHERE SettlementID IN ($ids) ORDER BY WorkDate")->fetchAll(PDO::FETCH_ASSOC) as $r)
+        $days[(int)$r['SettlementID']][$r['D']] = [(float)$r['Hours'] + (float)$r['TrainingHours'], (float)$r['CdnMiles'] + (float)$r['UsMiles'] + (float)$r['BTrainMiles'], trim((string)$r['Note'])];
     $pay = []; $co = []; $jr = [];   // earnings lines, the company's pension line and the journal's totals, by JournalID; workbook lines by 's' . SettlementID
     if ($jids) {
         $in = implode(',', $jids);
@@ -118,6 +118,14 @@ function pay_contract_checks(PDO $pdo, string $from, string $to, ?int $sid = nul
         $out[$id] = $res;
     }
     return $out;
+}
+
+/** The dates in a workbook day note ("April 7 - 12", "Sept 21-29", "Mar 30 - Apr 2"): [first, last] as yyyy-mm-dd, or null. The year is the pay period's, or the one before when that would be later than the period. */
+function pc_note_days(string $note, string $pe): ?array {
+    $mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?\.?\s*'; if (!preg_match("/\b$mon(\d{1,2})\b(?:\s*(?:-|to|&)\s*(?:$mon)?(\d{1,2})\b)?/i", $note, $m)) return null;
+    $day = function (string $mn, string $d) use ($pe): ?string { $n = date('n', strtotime("1 $mn 2000")); $y = (int)substr($pe, 0, 4); if (!checkdate((int)$n, (int)$d, $y)) return null; $x = sprintf('%04d-%02d-%02d', $y, $n, $d); return $x > $pe ? ($y - 1) . substr($x, 4) : $x; };
+    $a = $day($m[1], $m[2]); $b = isset($m[4]) && $m[4] !== '' ? $day($m[3] !== '' ? $m[3] : $m[1], $m[4]) : $a;
+    return $a !== null && $b !== null && $a <= $b ? [$a, $b] : null;
 }
 
 /** The rules for one driver and pay period. */
@@ -173,8 +181,15 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
         if ($sq > 0) { $sr = $sa / $sq; if (abs($sr - $hr) > 0.006) $add('Holiday pay rate', $cl('STAT_HOURS'), pc_r($hr) . ' an hour', pc_r($sr), $sr < $hr ? 'below' : 'above', "The driver's hourly rate this period"); }
     }
     // More than 24 hours on one day: several days entered as one (catch-up pay for another period), or a mistake. Shown to be looked at, and left out of the week's overtime.
+    // A row whose note on the workbook gives earlier dates (TOOR, April 13, 2025: "April 7 - 12") is pay for those days: its hours and miles stay out of this period's weeks.
+    $late = '';
+    foreach ($days as $d => $x) if (($x[2] ?? '') !== '' && $x[0] + $x[1] > 0 && ($nd = pc_note_days($x[2], $pe)) && $nd[1] < $ps) {
+        $late = $x[2]; $what = implode(' and ', array_filter([$x[0] > 0 ? pc_q($x[0]) . ' hours' : '', $x[1] > 0 ? pc_q($x[1]) . ' miles' : '']));
+        $add('Pay for earlier days', $cl('OT_AFTER'), 'Not in this period', $what, 'info', 'Entered on ' . pc_d($d) . '. The workbook says "' . $x[2] . '", which is before this period. Not counted in the overtime below. Check that the pay before does not have the same days');
+        $days[$d][0] = 0.0; $days[$d][1] = 0.0;
+    }
     foreach ($days as $d => $x) if ($x[0] > 24.001) {
-        $add('Hours on one day', $cl('OT_AFTER'), 'Up to 24 hours', pc_q($x[0]) . ' hours', 'check', pc_d($d) . ': several days entered as one, or a mistake. Open the workbook to see. Not counted in the overtime below');
+        $add('Hours on one day', $cl('OT_AFTER'), 'Up to 24 hours', pc_q($x[0]) . ' hours', 'check', pc_d($d) . ': several days entered as one, or a mistake. Open the workbook to see. Not counted in the overtime below' . (($x[2] ?? '') !== '' ? '. The workbook says "' . $x[2] . '"' : ''));
         $days[$d][0] = 0.0;
     }
     // 3. Overtime: hours worked over 60 in a week (Sunday to Saturday). Paymate pays the hours at the regular rate and adds the half here. 50 miles count as an hour, as on the workbook.
@@ -195,6 +210,7 @@ function pc_lines(array $R, array $s, string $ps, array $days, array $pay, ?arra
             if ($res === 'below') $note .= '. ' . pc_m(-$extra * $hr * $half) . ' short';
             if ($res === 'below' && $mix) { $res = 'check'; $note .= ' if the miles took that long: the driving time is an estimate'; }
             if ($res === 'above') $note .= '. ' . pc_q($extra) . ' more hours (' . pc_m($extra * $hr * $half) . ')' . ($sq > 0 ? ': holiday hours look to be counted toward the ' . pc_q($cap) : '');
+            if ($res === 'above' && $late !== '') { $res = 'check'; $note .= '. It may be for the earlier days (' . $late . ')'; }
             $add('Overtime', $cl('OT_AFTER'), pc_q($ot) . ' hours', pc_q($oq) . ' hours', $res, $note);
         }
         if ($oq > 0 && abs($oa / $oq - $hr * $half) > 0.006) { $or = $oa / $oq; $add('Overtime rate', $cl('OT_AFTER'), pc_r($hr * $half) . ' on top of the hourly rate', pc_r($or), $or < $hr * $half ? 'below' : 'above'); }
