@@ -38,9 +38,9 @@ try {
     $st = $pdo->prepare("SELECT DISTINCT Source FROM dbo.vFuelTransaction WHERE $where"); $st->execute($p); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $s) if ($s !== null && $s !== '') $pickSrc[$s] = $s;
     if ($srcSel !== '') { $where .= " AND Source = :src"; $p[':src'] = $srcSel; }
     if (preg_match('/^card\s+([0-9.]{3,20})$/i', $q, $cm)) { $where .= " AND CardNumber LIKE :q1"; $p[':q1'] = '%' . $cm[1]; }   // "card 0170": only cards ending so (the Check charges link on Declined Fuel Cards)
-    elseif ($q !== '' && !$idRange) { $idOne = preg_match('/^#?(\d{4,9})$/', $q, $io) ? (int)$io[1] : 0; $where .= " AND (CardNumber LIKE :q1 OR VehicleNumber LIKE :q2 OR DriverName LIKE :q3 OR DocumentNo LIKE :q4" . ($idOne ? ' OR FuelTransactionID = :q5' : '') . ")"; foreach (['q1', 'q2', 'q3', 'q4'] as $k) $p[':' . $k] = $like($q); if ($idOne) $p[':q5'] = $idOne; }
+    elseif ($q !== '' && !$idRange) { $idOne = preg_match('/^#?(\d{4,9})$/', $q, $io) ? (int)$io[1] : 0; $where .= " AND (CardNumber LIKE :q1 OR VehicleNumber LIKE :q2 OR DriverName LIKE :q3 OR DocumentNo LIKE :q4 OR Location LIKE :q6 OR City LIKE :q7" . ($idOne ? ' OR FuelTransactionID = :q5' : '') . ")"; foreach (['q1', 'q2', 'q3', 'q4', 'q6', 'q7'] as $k) $p[':' . $k] = $like($q); if ($idOne) $p[':q5'] = $idOne; }
     $st = $pdo->prepare("SELECT COUNT(*) FROM dbo.vFuelTransaction WHERE $where"); $st->execute($p); $total = (int)$st->fetchColumn();
-    $st = $pdo->prepare("SELECT TOP ($CAP) FuelTransactionID, Source, Counted, CONVERT(varchar(10), TransDate, 120) AS TransDate, CONVERT(varchar(19), TransDateTime, 120) AS TransDateTime, CardNumber, VehicleNumber, DriverName, DocumentNo, Account, ProductType, Litres, Amount, Site
+    $st = $pdo->prepare("SELECT TOP ($CAP) FuelTransactionID, Source, Counted, CONVERT(varchar(10), TransDate, 120) AS TransDate, CONVERT(varchar(19), TransDateTime, 120) AS TransDateTime, CardNumber, VehicleNumber, DriverName, DocumentNo, Account, ProductType, Litres, Amount, Site, Location, City, Province
         FROM dbo.vFuelTransaction WHERE $where ORDER BY TransDate DESC, TransDateTime DESC"); $st->execute($p); $rows = $st->fetchAll();
     if (!$noTable) {
         $marked = $pdo->query("SELECT FraudID, FuelTransactionID, Source, CONVERT(varchar(10), TransDate, 120) AS TransDate, CONVERT(varchar(19), TransDateTime, 120) AS TransDateTime, CardNumber, VehicleNumber, DriverName, DocumentNo, ProductType, Litres, Amount, Reason, MarkedBy, CONVERT(varchar(19), MarkedAt, 120) AS MarkedAt FROM dbo.FuelTransactionFraud WHERE LinkedToID IS NULL ORDER BY MarkedAt DESC, FraudID DESC")->fetchAll();
@@ -54,11 +54,32 @@ try {
     }
 } catch (Throwable $e) { $err = 'The fuel charges could not be read: ' . safe_err($e); }
 
+// where the fuel was bought: the supplier's station (address, city), or our yard
+$station = function (array $r) {
+    $loc = trim((string)$r['Location']); $city = trim((string)$r['City']); $prov = trim((string)$r['Province']); $site = trim((string)$r['Site']);
+    if ($loc === '' && $city === '') return $site !== '' ? $site . ' yard' : '';
+    if ($city !== '' && stripos($loc, $city) === false) $loc .= ($loc !== '' ? ', ' : '') . $city;
+    return $loc . ($prov !== '' && !preg_match('/[ ,]' . preg_quote($prov, '/') . '$/i', $loc) ? ', ' . $prov : '');
+};
+// one card in the list: how it is normally used, and days since its visit before. A visit is the charges of one card at one station on one day (diesel and DEF are often two)
+$pat = null; $gap = []; $rare = [];
+$byCard = []; foreach (array_reverse($rows) as $r) if ((int)$r['Counted'] === 1 && trim((string)$r['CardNumber']) !== '') $byCard[trim((string)$r['Source']) . '|' . trim((string)$r['CardNumber'])][] = $r;
+foreach ($byCard as $list) { $prev = null; $cur = null; foreach ($list as $r) { $d = (string)$r['TransDate']; if ($d !== $cur) { $prev = $cur; $cur = $d; } if ($prev !== null) $gap[$r['FuelTransactionID']] = (int)round((strtotime($cur) - strtotime($prev)) / 86400); } }
+if (count($byCard) === 1) {
+    $list = reset($byCard); $vis = $at = $trk = $mins = [];
+    foreach ($list as $r) { $s = $station($r) ?: 'Station not given'; $vis[$s . '|' . $r['TransDate']] = $s; $v = trim((string)$r['VehicleNumber']); if ($v !== '') $trk[$v] = $v; $t = strtotime((string)$r['TransDateTime']); if ($t) $mins[] = (int)date('G', $t) * 60 + (int)date('i', $t); }
+    foreach ($vis as $s) $at[$s] = ($at[$s] ?? 0) + 1;
+    arsort($at);
+    if (count($vis) >= 5) foreach ($at as $s => $n) if ($n === 1 && $s !== 'Station not given') $rare[$s] = 1;   // stands out only when the card has a habit to compare with
+    $clock = function ($m) { return date('g:i A', mktime(intdiv($m, 60), $m % 60)); };
+    $pat = ['card' => trim((string)$list[0]['Source']) . ' ' . trim((string)$list[0]['CardNumber']), 'visits' => count($vis), 'at' => $at, 'trucks' => $trk, 'times' => $mins ? (min($mins) === max($mins) ? 'at ' . $clock(min($mins)) : 'between ' . $clock(min($mins)) . ' and ' . $clock(max($mins))) : ''];
+}
+
 $pOpt = ''; foreach (ft_presets() as $k => $l) $pOpt .= '<option value="' . $k . '"' . ($rng === $k ? ' selected' : '') . '>' . h($l) . '</option>';
 $ctl = '<form method="get" id="fzForm" class="dbx-ctl"><select name="r" class="month-select">' . $pOpt . '</select>'
      . '<input type="date" class="month-select" style="padding:2px 6px" name="from" value="' . h($from) . '" onchange="this.form.r.value=\'custom\'"><span class="dim">to</span><input type="date" class="month-select" style="padding:2px 6px" name="to" value="' . h($to) . '" onchange="this.form.r.value=\'custom\'">'
      . ui_select('src', ['' => 'All sources'] + $pickSrc, $srcSel)
-     . '<input type="text" class="ftTxt" name="q" placeholder="Card, truck, driver, document or ID (54655-54664)" value="' . h($q) . '" style="width:300px">'
+     . '<input type="text" class="ftTxt" name="q" placeholder="Card, truck, driver, station, document or ID (54655-54664)" value="' . h($q) . '" style="width:300px">'
      . '<label><input type="checkbox" name="all" value="1"' . ($all ? ' checked' : '') . '> Show uncounted duplicates</label></form>';
 fuel_shell_loaded();
 fuel_shell_head('Fraud Charges', $ctl);
@@ -80,6 +101,7 @@ $sT = function (array $x) { return '<div class="stat"><span class="k">' . h($x[0
 .fz-flow.fz-focus > .fx-card:not(.fz-xl){display:none;} .fz-flow.fz-focus{grid-template-rows:minmax(0,1fr);}
 .fz-t{border-collapse:collapse; font-size:12.5px;} .fz-t th,.fz-t td{padding:3px 8px; border-bottom:1px solid #e3dfd0; white-space:nowrap;} .fz-t th{position:sticky; top:0; background:#f7f5ee; text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:#5b6472; z-index:1;} .fz-t .n{text-align:right;} .fz-t th.srt{cursor:pointer; user-select:none;} .fz-t th.srt:hover{text-decoration:underline;} .fz-t th[data-dir=asc]:after{content:" \25B2"; font-size:9px;} .fz-t th[data-dir=desc]:after{content:" \25BC"; font-size:9px;} .fz-t tr.dup td{color:#8a8f98; font-style:italic;}
 .fz-act{display:flex; align-items:center; gap:8px; flex:none; margin:6px 0 0;} .fz-act input[type=text]{height:24px; width:300px; padding:0 8px; border:1px solid #c9c4b3; border-radius:4px; font:inherit;} .fz-btn{height:24px; padding:0 14px; border:0; border-radius:4px; background:#b23a2e; color:#fff; font-weight:700; cursor:pointer;} .fz-btn.alt{background:#e8e4d6; color:#1b2230;} .fz-btn:disabled{opacity:.5; cursor:default;} .fz-msg{font-size:12px;}
+.fz-pat{flex:none; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-size:12.5px; margin:0 0 5px;} .fz-pat .pl{border:1px solid var(--line,#e1e6ef); border-radius:999px; padding:0 9px; background:var(--panel,#fff);} .fz-pat .pl.one,.fz-t .one{color:#8a5a00; background:#fdf0d3;} .fz-pat .pl.one{border-color:#e8cf8f;}
 </style>
 <?php
 if ($err !== '') { echo '<div class="fx-card" style="padding:12px">' . h($err) . '</div>'; fuel_shell_end(); require __DIR__ . '/../../includes/footer.php'; return; }
@@ -90,10 +112,13 @@ fuel_shell_fit_now();
 <div class="fz-flow" id="fzFlow">
 <div class="fx-card" id="fzFind">
 <div class="fz-h">Find fraudulent charges &mdash; <?= number_format($total) ?><?= !empty($idRange) ? ' with IDs ' . (int)$idRange[0] . ' to ' . (int)$idRange[1] . ' (dates ignored)' : '' ?><?= $total > $CAP ? ' (showing the latest ' . $CAP . '; narrow the dates, source or search)' : '' ?></div>
+<?php if ($pat): ?><div class="fz-pat"><b>Pattern for card <?= h($pat['card']) ?>:</b> <?= $pat['visits'] ?> visit<?= $pat['visits'] === 1 ? '' : 's' ?> at <?= count($pat['at']) ?> station<?= count($pat['at']) === 1 ? '' : 's' ?>
+<?php foreach (array_slice($pat['at'], 0, 8, true) as $s => $n): ?><span class="pl<?= isset($rare[$s]) ? ' one' : '' ?>"<?= isset($rare[$s]) ? ' title="Only once in these dates"' : '' ?>><?= h($s) ?> <b><?= $n ?></b></span><?php endforeach; ?><?= count($pat['at']) > 8 ? 'and ' . (count($pat['at']) - 8) . ' more' : '' ?>
+<?php if ($pat['times'] !== ''): ?><span>&middot; <?= h($pat['times']) ?></span><?php endif; ?><?php if ($pat['trucks']): ?><span>&middot; truck<?= count($pat['trucks']) === 1 ? '' : 's' ?> <?= h(implode(', ', $pat['trucks'])) ?></span><?php endif; ?></div><?php endif; ?>
 <?php if ($rows): ?><div class="table-fill"><table class="fz-t" id="fzTbl">
-<thead><tr><th><input type="checkbox" id="fzAll" title="Tick or untick every row in the list"></th><th title="The transaction's ID. Type an ID, or a range such as 54655-54664, in the search to find it.">ID</th><th>Date</th><th>Time</th><th>Source</th><th>Card</th><th>Truck</th><th>Driver</th><th>Document</th><th>Product</th><th class="n">Litres</th><th class="n">Amount</th><th>Site</th></tr></thead><tbody>
+<thead><tr><th><input type="checkbox" id="fzAll" title="Tick or untick every row in the list"></th><th title="The transaction's ID. Type an ID, or a range such as 54655-54664, in the search to find it.">ID</th><th>Date</th><th>Time</th><th>Station</th><th class="n" title="Days since this card was used before, in these dates">Days since</th><th>Source</th><th>Card</th><th>Truck</th><th>Driver</th><th>Document</th><th>Product</th><th class="n">Litres</th><th class="n">Amount</th></tr></thead><tbody>
 <?php foreach ($rows as $r): $t = strtotime((string)$r['TransDateTime']); ?>
-<tr<?= (int)$r['Counted'] === 1 ? '' : ' class="dup" title="An uncounted duplicate of a counted row. Marking the counted row marks this one too."' ?>><td><input type="checkbox" class="fzPick" value="<?= (int)$r['FuelTransactionID'] ?>" data-l="<?= h((float)$r['Litres']) ?>" data-a="<?= h((float)$r['Amount']) ?>"></td><td class="dim"><?= (int)$r['FuelTransactionID'] ?></td><td data-v="<?= (int)strtotime((string)$r['TransDate']) ?>"><?= h($fd($r['TransDate'])) ?></td><td<?= $t ? ' data-v="' . (int)$t . '"' : '' ?>><?= $t ? h(date('g:i A', $t)) : '' ?></td><td><?= h($r['Source']) ?></td><td><?= h($r['CardNumber']) ?></td><td><?= h($r['VehicleNumber']) ?></td><td><?= h($r['DriverName']) ?></td><td><?= h($r['DocumentNo']) ?></td><td><?= h($r['ProductType']) ?></td><td class="n"><?= h($n0($r['Litres'])) ?></td><td class="n"><?= h($m2($r['Amount'])) ?></td><td><?= h($r['Site']) ?></td></tr>
+<tr<?= (int)$r['Counted'] === 1 ? '' : ' class="dup" title="An uncounted duplicate of a counted row. Marking the counted row marks this one too."' ?>><td><input type="checkbox" class="fzPick" value="<?= (int)$r['FuelTransactionID'] ?>" data-l="<?= h((float)$r['Litres']) ?>" data-a="<?= h((float)$r['Amount']) ?>"></td><td class="dim"><?= (int)$r['FuelTransactionID'] ?></td><td data-v="<?= (int)strtotime((string)$r['TransDate']) ?>"><?= h($fd($r['TransDate'])) ?></td><td<?= $t ? ' data-v="' . (int)$t . '"' : '' ?>><?= $t ? h(date('g:i A', $t)) : '' ?></td><?php $s = $station($r); ?><td<?= isset($rare[$s]) ? ' class="one" title="This card was only here once in these dates"' : '' ?>><?= h($s) ?></td><td class="n"><?= $gap[$r['FuelTransactionID']] ?? '' ?></td><td><?= h($r['Source']) ?></td><td><?= h($r['CardNumber']) ?></td><td><?= h($r['VehicleNumber']) ?></td><td><?= h($r['DriverName']) ?></td><td><?= h($r['DocumentNo']) ?></td><td><?= h($r['ProductType']) ?></td><td class="n"><?= h($n0($r['Litres'])) ?></td><td class="n"><?= h($m2($r['Amount'])) ?></td></tr>
 <?php endforeach; ?></tbody></table></div>
 <div class="fz-act"><span id="fzCnt" class="fz-msg" style="min-width:230px">0 ticked</span><input type="text" id="fzReason" maxlength="300" placeholder="Reason, for example: stolen card, reported Dec 8"><button type="button" class="fz-btn" id="fzMark" disabled>Mark as fraud</button><span id="fzMsg" class="fz-msg"></span></div>
 <?php else: ?><p class="empty">No charges in these dates<?= $q !== '' || $srcSel !== '' ? ' for this search' : '' ?>. Marked charges are not listed here; they are in the box below.</p><?php endif; ?>

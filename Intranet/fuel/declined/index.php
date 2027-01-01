@@ -63,15 +63,15 @@ $bar = [
     ['Ultramar to', $at('Ultramar'), '', $link(['sup' => $sup === 'Ultramar' ? '' : 'Ultramar']), $sup === 'Ultramar', 'Only Ultramar cards' . $atT('Ultramar')],
     ['PetroPass to', $at('PetroPass'), '', $link(['sup' => $sup === 'PetroPass' ? '' : 'PetroPass']), $sup === 'PetroPass', 'Only PetroPass (Petro-Canada) cards' . $atT('PetroPass')],
 ];
-// a card's purchases on Fraud Charges, from a week before its first refusal here to a week after the last; only for people who have that page
+// a card's purchases on Fraud Charges, from 90 days before its first refusal here (to see its pattern) to a week after the last; only for people who have that page
 $fraud = user_can_access_page('fuel-fraud');
 $chk = function (array $c) use ($fraud) {
     if (!$fraud) return '';
-    $u = BASE_URL . '/fuel/fraud/?' . http_build_query(['r' => 'custom', 'from' => date('Y-m-d', strtotime('-7 days', $c['FirstTs'])), 'to' => min(date('Y-m-d'), date('Y-m-d', strtotime('+7 days', $c['LastTs']))), 'src' => $c['Supplier'], 'q' => 'card ' . $c['Card']]);
+    $u = BASE_URL . '/fuel/fraud/?' . http_build_query(['r' => 'custom', 'from' => date('Y-m-d', strtotime('-90 days', $c['FirstTs'])), 'to' => min(date('Y-m-d'), date('Y-m-d', strtotime('+7 days', $c['LastTs']))), 'src' => $c['Supplier'], 'q' => 'card ' . $c['Card']]);
     $done = $c['ClearID']
         ? '<button type="button" class="fd-btn" data-undo="' . $c['ClearID'] . '" title="Put it back on the list to check">Undo</button>'
         : '<button type="button" class="fd-btn" data-clear="' . $c['NewestID'] . '" data-card="' . h($c['Supplier'] . ' ' . $c['Card']) . '" title="Looked into it: not fraud">Clear</button>';
-    return '<td><a class="fd-chk" href="' . h($u) . '" title="This card\'s purchases on Fraud Charges, a week either side">Check charges</a> ' . $done . '</td>';
+    return '<td><a class="fd-chk" href="' . h($u) . '" title="This card\'s purchases on Fraud Charges, from 90 days before">Check charges</a> ' . $done . '</td>';
 };
 $why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Alert'] ? ' <span class="fd-mis" title="The purchase went through; Petro-Canada flagged it as unusual">Petro-Canada alert</span>' . ($c['Gps'] !== '' ? ' <span class="' . ($c['GpsOk'] ? 'fd-ok' : 'fd-no') . '" title="From the trucks\' GPS at the time of the purchase">' . h($c['Gps']) . '</span>' : '') : '') . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '')
     . ($c['ClearID'] ? ' <span class="fd-ok" title="' . h('Cleared by ' . $c['ClearedBy'] . ', ' . date('D, M j, Y, g:i A', $c['ClearedTs']) . ($c['ClearedNote'] !== '' ? ': ' . $c['ClearedNote'] : '')) . '">Cleared</span>' : '') . '</td>'; };

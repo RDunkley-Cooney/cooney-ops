@@ -29,5 +29,6 @@ Log: "Petro-Canada card alerts: 1 row(s), 1 new, 0 already loaded." and "card 02
     SELECT AuthDateTime, CardLast4, HolderName, ErrorCode, Litres, MerchantAmount, GpsResult, GpsText, LastUsedAt FROM DBA.dbo.vFuelCardAuthorization WHERE Status = 'Alert';
 
 ## Progress (2027-01-01)
-Script 40, the new Import-FuelYard.ps1 and zip 20270101b are in; the Dec 29 alert loaded, but showed without its GPS result: being looked at.
-Zip 20270101c: a Clear button on each line of the red bar (people with Fraud Charges), and less space above it on Fuel Reporting. Needs 20270101b.
+Script 40, the new Import-FuelYard.ps1 and zip 20270101b are in; the Dec 29 alert is loaded. Its first run was with the version without the GPS check, so the GPS result comes with the next run.
+Zip 20270101d (holds b and c too): a Clear button on each line of the red bar (people with Fraud Charges), less space above it on Fuel Reporting, and on Fraud Charges the
+station, days since the card's visit before, a Pattern line when the list holds one card, and search by station or city. Check charges now goes back 90 days.

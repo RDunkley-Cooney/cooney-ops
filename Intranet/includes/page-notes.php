@@ -473,7 +473,7 @@ The refused swipes from Ultramar's authorization report and Petro-Canada's Decli
 - Petro-Canada alert :: the purchase went through, but Petro-Canada flagged it as unusual in its Exception Monitoring Report, such as a card used again after 6 months or more. Petro-Canada only sends the report when it has something to flag.
 - Truck at the pump :: for each alert the trucks' GPS is checked at the time of the purchase. Green: the card's truck was at the station, so it is probably fine; it stays in the list but not in the red bar or Data Health. Red: the truck was somewhere else, another truck was there, or GPS can't tell. Ask the driver, then Clear it, or use Check charges if it is fraud.
 - The station's position comes from where our trucks stood at earlier fills there, so a station we have hardly used can't be checked.
-- Check charges opens Fraud Charges with that card's purchases, from a week before the refusals to a week after. It and Clear show only if you may open that page.
+- Check charges opens Fraud Charges with that card's purchases, from 90 days before the refusals to a week after, so you can see how the card is normally used. It and Clear show only if you may open that page.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.
 - User Entry Timeout (PetroPass) :: the driver took too long at the pump's screen. The card itself is fine.
@@ -488,7 +488,9 @@ A red bar on Fuel Reporting shows the cards declined in the last 7 days to every
 ## What this is
 When a fuel card is misused, find each charge here and mark it as fraud. A marked charge is left out of the fuel reports, totals and reconciliation, and shows only in the Marked as fraud box on this page. Marking is saved in dbo.FuelTransactionFraud (sql/276), and the fuel views read that table.
 ## Marking a charge
-- The top box lists purchases from dbo.vFuelTransaction. Pick the dates, a source (PetroPass, CardFile, YardPump and so on) or type a card number, truck, driver or document number to narrow it down.
+- The top box lists purchases from dbo.vFuelTransaction. Pick the dates, a source (PetroPass, CardFile, YardPump and so on) or type a card number, truck, driver, station, city or document number to narrow it down.
+- Station is where the fuel was bought. Days since is the number of days since the card was used before, in the dates chosen.
+- When the list holds one card, a Pattern line sums it up: how many visits, at which stations, between which times and for which trucks. A station visited only once by a card with 5 or more visits is shown in amber.
 - Type card and the last digits, such as card 0170, to see only cards that end in those digits.
 - To find charges by their ID, type the ID or a range such as 54655-54664 in the search. A range ignores the dates and the uncounted-duplicates tick box and lists those rows, with the ID in the first column. Tick the box in the table heading to tick them all, type a reason, and click Mark as fraud.
 - Click a column heading in either table to sort by it, and click again to reverse. Dates, times, litres and amounts sort in order, not alphabetically, and blank cells always go last.
