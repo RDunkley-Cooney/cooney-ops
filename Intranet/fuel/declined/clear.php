@@ -25,7 +25,7 @@ try {
     }
     $note = is_string($in['note'] ?? null) ? trim($in['note']) : ''; $note = function_exists('mb_substr') ? mb_substr($note, 0, 300) : substr($note, 0, 300);
     $st = $w->prepare("INSERT INTO dbo.FuelCardDeclinedClear (Supplier, CardNumber, Reason, ClearedThru, Note, ClearedBy)
-        SELECT Supplier, CardNumber, ISNULL(ErrorCode, ''), AuthDateTime, NULLIF(:n, ''), :w FROM dbo.FuelCardAuthorization WHERE FuelCardAuthorizationID = CAST(:i AS int) AND Status = 'Denied'");
+        SELECT Supplier, CardNumber, ISNULL(ErrorCode, ''), AuthDateTime, NULLIF(:n, ''), :w FROM dbo.FuelCardAuthorization WHERE FuelCardAuthorizationID = CAST(:i AS int) AND Status IN ('Denied', 'Alert')");
     $st->execute([':n' => $note, ':w' => $who, ':i' => $id]);
     if ($st->rowCount() < 1) out(['success' => false, 'error' => 'That swipe was not found; reload the page'], 404);
     out(['success' => true]);

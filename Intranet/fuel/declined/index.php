@@ -1,7 +1,8 @@
 <?php
 $pageTitle = 'Declined Fuel Cards';
 /**
- * Fuel Reporting > Declined Fuel Cards: every swipe refused, from Ultramar's authorization report and Petro-Canada's declined transaction report (dbo.vFuelCardAuthorization, through report_ro).
+ * Fuel Reporting > Declined Fuel Cards: every swipe refused, from Ultramar's authorization report and Petro-Canada's declined transaction report (dbo.vFuelCardAuthorization, through report_ro),
+ * and the purchases Petro-Canada flagged in its Exception Monitoring Report (Status 'Alert').
  * Top tile: one row per card and reason. Bottom tile: every declined swipe. The red bar on the Fuel hub (includes/fuel-declined.php) opens this page.
  * Cards show their last 4 digits. Clear / Undo (clear.php) is for people who have the Fraud Charges page.
  */
@@ -21,7 +22,7 @@ $rows = []; $err = ''; $thru = []; $sups = ['' => 'All suppliers', 'PetroPass' =
 $sup = is_string($_GET['sup'] ?? null) && isset($sups[$_GET['sup']]) ? $_GET['sup'] : '';
 try {
     $rows = fuel_declined_rows($from, $to);
-    foreach (get_pdo()->query("SELECT Supplier, MAX(AuthDateTime) AS T FROM dbo.FuelCardAuthorization GROUP BY Supplier")->fetchAll(PDO::FETCH_ASSOC) as $r) $thru[trim((string)$r['Supplier'])] = (int)ft_ts($r['T']);
+    foreach (get_pdo()->query("SELECT Supplier, MAX(AuthDateTime) AS T FROM dbo.FuelCardAuthorization WHERE Status <> 'Alert' GROUP BY Supplier")->fetchAll(PDO::FETCH_ASSOC) as $r) $thru[trim((string)$r['Supplier'])] = (int)ft_ts($r['T']);
 } catch (Throwable $e) { $err = 'The declined swipes could not be read: ' . safe_err($e); }
 if ($q !== '') $rows = array_values(array_filter($rows, function ($r) use ($q) {
     foreach (['CardLast4', 'HolderName', 'VehicleKeyed', 'ErrorCode', 'Location', 'Site'] as $k) if (stripos((string)$r[$k], $q) !== false) return true;
@@ -29,12 +30,12 @@ if ($q !== '') $rows = array_values(array_filter($rows, function ($r) use ($q) {
 }));
 if ($sup !== '') $rows = array_values(array_filter($rows, function ($r) use ($sup) { return trim((string)$r['Supplier']) === $sup; }));
 $cards = fuel_declined_cards($rows);
-$nSwipes = count($rows); $distinct = $stuck = $okd = $mis = [];   // the pills count everything the dates, supplier and search leave; the pill filters (fill=no / yes, mis=1) only narrow the lists
-foreach ($cards as $c) { $k = $c['Supplier'] . $c['Card']; $distinct[$k] = 1; if ($c['Worked']) $okd[$k] = 1; else $stuck[$k] = 1; if ($c['Misuse'] !== '') $mis[$k] = 1; }
+$nSwipes = count(array_filter($rows, function ($r) { return trim((string)$r['Status']) !== 'Alert'; })); $nAlerts = count($rows) - $nSwipes; $distinct = $stuck = $okd = $mis = [];   // the pills count everything the dates, supplier and search leave; the pill filters (fill=no / yes, mis=1, al=1) only narrow the lists
+foreach ($cards as $c) { if ($c['Alert']) continue; $k = $c['Supplier'] . $c['Card']; $distinct[$k] = 1; if ($c['Worked']) $okd[$k] = 1; else $stuck[$k] = 1; if ($c['Misuse'] !== '') $mis[$k] = 1; }
 $fill = in_array($_GET['fill'] ?? '', ['no', 'yes'], true) ? $_GET['fill'] : '';
-$misSel = ($_GET['mis'] ?? '') === '1';
-if ($fill !== '' || $misSel) {
-    $cards = array_values(array_filter($cards, function ($c) use ($fill, $misSel) { return ($fill === '' || $c['Worked'] === ($fill === 'yes')) && (!$misSel || $c['Misuse'] !== ''); }));
+$misSel = ($_GET['mis'] ?? '') === '1'; $alSel = ($_GET['al'] ?? '') === '1';
+if ($fill !== '' || $misSel || $alSel) {
+    $cards = array_values(array_filter($cards, function ($c) use ($fill, $misSel, $alSel) { return (!$alSel || $c['Alert']) && ($fill === '' || (!$c['Alert'] && $c['Worked'] === ($fill === 'yes'))) && (!$misSel || $c['Misuse'] !== ''); }));
     $keep = []; foreach ($cards as $c) $keep[$c['Supplier'] . '|' . $c['Card'] . '|' . $c['Reason']] = 1;
     $rows = array_values(array_filter($rows, function ($r) use ($keep) { return isset($keep[trim((string)$r['Supplier']) . '|' . trim((string)$r['CardLast4']) . '|' . (trim((string)$r['ErrorCode']) ?: 'No reason given')]); }));
 }
@@ -43,23 +44,24 @@ $pOpt = ''; foreach (ft_presets() as $k => $l) $pOpt .= '<option value="' . $k .
 $sOpt = ''; foreach ($sups as $k => $l) $sOpt .= '<option value="' . h($k) . '"' . ($sup === (string)$k ? ' selected' : '') . '>' . h($l) . '</option>';
 $ctl = '<form method="get" id="fdForm" class="dbx-ctl"><select name="r" class="month-select" aria-label="Dates">' . $pOpt . '</select>'
      . '<input type="date" class="month-select" style="padding:2px 6px" name="from" aria-label="From" value="' . h($from) . '" onchange="this.form.r.value=\'custom\'"><span class="dim">to</span><input type="date" class="month-select" style="padding:2px 6px" name="to" aria-label="To" value="' . h($to) . '" onchange="this.form.r.value=\'custom\'">'
-     . '<select name="sup" class="month-select" aria-label="Supplier">' . $sOpt . '</select><input type="text" class="ftTxt" name="q" placeholder="Search" title="Card, driver, truck, reason or place" value="' . h($q) . '" style="width:110px"><input type="hidden" name="fill" value="' . h($fill) . '"><input type="hidden" name="mis" value="' . ($misSel ? '1' : '') . '"></form>';
+     . '<select name="sup" class="month-select" aria-label="Supplier">' . $sOpt . '</select><input type="text" class="ftTxt" name="q" placeholder="Search" title="Card, driver, truck, reason or place" value="' . h($q) . '" style="width:110px"><input type="hidden" name="fill" value="' . h($fill) . '"><input type="hidden" name="mis" value="' . ($misSel ? '1' : '') . '"><input type="hidden" name="al" value="' . ($alSel ? '1' : '') . '"></form>';
 fuel_shell_loaded();
 fuel_shell_head('Declined Cards', $ctl);
-$link = function (array $set) use ($rng, $from, $to, $q, $sup, $fill, $misSel) {   // this page with the same dates and search, and the clicked pill's filter
-    $p = array_merge(['r' => $rng, 'from' => $rng === 'custom' ? $from : '', 'to' => $rng === 'custom' ? $to : '', 'q' => $q, 'sup' => $sup, 'fill' => $fill, 'mis' => $misSel ? '1' : ''], $set);
+$link = function (array $set) use ($rng, $from, $to, $q, $sup, $fill, $misSel, $alSel) {   // this page with the same dates and search, and the clicked pill's filter
+    $p = array_merge(['r' => $rng, 'from' => $rng === 'custom' ? $from : '', 'to' => $rng === 'custom' ? $to : '', 'q' => $q, 'sup' => $sup, 'fill' => $fill, 'mis' => $misSel ? '1' : '', 'al' => $alSel ? '1' : ''], $set);
     return '?' . http_build_query(array_filter($p, function ($v) { return (string)$v !== ''; }));
 };
 $at = function ($n) use ($thru) { return isset($thru[$n]) ? date('D, M j', $thru[$n]) : '-'; };
 $atT = function ($n) use ($thru) { return isset($thru[$n]) ? '. Newest swipe loaded: ' . date('D, M j, Y, g:i A', $thru[$n]) : ''; };
 // label, value, colour, link, on, tooltip. A second click on a pill that is on turns it off.
 $bar = [
-    ['Declined, ' . number_format(count($distinct)) . ' card' . (count($distinct) === 1 ? '' : 's'), number_format($nSwipes), $nSwipes ? 'flag' : '', $link(['sup' => '', 'fill' => '', 'mis' => '']), $sup === '' && $fill === '' && !$misSel, 'Show all of them'],
-    ['No fill since', number_format(count($stuck)), $stuck ? 'flag' : '', $link(['fill' => $fill === 'no' ? '' : 'no']), $fill === 'no', 'Only the cards that have not worked since they were refused'],
-    ['Worked since', number_format(count($okd)), '', $link(['fill' => $fill === 'yes' ? '' : 'yes']), $fill === 'yes', 'Only the cards that have filled up after they were refused'],
-    ['Possible misuse', number_format(count($mis)), $mis ? 'flag' : '', $link(['mis' => $misSel ? '' : '1']), $misSel, 'Only cards with 3 or more wrong PINs in a day, or tried after the card was turned off'],
-    ['Ultramar report to', $at('Ultramar'), '', $link(['sup' => $sup === 'Ultramar' ? '' : 'Ultramar']), $sup === 'Ultramar', 'Only Ultramar cards' . $atT('Ultramar')],
-    ['PetroPass newest', $at('PetroPass'), '', $link(['sup' => $sup === 'PetroPass' ? '' : 'PetroPass']), $sup === 'PetroPass', 'Only PetroPass (Petro-Canada) cards' . $atT('PetroPass')],
+    ['Declined, ' . number_format(count($distinct)) . ' card' . (count($distinct) === 1 ? '' : 's'), number_format($nSwipes), $nSwipes ? 'flag' : '', $link(['sup' => '', 'fill' => '', 'mis' => '', 'al' => '']), $sup === '' && $fill === '' && !$misSel && !$alSel, 'Show all of them, alerts included'],
+    ['No fill since', number_format(count($stuck)), $stuck ? 'flag' : '', $link(['al' => '', 'fill' => $fill === 'no' ? '' : 'no']), $fill === 'no', 'Only the cards that have not worked since they were refused'],
+    ['Worked since', number_format(count($okd)), '', $link(['al' => '', 'fill' => $fill === 'yes' ? '' : 'yes']), $fill === 'yes', 'Only the cards that have filled up after they were refused'],
+    ['Possible misuse', number_format(count($mis)), $mis ? 'flag' : '', $link(['al' => '', 'mis' => $misSel ? '' : '1']), $misSel, 'Only cards with 3 or more wrong PINs in a day, or tried after the card was turned off'],
+    ['Card alerts', number_format($nAlerts), $nAlerts ? 'flag' : '', $link(['fill' => '', 'mis' => '', 'al' => $alSel ? '' : '1']), $alSel, 'Only the purchases Petro-Canada flagged as unusual'],
+    ['Ultramar to', $at('Ultramar'), '', $link(['sup' => $sup === 'Ultramar' ? '' : 'Ultramar']), $sup === 'Ultramar', 'Only Ultramar cards' . $atT('Ultramar')],
+    ['PetroPass to', $at('PetroPass'), '', $link(['sup' => $sup === 'PetroPass' ? '' : 'PetroPass']), $sup === 'PetroPass', 'Only PetroPass (Petro-Canada) cards' . $atT('PetroPass')],
 ];
 // a card's purchases on Fraud Charges, from a week before its first refusal here to a week after the last; only for people who have that page
 $fraud = user_can_access_page('fuel-fraud');
@@ -71,7 +73,7 @@ $chk = function (array $c) use ($fraud) {
         : '<button type="button" class="fd-btn" data-clear="' . $c['NewestID'] . '" data-card="' . h($c['Supplier'] . ' ' . $c['Card']) . '" title="Looked into it: not fraud">Clear</button>';
     return '<td><a class="fd-chk" href="' . h($u) . '" title="This card\'s purchases on Fraud Charges, a week either side">Check charges</a> ' . $done . '</td>';
 };
-$why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '')
+$why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Alert'] ? ' <span class="fd-mis" title="The purchase went through; Petro-Canada flagged it as unusual">Petro-Canada alert</span>' : '') . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '')
     . ($c['ClearID'] ? ' <span class="fd-ok" title="' . h('Cleared by ' . $c['ClearedBy'] . ', ' . date('D, M j, Y, g:i A', $c['ClearedTs']) . ($c['ClearedNote'] !== '' ? ': ' . $c['ClearedNote'] : '')) . '">Cleared</span>' : '') . '</td>'; };
 $day = function ($t) { return $t ? '<td data-v="' . $t . '">' . h(date('D, M j, Y', $t)) . '</td>' : '<td></td>'; };
 $tim = function ($t) { return $t ? '<td data-v="' . ((int)date('G', $t) * 60 + (int)date('i', $t)) . '">' . h(date('g:i A', $t)) . '</td>' : '<td></td>'; };
@@ -79,7 +81,7 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 ?>
 <style>
 .dbx-head h2 { white-space: nowrap; } .dbx-head h2 small { display: none; }   /* room for the supplier choice */
-#fdStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)) !important; gap:6px !important; margin:0 !important;} #fdStats .stat{padding:3px 8px 4px !important; height:auto !important; min-height:0 !important; overflow:visible !important;} #fdStats .stat .v{font-size:17px !important; white-space:nowrap;} #fdStats a.stat{text-decoration:none; color:inherit; cursor:pointer;} #fdStats a.stat:hover{background:#eef2f8 !important;} #fdStats a.stat.on{box-shadow:inset 0 0 0 2px var(--navy,#0e1a2e) !important;}
+#fdStats{display:grid !important; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)) !important; gap:6px !important; margin:0 !important;} #fdStats .stat{padding:3px 6px 4px !important; height:auto !important; min-height:0 !important; overflow:visible !important;} #fdStats .stat .k{white-space:nowrap;} #fdStats .stat .v{font-size:16px !important; white-space:nowrap;} #fdStats a.stat{text-decoration:none; color:inherit; cursor:pointer;} #fdStats a.stat:hover{background:#eef2f8 !important;} #fdStats a.stat.on{box-shadow:inset 0 0 0 2px var(--navy,#0e1a2e) !important;}
 .fd-flow{display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:6px; flex:1 1 auto; min-height:0; overflow:hidden;}
 .fd-sec{background:var(--panel,#fff); border:1px solid var(--line,#e1e6ef); border-radius:10px; padding:6px 12px 8px; box-sizing:border-box; display:flex; flex-direction:column; min-height:0; overflow:hidden;}
 .fd-t{font:700 13px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--navy,#0e1a2e); margin:0 0 4px; flex:none;} .fd-body{flex:1 1 0; min-height:0; overflow:auto;}
@@ -94,18 +96,18 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 <div class="fd-flow">
 <div class="fd-sec"><div class="fd-t">By card and reason</div><div class="fd-body">
 <?php if ($err !== ''): ?><div class="ft-note"><?= h($err) ?></div>
-<?php elseif (!$cards): ?><div class="ft-empty">No declined swipes for these dates and choices.</div>
+<?php elseif (!$cards): ?><div class="ft-empty">No declined swipes or alerts for these dates and choices.</div>
 <?php else: ?>
 <table class="ft-t"><thead><tr><th>Supplier</th><th>Card</th><th>Driver</th><th>Reason</th><?php if ($fraud): ?><th>Charges</th><?php endif; ?><th class="n">Swipes</th><th>Filled up since?</th><th>Last date</th><th>Last time</th><th>Unit keyed</th><th>Station</th><th>Card list status</th></tr></thead><tbody>
 <?php foreach ($cards as $c) echo '<tr>' . $td($c['Supplier']) . $td($c['Card']) . $td($c['Holder']) . $why($c) . $chk($c) . '<td class="n" data-v="' . $c['Swipes'] . '">' . $c['Swipes'] . '</td>'
-    . '<td class="' . ($c['Worked'] ? 'ok' : 'bad') . '" data-v="' . ($c['Worked'] ? $c['OkTs'] : 0) . '">' . ($c['Worked'] ? 'Yes, last ' . h(date('D, M j, Y', $c['OkTs'])) : 'No') . '</td>' . $day($c['LastTs']) . $tim($c['LastTs']) . $td(implode(', ', $c['Trucks'])) . $td(implode('; ', $c['Places'])) . $td($c['ListStatus']) . '</tr>'; ?>
+    . ($c['Alert'] ? '<td data-v="' . $c['LastTs'] . '">Went through' . ($c['Bought'] !== '' ? ': ' . h($c['Bought']) : '') . '</td>' : '<td class="' . ($c['Worked'] ? 'ok' : 'bad') . '" data-v="' . ($c['Worked'] ? $c['OkTs'] : 0) . '">' . ($c['Worked'] ? 'Yes, last ' . h(date('D, M j, Y', $c['OkTs'])) : 'No') . '</td>') . $day($c['LastTs']) . $tim($c['LastTs']) . $td(implode(', ', $c['Trucks'])) . $td(implode('; ', $c['Places'])) . $td($c['ListStatus']) . '</tr>'; ?>
 </tbody></table>
 <?php endif; ?></div></div>
-<div class="fd-sec"><div class="fd-t">Every declined swipe</div><div class="fd-body">
+<div class="fd-sec"><div class="fd-t">Every declined swipe and alert</div><div class="fd-body">
 <?php if ($err === '' && !$rows): ?><div class="ft-empty">Nothing to show.</div>
 <?php elseif ($rows): ?>
 <table class="ft-t"><thead><tr><th>Date</th><th>Time</th><th>Supplier</th><th>Card</th><th>Driver</th><th>Reason</th><th>Station</th><th>Unit keyed</th><th>Product</th></tr></thead><tbody>
-<?php foreach ($rows as $r) echo '<tr>' . $day($r['_ts']) . $tim($r['_ts']) . $td(trim((string)$r['Supplier'])) . $td(trim((string)$r['CardLast4'])) . $td($r['HolderName']) . $td($r['ErrorCode'], 'bad') . $td(trim((string)$r['Location']) ?: 'Site ' . trim((string)$r['Site'])) . $td($r['VehicleKeyed']) . $td($r['ProductType']) . '</tr>'; ?>
+<?php foreach ($rows as $r) echo '<tr>' . $day($r['_ts']) . $tim($r['_ts']) . $td(trim((string)$r['Supplier'])) . $td(trim((string)$r['CardLast4'])) . $td($r['HolderName']) . $td($r['ErrorCode'] . (trim((string)$r['Status']) === 'Alert' ? ' (alert, ' . fuel_alert_bought($r) . ')' : ''), 'bad') . $td(trim((string)$r['Location']) ?: 'Site ' . trim((string)$r['Site'])) . $td($r['VehicleKeyed']) . $td($r['ProductType']) . '</tr>'; ?>
 </tbody></table>
 <?php endif; ?></div></div>
 </div>

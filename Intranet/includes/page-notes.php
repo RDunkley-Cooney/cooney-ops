@@ -461,15 +461,16 @@ Card numbers show in full, so give this page only to people who should see them 
 
 === fuel-declined | Declined Fuel Cards | Every fuel card swipe refused at the pump
 ## What this is
-The refused swipes from Ultramar's authorization report and Petro-Canada's Declined Transaction Report, as soon as a report is loaded. Esso and Stinson don't give us one, so their declined cards don't show.
+The refused swipes from Ultramar's authorization report and Petro-Canada's Declined Transaction Report, as soon as a report is loaded. Esso and Stinson don't give us one, so their declined cards don't show. Petro-Canada's card alerts are here too.
 ## Reading it
 - The top box has one row per card and reason: how many swipes, the last one, the unit number the driver keyed (Ultramar only) and the station. The lower box lists every swipe.
-- Choose a supplier at the top, or click the boxes above the lists: all of them, cards with no fill since they were refused, cards that worked since, possible misuse, or one supplier. Click a box again to turn it off.
+- Choose a supplier at the top, or click the boxes above the lists: all of them, cards with no fill since they were refused, cards that worked since, possible misuse, card alerts, or one supplier. Click a box again to turn it off.
 - Driver is looked up in the driver list (Lists > Driver Assets) and written one way, whatever the supplier's report has. A name not on the list shows as the supplier wrote it, tidied.
 - Filled up since? says whether the card has worked after its last refusal. No, in red, means the driver may still be stuck, or has used another card.
 - Possible misuse :: a card with 3 or more wrong PINs in a day, or tried after it was turned off. It is often just a forgotten PIN or an old card, so call the driver first.
 - Clear :: you looked into it and it isn't fraud. The card leaves the red bar, Possible misuse and Data Health, and gets a green Cleared tag (hover for who, when and the note). It stays in the lists. If the card is refused again it comes back by itself. Undo takes the clearing back.
 - If it is fraud, use Check charges and mark the charges there.
+- Petro-Canada alert :: the purchase went through, but Petro-Canada flagged it as unusual in its Exception Monitoring Report, such as a card used again after 6 months or more. Ask the driver, then Clear it, or use Check charges if it is fraud. Petro-Canada only sends the report when it has something to flag.
 - Check charges opens Fraud Charges with that card's purchases, from a week before the refusals to a week after. It and Clear show only if you may open that page.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.
@@ -477,7 +478,7 @@ The refused swipes from Ultramar's authorization report and Petro-Canada's Decli
 - Card Invalidated (PetroPass) :: the card is turned off at Petro-Canada.
 - Invalid Driver ID (PIN) (PetroPass) :: the PIN keyed was wrong.
 - For PetroPass, Filled up since? looks at the purchases loaded from its daily reports, so a fill from today may not show yet.
-- Ultramar report to is the time of the newest Ultramar swipe loaded. A refusal after that isn't here yet.
+- Ultramar to and PetroPass to are the days of the newest swipes loaded. A refusal after that isn't here yet.
 ## Good to know
 A red bar on Fuel Reporting shows the cards declined in the last 7 days to everyone who may open this page. It goes away by itself after 7 days.
 
