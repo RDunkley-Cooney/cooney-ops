@@ -470,7 +470,9 @@ The refused swipes from Ultramar's authorization report and Petro-Canada's Decli
 - Possible misuse :: a card with 3 or more wrong PINs in a day, or tried after it was turned off. It is often just a forgotten PIN or an old card, so call the driver first.
 - Clear :: you looked into it and it isn't fraud. The card leaves the red bar, Possible misuse and Data Health, and gets a green Cleared tag (hover for who, when and the note). It stays in the lists. If the card is refused again it comes back by itself. Undo takes the clearing back.
 - If it is fraud, use Check charges and mark the charges there.
-- Petro-Canada alert :: the purchase went through, but Petro-Canada flagged it as unusual in its Exception Monitoring Report, such as a card used again after 6 months or more. Ask the driver, then Clear it, or use Check charges if it is fraud. Petro-Canada only sends the report when it has something to flag.
+- Petro-Canada alert :: the purchase went through, but Petro-Canada flagged it as unusual in its Exception Monitoring Report, such as a card used again after 6 months or more. Petro-Canada only sends the report when it has something to flag.
+- Truck at the pump :: for each alert the trucks' GPS is checked at the time of the purchase. Green: the card's truck was at the station, so it is probably fine; it stays in the list but not in the red bar or Data Health. Red: the truck was somewhere else, another truck was there, or GPS can't tell. Ask the driver, then Clear it, or use Check charges if it is fraud.
+- The station's position comes from where our trucks stood at earlier fills there, so a station we have hardly used can't be checked.
 - Check charges opens Fraud Charges with that card's purchases, from a week before the refusals to a week after. It and Clear show only if you may open that page.
 - Inactive card :: the card is turned off at Ultramar. Turn it on, or give the driver another card.
 - Invalid Secure ID :: the secure ID (PIN) keyed at the pump didn't match the card's.

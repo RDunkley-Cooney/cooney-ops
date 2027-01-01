@@ -30,8 +30,8 @@ if ($q !== '') $rows = array_values(array_filter($rows, function ($r) use ($q) {
 }));
 if ($sup !== '') $rows = array_values(array_filter($rows, function ($r) use ($sup) { return trim((string)$r['Supplier']) === $sup; }));
 $cards = fuel_declined_cards($rows);
-$nSwipes = count(array_filter($rows, function ($r) { return trim((string)$r['Status']) !== 'Alert'; })); $nAlerts = count($rows) - $nSwipes; $distinct = $stuck = $okd = $mis = [];   // the pills count everything the dates, supplier and search leave; the pill filters (fill=no / yes, mis=1, al=1) only narrow the lists
-foreach ($cards as $c) { if ($c['Alert']) continue; $k = $c['Supplier'] . $c['Card']; $distinct[$k] = 1; if ($c['Worked']) $okd[$k] = 1; else $stuck[$k] = 1; if ($c['Misuse'] !== '') $mis[$k] = 1; }
+$nSwipes = count(array_filter($rows, function ($r) { return trim((string)$r['Status']) !== 'Alert'; })); $nAlerts = count($rows) - $nSwipes; $alFlag = false; $distinct = $stuck = $okd = $mis = [];   // the pills count everything the dates, supplier and search leave; the pill filters (fill=no / yes, mis=1, al=1) only narrow the lists
+foreach ($cards as $c) { if ($c['Alert']) { $alFlag = $alFlag || (!$c['GpsOk'] && !$c['ClearID']); continue; } $k = $c['Supplier'] . $c['Card']; $distinct[$k] = 1; if ($c['Worked']) $okd[$k] = 1; else $stuck[$k] = 1; if ($c['Misuse'] !== '') $mis[$k] = 1; }
 $fill = in_array($_GET['fill'] ?? '', ['no', 'yes'], true) ? $_GET['fill'] : '';
 $misSel = ($_GET['mis'] ?? '') === '1'; $alSel = ($_GET['al'] ?? '') === '1';
 if ($fill !== '' || $misSel || $alSel) {
@@ -59,7 +59,7 @@ $bar = [
     ['No fill since', number_format(count($stuck)), $stuck ? 'flag' : '', $link(['al' => '', 'fill' => $fill === 'no' ? '' : 'no']), $fill === 'no', 'Only the cards that have not worked since they were refused'],
     ['Worked since', number_format(count($okd)), '', $link(['al' => '', 'fill' => $fill === 'yes' ? '' : 'yes']), $fill === 'yes', 'Only the cards that have filled up after they were refused'],
     ['Possible misuse', number_format(count($mis)), $mis ? 'flag' : '', $link(['al' => '', 'mis' => $misSel ? '' : '1']), $misSel, 'Only cards with 3 or more wrong PINs in a day, or tried after the card was turned off'],
-    ['Card alerts', number_format($nAlerts), $nAlerts ? 'flag' : '', $link(['fill' => '', 'mis' => '', 'al' => $alSel ? '' : '1']), $alSel, 'Only the purchases Petro-Canada flagged as unusual'],
+    ['Card alerts', number_format($nAlerts), $alFlag ? 'flag' : '', $link(['fill' => '', 'mis' => '', 'al' => $alSel ? '' : '1']), $alSel, 'Only the purchases Petro-Canada flagged as unusual'],
     ['Ultramar to', $at('Ultramar'), '', $link(['sup' => $sup === 'Ultramar' ? '' : 'Ultramar']), $sup === 'Ultramar', 'Only Ultramar cards' . $atT('Ultramar')],
     ['PetroPass to', $at('PetroPass'), '', $link(['sup' => $sup === 'PetroPass' ? '' : 'PetroPass']), $sup === 'PetroPass', 'Only PetroPass (Petro-Canada) cards' . $atT('PetroPass')],
 ];
@@ -73,7 +73,7 @@ $chk = function (array $c) use ($fraud) {
         : '<button type="button" class="fd-btn" data-clear="' . $c['NewestID'] . '" data-card="' . h($c['Supplier'] . ' ' . $c['Card']) . '" title="Looked into it: not fraud">Clear</button>';
     return '<td><a class="fd-chk" href="' . h($u) . '" title="This card\'s purchases on Fraud Charges, a week either side">Check charges</a> ' . $done . '</td>';
 };
-$why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Alert'] ? ' <span class="fd-mis" title="The purchase went through; Petro-Canada flagged it as unusual">Petro-Canada alert</span>' : '') . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '')
+$why = function (array $c) { return '<td class="bad">' . h($c['Reason']) . ($c['Alert'] ? ' <span class="fd-mis" title="The purchase went through; Petro-Canada flagged it as unusual">Petro-Canada alert</span>' . ($c['Gps'] !== '' ? ' <span class="' . ($c['GpsOk'] ? 'fd-ok' : 'fd-no') . '" title="From the trucks\' GPS at the time of the purchase">' . h($c['Gps']) . '</span>' : '') : '') . ($c['Misuse'] !== '' ? ' <span class="fd-mis" title="' . h($c['Misuse']) . '">Possible misuse</span>' : '')
     . ($c['ClearID'] ? ' <span class="fd-ok" title="' . h('Cleared by ' . $c['ClearedBy'] . ', ' . date('D, M j, Y, g:i A', $c['ClearedTs']) . ($c['ClearedNote'] !== '' ? ': ' . $c['ClearedNote'] : '')) . '">Cleared</span>' : '') . '</td>'; };
 $day = function ($t) { return $t ? '<td data-v="' . $t . '">' . h(date('D, M j, Y', $t)) . '</td>' : '<td></td>'; };
 $tim = function ($t) { return $t ? '<td data-v="' . ((int)date('G', $t) * 60 + (int)date('i', $t)) . '">' . h(date('g:i A', $t)) . '</td>' : '<td></td>'; };
@@ -88,7 +88,7 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 .ft-note{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:6px; padding:6px 10px; font-size:12.5px;} .ft-empty{color:#5b6472; padding:12px 4px;}
 .ft-t{border-collapse:collapse; width:100%; font-size:12.5px;} .ft-t td,.ft-t th{padding:4px 8px; text-align:left; border-bottom:1px solid #eceff4; white-space:nowrap;}
 .ft-t th{position:sticky; top:0; background:#f7f5ee; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em; color:#5b6472; cursor:pointer; user-select:none; z-index:1;} .ft-t th.asc::after{content:' \25B2'; font-size:8px;} .ft-t th.desc::after{content:' \25BC'; font-size:8px;}
-.ft-t .n{text-align:right;} .ft-t .bad{color:#b23a2e; font-weight:700;} .ft-t .ok{color:#2c6e46;} .fd-chk{color:var(--accent,#2b5d8a); font-weight:600;} .fd-mis{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;} .fd-ok{background:#e3f1e8; color:#2c6e46; border:1px solid #b9dcc6; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;}
+.ft-t .n{text-align:right;} .ft-t .bad{color:#b23a2e; font-weight:700;} .ft-t .ok{color:#2c6e46;} .fd-chk{color:var(--accent,#2b5d8a); font-weight:600;} .fd-mis{background:#fdf0d3; color:#8a5a00; border:1px solid #e8cf8f; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;} .fd-no{background:#fbe4e1; color:#b23a2e; border:1px solid #f0beb7; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;} .fd-ok{background:#e3f1e8; color:#2c6e46; border:1px solid #b9dcc6; border-radius:999px; padding:0 7px; font-size:11px; font-weight:600; margin-left:4px;}
 .fd-btn{font:600 11.5px/18px inherit; font-family:inherit; font-size:11.5px; line-height:18px; padding:0 8px; margin-left:6px; border:1px solid var(--line,#cfd7e4); border-radius:6px; background:#fff; color:var(--navy,#0e1a2e); cursor:pointer;} .fd-btn:hover{background:#eef2f8;}
 </style>
 <div class="stat-bar" id="fdStats"><?php foreach ($bar as $x) echo '<a class="stat' . ($x[4] ? ' on' : '') . '" href="' . h($x[3]) . '" title="' . h($x[5]) . '"' . ($x[4] ? ' aria-current="true"' : '') . '><span class="k">' . h($x[0]) . '</span><span class="v' . ($x[2] !== '' ? ' ' . $x[2] : '') . '">' . h($x[1]) . '</span></a>'; ?></div>
@@ -100,7 +100,7 @@ $td = function ($v, $c = '') { return '<td' . ($c !== '' ? ' class="' . $c . '"'
 <?php else: ?>
 <table class="ft-t"><thead><tr><th>Supplier</th><th>Card</th><th>Driver</th><th>Reason</th><?php if ($fraud): ?><th>Charges</th><?php endif; ?><th class="n">Swipes</th><th>Filled up since?</th><th>Last date</th><th>Last time</th><th>Unit keyed</th><th>Station</th><th>Card list status</th></tr></thead><tbody>
 <?php foreach ($cards as $c) echo '<tr>' . $td($c['Supplier']) . $td($c['Card']) . $td($c['Holder']) . $why($c) . $chk($c) . '<td class="n" data-v="' . $c['Swipes'] . '">' . $c['Swipes'] . '</td>'
-    . ($c['Alert'] ? '<td data-v="' . $c['LastTs'] . '">Went through' . ($c['Bought'] !== '' ? ': ' . h($c['Bought']) : '') . '</td>' : '<td class="' . ($c['Worked'] ? 'ok' : 'bad') . '" data-v="' . ($c['Worked'] ? $c['OkTs'] : 0) . '">' . ($c['Worked'] ? 'Yes, last ' . h(date('D, M j, Y', $c['OkTs'])) : 'No') . '</td>') . $day($c['LastTs']) . $tim($c['LastTs']) . $td(implode(', ', $c['Trucks'])) . $td(implode('; ', $c['Places'])) . $td($c['ListStatus']) . '</tr>'; ?>
+    . ($c['Alert'] ? '<td data-v="' . $c['LastTs'] . '">Went through' . ($c['Bought'] !== '' ? ': ' . h($c['Bought']) : '') . ($c['UsedTs'] ? '. Used before on ' . h(date('D, M j, Y', $c['UsedTs'])) : '') . '</td>' : '<td class="' . ($c['Worked'] ? 'ok' : 'bad') . '" data-v="' . ($c['Worked'] ? $c['OkTs'] : 0) . '">' . ($c['Worked'] ? 'Yes, last ' . h(date('D, M j, Y', $c['OkTs'])) : 'No') . '</td>') . $day($c['LastTs']) . $tim($c['LastTs']) . $td(implode(', ', $c['Trucks'])) . $td(implode('; ', $c['Places'])) . $td($c['ListStatus']) . '</tr>'; ?>
 </tbody></table>
 <?php endif; ?></div></div>
 <div class="fd-sec"><div class="fd-t">Every declined swipe and alert</div><div class="fd-body">

@@ -10,13 +10,20 @@
 
 **Where it shows:** Declined Fuel Cards (Card alerts box, Clear / Undo, Check charges), the red bar on Fuel Reporting, Data Health `FUEL_CARD_ALERT`. 7 days, or until cleared.
 
+**Was our truck at the pump? (Rob, 2027-01-01)** `usp_FuelCardAlertGpsCheck` (run by every import) compares each alert with the trucks' GPS (`vGPSPosition`), result in `dbo.FuelCardAlertGps`:
+- The station's position comes from where our trucks stood at their earlier purchases there (2 or more within 1 km), so a station we hardly use gives "no GPS position for this station yet".
+- At the pump: within 1 km, 20 minutes either side. The alert then stays on the page in green but is left out of the red bar and Data Health.
+- Else: another truck of ours was there, the card's truck was too far away to have been there (100 km/h), or GPS can't tell. Looked at again every run for 14 days.
+- The card's truck is the one on the purchase, else on the card's purchase before it.
+- First alert checked by hand with `Look_CardAlertGps.sql`: truck 870 was at the pump, and the card had 7 purchases in Nov and Dec, so the "6 months" was wrong.
+
 ## Run order
-1. SSMS on CnySQL1: `40_PetroPassAlerts.sql`. It holds its grant.
+1. SSMS on CnySQL1: `40_PetroPassAlerts.sql`. It holds its grants. Safe if the first version was already run.
 2. SYSTEMS-PC: rename `C:\PS1\Import-FuelYard.ps1` to `Import-FuelYard_before_alerts_20270101.ps1`, copy the new one in, `Unblock-File` it. (The live one is the repo's of 2026-12-25.)
-3. lamp: back up, then drag `fuel`, `includes` and `it` (Intranet_20270101a.zip) onto `/var/www/intranet`. Not before step 1: the pages read the view's new column.
+3. lamp: back up, then drag `fuel`, `includes` and `it` (Intranet_20270101b.zip) onto `/var/www/intranet`. Not before step 1: the pages read the view's new column.
 4. Drop the alert PDFs in `C:\Imports\FuelYard\Inbox` again and run Task 31.
 
 ## Check
-Log: "Petro-Canada card alerts: 1 row(s), 1 new, 0 already loaded."
+Log: "Petro-Canada card alerts: 1 row(s), 1 new, 0 already loaded." and "card 0239, 2026-12-29 10:00: Truck 870 was at the pump."
 
-    SELECT AuthDateTime, CardLast4, HolderName, ErrorCode, Litres, MerchantAmount, Location FROM DBA.dbo.vFuelCardAuthorization WHERE Status = 'Alert';
+    SELECT AuthDateTime, CardLast4, HolderName, ErrorCode, Litres, MerchantAmount, GpsResult, GpsText, LastUsedAt FROM DBA.dbo.vFuelCardAuthorization WHERE Status = 'Alert';

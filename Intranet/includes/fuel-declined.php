@@ -10,7 +10,7 @@ require_once __DIR__ . '/fuel-table.php';
 function fuel_declined_rows(string $from, string $to): array
 {
     $pdo = get_pdo();
-    $st = $pdo->prepare("SELECT FuelCardAuthorizationID, Status, Litres, MerchantAmount, Supplier, AuthDateTime, CardNumber, CardLast4, HolderName, CardStatus, Site, Location, ErrorCode, VehicleKeyed, ProductType, LastFillAt, ClearID, ClearedAt, ClearedBy, ClearedNote
+    $st = $pdo->prepare("SELECT FuelCardAuthorizationID, Status, Litres, MerchantAmount, GpsResult, GpsText, LastUsedAt, Supplier, AuthDateTime, CardNumber, CardLast4, HolderName, CardStatus, Site, Location, ErrorCode, VehicleKeyed, ProductType, LastFillAt, ClearID, ClearedAt, ClearedBy, ClearedNote
         FROM dbo.vFuelCardAuthorization WHERE Status IN ('Denied', 'Alert') AND AuthDateTime >= :a AND AuthDateTime < :b ORDER BY AuthDateTime DESC");
     $st->execute([':a' => $from, ':b' => date('Y-m-d', strtotime($to . ' +1 day'))]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -39,7 +39,7 @@ function fuel_declined_cards(array $rows): array
     foreach ($rows as $r) {
         $why = trim((string)$r['ErrorCode']) ?: 'No reason given'; $k = trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber']) . '|' . $why; $al = trim((string)$r['Status']) === 'Alert';
         if (!isset($out[$k])) $out[$k] = ['Supplier' => trim((string)$r['Supplier']), 'Card' => trim((string)$r['CardLast4']), 'Holder' => trim((string)$r['HolderName']), 'ListStatus' => trim((string)$r['CardStatus']),
-            'Reason' => $why, 'Swipes' => 0, 'Trucks' => [], 'Places' => [], 'FirstTs' => $r['_ts'], 'LastTs' => $r['_ts'], 'OkTs' => $r['_okTs'], 'Worked' => !$al && $r['_okTs'] > $r['_ts'], 'Alert' => $al, 'Bought' => $al ? fuel_alert_bought($r) : '',
+            'Reason' => $why, 'Swipes' => 0, 'Trucks' => [], 'Places' => [], 'FirstTs' => $r['_ts'], 'LastTs' => $r['_ts'], 'OkTs' => $r['_okTs'], 'Worked' => !$al && $r['_okTs'] > $r['_ts'], 'Alert' => $al, 'Bought' => $al ? fuel_alert_bought($r) : '', 'Gps' => trim((string)$r['GpsText']), 'GpsOk' => trim((string)$r['GpsResult']) === 'At pump', 'UsedTs' => $al ? (int)ft_ts($r['LastUsedAt']) : 0,
             'NewestID' => (int)$r['FuelCardAuthorizationID'], 'ClearID' => (int)$r['ClearID'], 'ClearedTs' => (int)$r['ClearID'] ? (int)ft_ts($r['ClearedAt']) : 0, 'ClearedBy' => trim((string)$r['ClearedBy']), 'ClearedNote' => trim((string)$r['ClearedNote']),
             'Misuse' => (int)$r['ClearID'] ? '' : ($isPin($why) && max($pins[trim((string)$r['Supplier']) . '|' . trim((string)$r['CardNumber'])] ?? [0]) >= 3 ? '3 or more wrong PINs in a day' : (preg_match('/inactive card|card invalidated/i', $why) ? 'Tried after the card was turned off' : ''))];
         $out[$k]['Swipes']++; $out[$k]['FirstTs'] = min($out[$k]['FirstTs'], $r['_ts']);
@@ -54,7 +54,7 @@ function fuel_declined_banner(int $days = 7): void
 {
     try {
         if (!user_can_access_page('fuel-declined')) return;
-        $cards = fuel_declined_cards(array_filter(fuel_declined_rows(date('Y-m-d', strtotime('-' . $days . ' days')), date('Y-m-d')), function ($r) { return !(int)$r['ClearID']; }));   // not the cleared ones
+        $cards = fuel_declined_cards(array_filter(fuel_declined_rows(date('Y-m-d', strtotime('-' . $days . ' days')), date('Y-m-d')), function ($r) { return !(int)$r['ClearID'] && trim((string)$r['GpsResult']) !== 'At pump'; }));   // not the cleared ones, nor alerts where GPS has our truck at the pump
     } catch (Throwable $e) { safe_err($e); return; }   // logged; a page that only shows the bar must still open
     if (!$cards) return;
     usort($cards, function ($x, $y) { return [!$x['Alert'], $x['Worked'], $y['LastTs']] <=> [!$y['Alert'], $y['Worked'], $x['LastTs']]; });   // only five fit: alerts (rare), then drivers who may still be stuck
@@ -66,7 +66,7 @@ function fuel_declined_banner(int $days = 7): void
     echo '<a class="fd-bar" href="' . h($url) . '"><span class="fd-h"><span>&#9888; ' . h(implode('; ', $head)) . ' in the last ' . $days . ' days</span><small>See all</small></span><ul class="fd-l">';
     foreach (array_slice($cards, 0, 5) as $c) {
         echo '<li><b>' . h($c['Supplier'] . ' ' . $c['Card']) . '</b>' . ($c['Holder'] !== '' ? ' (' . h($c['Holder']) . ')' : '') . ': <b>' . h($c['Reason']) . '</b>' . ($c['Bought'] !== '' ? ', ' . h($c['Bought']) : '') . ($c['Swipes'] > 1 ? ', ' . $c['Swipes'] . ' times, last' : ',')
-            . ' ' . h(date('D, M j, g:i A', $c['LastTs'])) . ($c['Trucks'] ? ', unit keyed ' . h(implode(', ', $c['Trucks'])) : '') . ', ' . h(implode('; ', $c['Places'])) . ($c['Alert'] ? ' &middot; flagged by Petro-Canada, check with the driver' : ($c['Worked'] ? ' &middot; has worked since' : ' &middot; <b>no fill since</b>')) . '</li>';
+            . ' ' . h(date('D, M j, g:i A', $c['LastTs'])) . ($c['Trucks'] ? ', unit keyed ' . h(implode(', ', $c['Trucks'])) : '') . ', ' . h(implode('; ', $c['Places'])) . ($c['Alert'] ? ' &middot; flagged by Petro-Canada' . ($c['Gps'] !== '' ? ': <b>' . h($c['Gps']) . '</b>' : ', check with the driver') : ($c['Worked'] ? ' &middot; has worked since' : ' &middot; <b>no fill since</b>')) . '</li>';
     }
     if (count($cards) > 5) echo '<li>and ' . (count($cards) - 5) . ' more</li>';
     echo '</ul></a>';

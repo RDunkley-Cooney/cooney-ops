@@ -21,7 +21,7 @@ Update this file when something is finished or started. Newest first within each
 
 ## Fuel (data)
 - Petro-Canada card alerts (Exception Monitoring Report PDF, was taken for an invoice): built 2027-01-01, not deployed yet. See
-  `imports/fuel-yard/DEPLOY_NOTES_20270101_PetroPassAlerts.md` (script 40, Import-FuelYard.ps1, zip Intranet_20270101a).
+  `imports/fuel-yard/DEPLOY_NOTES_20270101_PetroPassAlerts.md` (script 40, Import-FuelYard.ps1, zip Intranet_20270101b).
 - **Payables log (Cardlock workbook) fixes**, then re-drop it in the fuel Inbox; FUEL_ESSO_PAYABLES clears on its own:
   enter Esso 17-119140 (Feb 16 2026, $9,259.12; check it was paid); JAN row 33 17-118328 $9,868.01 -> $9,864.51;
   invoice # typos: OCT row 31 17-113513 -> 17-113512, OCT row 33 17-114112 -> 17-114431, NOV row 33 17-115642 ->

@@ -90,7 +90,7 @@
 
     PETROPASS ALERTS (2027-01-01): Petro-Canada's "Exception Monitoring Report" (PDF, ctlrd_-_<account>-<date>.pdf), sent when a card's use looks
       odd, in -PetroAlertPath -> dbo.FuelCardAuthorization, Supplier 'PetroPass', Status 'Alert' (script 40). Not an invoice and not a
-      purchase: the fill itself comes from the PetroPass purchase reports.
+      purchase: the fill itself comes from the PetroPass purchase reports. usp_FuelCardAlertGpsCheck then looks for our truck at the pump.
 
     PETROPASS PRICES (2026-12-24): Petro-Canada's Petro-Pass price lists (.csv, one for diesel, one for DEF) in -PetroPricePath ->
       dbo.FuelStationPrice, Supplier 'PetroPass' (script 34). Listed before GST / HST and QST; -PetroPriceTax adds them.
@@ -2977,6 +2977,14 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.FuelCardAuthorization WHERE Supplier = 'Petr
     return $out
 }
 
+function Invoke-PetroAlertGps {
+    param($Conn)
+    if ((Invoke-DataQuery -Conn $Conn -Sql "SELECT CASE WHEN OBJECT_ID('dbo.usp_FuelCardAlertGpsCheck', 'P') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -ne 1) { return }
+    foreach ($r in @((Invoke-DataQuery -Conn $Conn -Sql "EXEC dbo.usp_FuelCardAlertGpsCheck").Rows)) {
+        Write-Log ("Petro-Canada card alert, card {0}, {1}: {2}." -f $r.CardLast4, ([datetime]$r.AlertAt).ToString("yyyy-MM-dd HH:mm"), $r.GpsText)
+    }
+}
+
 function Read-CardList {
     param([string]$Path)
     $rows = New-Object System.Collections.Generic.List[object]
@@ -4006,6 +4014,8 @@ try {
     $petro = Import-PetroPassPdfs -Conn $connection
     $petroDecl = Import-PetroDeclined -Conn $connection      # Petro-Canada's refused swipes (2026-12-23)
     $petroAlert = Import-PetroAlerts -Conn $connection       # Petro-Canada's card alerts (2027-01-01)
+    try { Invoke-PetroAlertGps -Conn $connection }           # was our truck at the pump? Every run: the GPS or the purchase can come later
+    catch { Write-Warning ("Petro-Canada card alerts couldn't be checked against GPS (usp_FuelCardAlertGpsCheck): {0}" -f $_.Exception.Message) }
     $cardLists = Import-CardLists -Conn $connection          # card lists before the purchases are checked
     if ((Invoke-DataQuery -Conn $connection -Sql "SELECT CASE WHEN OBJECT_ID('dbo.FuelCardRegister', 'U') IS NULL THEN 0 ELSE 1 END AS X").Rows[0].X -eq 1) {
         $register = Import-CardRegister -Conn $connection    # our card register workbook (script 20), 2026-12-12
