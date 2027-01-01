@@ -40,4 +40,4 @@ Purchase Details by Date / by Card: when the last purchase on a page had a wrapp
 3. lamp: `includes` (Intranet_20270101e.zip), only page-notes.php: 20270101d was built without the "Pay for earlier days" note of 20261228d and would have taken it off.
 
 Done 2027-01-01: script 41 (the grid listed 9 rows from the 26-Nov-2026 report, none left odd), the new Import-FuelYard.ps1, and the GPS check (card 0239: "Truck 870 was at the pump").
-Zip 20270101d is on lamp. Left: zip 20270101e (one line of help text).
+Zips 20270101d and 20270101e are on lamp.
