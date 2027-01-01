@@ -111,7 +111,7 @@ $orderedCsPageKeys = array_column($orderedCsPages, 'PageKey');
         <div class="card-icon map" style="background:#3f8f5f;">&#128197;</div>
         <div>
           <p class="card-title">Day / Week / Month Summary</p>
-          <p class="card-desc">Same hotspot view for Yesterday, This Week, or This Month, with drill-down to individual orders and automatic flagging of unusual miles or revenue per MT.</p>
+          <p class="card-desc">Same hotspot view for Yesterday, This Week, This Month, or Last Month, with drill-down to individual orders and automatic flagging of unusual miles or revenue per MT.</p>
         </div>
         <div class="card-arrow">&rarr;</div>
       </a>

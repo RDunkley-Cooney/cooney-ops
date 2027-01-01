@@ -655,6 +655,7 @@ require_page_access('cs-daily');
             <button data-year="yesterday" class="active">Yesterday</button>
             <button data-year="thisweek">This Week</button>
             <button data-year="thismonth">This Month</button>
+            <button data-year="lastmonth">Last Month</button>
           </div>
         </div>
       </div>
@@ -2226,7 +2227,8 @@ function getFilteredRawRows(){
 // population matches what's actually being looked at.
 function getRowsForAnomalyBaseline(){
   if (!ALL_ROWS) return [];
-  const cutoff = getDateStrOffset(60);
+  // 60 days, or back to the 1st of last month when that is a day further (e.g. on Jan 31), so Last Month is always complete
+  const cutoff = [getDateStrOffset(60), getLastMonthRange().start].sort()[0];
   return ALL_ROWS.filter(r =>
     r.DateStr >= cutoff &&
     selectedBillTos.has(r.BillTo) &&
@@ -2277,7 +2279,7 @@ function getDailyHierarchy(mode){
   } else {
     dims = DAILY_GROUP_HIERARCHIES[mode];
   }
-  if (dailyUngroupByDay && (currentDatePreset === 'thisweek' || currentDatePreset === 'thismonth')) {
+  if (dailyUngroupByDay && ['thisweek', 'thismonth', 'lastmonth'].includes(currentDatePreset)) {
     dims = dims.filter(d => d !== 'day');
   }
   return dims;
@@ -2704,13 +2706,13 @@ function updateDailyOrdersToggleVisibility(){
   document.getElementById('dailyOrdersGroupSeg').style.display = relevant ? 'flex' : 'none';
 }
 function updateDailyUngroupDayVisibility(){
-  // Only relevant for "This Week"/"This Month" - "Yesterday" is a single day already, so there's
+  // Only relevant for "This Week"/"This Month"/"Last Month" - "Yesterday" is a single day already, so there's
   // nothing to ungroup.
-  const relevant = currentDatePreset === 'thisweek' || currentDatePreset === 'thismonth';
+  const relevant = ['thisweek', 'thismonth', 'lastmonth'].includes(currentDatePreset);
   document.getElementById('dailyUngroupDaySeg').style.display = relevant ? 'flex' : 'none';
   if (relevant) {
     document.querySelector('#dailyUngroupDaySeg button[data-ungroup-day="true"]').textContent =
-      currentDatePreset === 'thismonth' ? 'Whole Month' : 'Whole Week';
+      currentDatePreset === 'thisweek' ? 'Whole Week' : 'Whole Month';
   }
 }
 document.getElementById('dailyExpandCollapseSeg').addEventListener('click', e => {
@@ -3038,14 +3040,21 @@ function getThisMonthRange(){
   const firstOfMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
   return { start: firstOfMonth.toISOString().slice(0, 10), end: today.toISOString().slice(0, 10) };
 }
-let currentDatePreset = 'yesterday'; // 'yesterday', 'thisweek', or 'thismonth' - drives the "ungroup by day" toggle's visibility
+function getLastMonthRange(){
+  const today = new Date();
+  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
+  const last = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0));
+  return { start: first.toISOString().slice(0, 10), end: last.toISOString().slice(0, 10) };
+}
+let currentDatePreset = 'yesterday'; // 'yesterday', 'thisweek', 'thismonth' or 'lastmonth' - drives the "ungroup by day" toggle's visibility
 document.getElementById('yearSeg').addEventListener('click', e => {
   if(e.target.tagName !== 'BUTTON' || !e.target.dataset.year) return;
   const val = e.target.dataset.year;
-  if (val === 'yesterday' || val === 'thisweek' || val === 'thismonth') {
+  if (val === 'yesterday' || val === 'thisweek' || val === 'thismonth' || val === 'lastmonth') {
     currentDatePreset = val;
     const range = val === 'yesterday' ? { start: getDateStrOffset(1), end: getDateStrOffset(1) }
       : val === 'thisweek' ? getThisWeekRange()
+      : val === 'lastmonth' ? getLastMonthRange()
       : getThisMonthRange();
     applyCustomDateRange(range.start, range.end, val);
     return;
