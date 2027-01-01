@@ -32,3 +32,9 @@ Log: "Petro-Canada card alerts: 1 row(s), 1 new, 0 already loaded." and "card 02
 Script 40, the new Import-FuelYard.ps1 and zip 20270101b are in; the Dec 29 alert is loaded. Its first run was with the version without the GPS check, so the GPS result comes with the next run.
 Zip 20270101d (holds b and c too): a Clear button on each line of the red bar (people with Fraud Charges), less space above it on Fuel Reporting, and on Fraud Charges the
 station, days since the card's visit before, a Pattern line when the list holds one card, and search by station or city. Check charges now goes back 90 days.
+
+## Page footer in a PetroPass station name (2027-01-01)
+Purchase Details by Date / by Card: when the last purchase on a page had a wrapped address, the PDF's page footer was added to it. Only Location was wrong.
+1. `41_PetroPassStationNames.sql` in SSMS: cuts the footer off the rows already loaded (the grids list them).
+2. Back up `C:\PS1\Import-FuelYard.ps1`, copy the new one in, `Unblock-File`. It stops at the page lines. Tested on made-up report lines only: the real PDF is not in the repo.
+3. lamp: `includes` (Intranet_20270101e.zip), only page-notes.php: 20270101d was built without the "Pay for earlier days" note of 20261228d and would have taken it off.

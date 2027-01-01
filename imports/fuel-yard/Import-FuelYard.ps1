@@ -1138,6 +1138,8 @@ function Read-PetroPassReport {
     else { throw "Not a PetroPass 'Purchase Details by Card' / 'by Date', 'Odometer Report' or 'Fuel Pricing Report'." }
     $m = [regex]::Match($text, 'Account:\s*(.+?)\s*(\r?\n|$)')
     if ($m.Success) { $r.Account = $m.Groups[1].Value.Trim() }
+    # the foot and head of a page ("26-Nov-2026 08:41   Page: 13 / 16   Purchase Details by Date") are never the rest of a wrapped address (2027-01-01)
+    $pageLine = '(?i)\d{1,2}-[A-Z]{3}-\d{4}\s+\d{1,2}:\d{2}|\bPage\s*:?\s*\d+\s*(/|of)\s*\d+|Purchase Details by|^Account\s*:'
 
     if ($r.Kind -eq "Purchases" -and $r.Layout -eq "ByDate") {
         # Purchase Details by Date (2026-11-26): Date  Card  Time  Product  Volume  Amount  Document  Location (type, address,
@@ -1177,6 +1179,7 @@ function Read-PetroPassReport {
                 }
                 $last = $null; continue
             }
+            if ($t -match $pageLine) { $last = $null; continue }
             if ($last -and $t -and ($ln.Length - $ln.TrimStart().Length) -gt 60 -and $t -notmatch '\d+\.\d{2}') {
                 $last.Address = $last.Address + " " + $t
             }
@@ -1204,6 +1207,7 @@ function Read-PetroPassReport {
                 continue
             }
             if ($ln -match '^\s*(Total for Card|Grand Total)') { $last = $null; continue }
+            if ($ln.Trim() -match $pageLine) { $last = $null; continue }
             # a wrapped address ("STREET" alone, far to the right) belongs to the row above
             if ($last -and $ln.Trim() -and ($ln.Length - $ln.TrimStart().Length) -gt 60 -and $ln.Trim() -notmatch '\d+\.\d{2}') {
                 $last.Address = $last.Address + " " + $ln.Trim()
